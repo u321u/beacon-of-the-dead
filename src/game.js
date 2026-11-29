@@ -1,0 +1,697 @@
+import * as THREE from 'three';
+import { AudioEngine } from './audio.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+// Cinematic grade after tone mapping (high quality only): a touch of contrast, cooler shadows / warmer highlights,
+// a soft vignette and fine animated film grain. Cheap: one full-screen pass.
+const GRADE = {
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
+    float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, 1.08);                                     // a little more saturation
+      c = (c - 0.5) * 1.06 + 0.5;                                    // and contrast
+      c += mix(vec3(-0.012, 0.0, 0.018), vec3(0.018, 0.008, -0.012), smoothstep(0.15, 0.75, l)); // split tone
+      vec2 d = vUv - 0.5; c *= 1.0 - smoothstep(0.42, 0.95, length(d * vec2(1.1, 1.0))) * 0.45; // vignette
+      c += (h(vUv * 913.0 + fract(time) * 37.0) - 0.5) * 0.035;      // film grain
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`,
+};
+import { World, FOG_COLOR } from './world.js';
+import { FX } from './fx.js';
+import { Viewmodel, WEAPONS, CHARGES, grenadeMesh, rocketMesh, potatoGeo, potatoMat, preloadWeapons } from './weapons.js';
+import { Input, normalizePad } from './input.js';
+import { HUD } from './hud.js';
+import { Player, PLAYER_DAMAGE_MULT } from './player.js';
+import { Loader } from './loader.js';
+import { AUGMENTS } from './modes.js';
+import { ZombiesMode, loadBest } from './zombies/mode.js';
+import { prog, renderBarracks, renderResults, renderTitleCard } from './progression.js';
+import { ZombieMap } from './zombies/map.js';
+import { buildZombie, animateZombie, loadZombieModels } from './zombies/undead.js';
+import { loadHoundModels } from './zombies/hound.js';
+import { LAYOUT, MAP_ID, selectMap } from './maps/layouts.js';
+import { preloadProps } from './maps/props.js';
+
+const $ = (id) => document.getElementById(id);
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+
+function loadSettings() {
+  const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false };
+  try { return { ...def, ...JSON.parse(localStorage.getItem('duskline.settings') || '{}') }; } catch { return def; }
+}
+
+export class Game {
+  constructor() {
+    this.settings = loadSettings();
+    if (matchMedia('(pointer: coarse)').matches && !localStorage.getItem?.('duskline.settings')) this.settings.quality = 'medium';
+    this.canvas = $('game');
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.autoClear = false;
+    this.scene = new THREE.Scene(); this.scene.background = FOG_COLOR.clone();
+    this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.05, 1500); this.camera.rotation.order = 'YXZ';
+    this.audio = new AudioEngine(); this.audio.setVolumes(this.settings.master, this.settings.music);
+    this.input = new Input(this.canvas); this.vm = new Viewmodel(); this.hud = new HUD(this);
+    this.world = new World(this.scene, this.renderer, this.settings.quality);
+    this.loader = new Loader(this); this.augs = {};
+    this.state = 'loading'; this.bots = []; this.entities = []; this.projectiles = []; this.pickups = []; this.hazards = []; this.timers = [];
+    this.fields = new Map(); this.frame = 0; this.gameTime = 0; this.trauma = 0; this.stopT = 0; this.lastKillT = -9; this.multi = 0;
+    this.applyQuality(); this.resize(); addEventListener('resize', () => this.resize());
+    this._bindMenus(); this._bindSettings();
+    this.input.onLockChange = (locked) => this._onLock(locked);
+    this.input.holdSprint = !!this.settings.holdSprint;
+    this.input.onPad = (on) => this._padToast(on);
+    document.addEventListener('pointerlockerror', () => { if (this.state === 'resuming' || this.state === 'starting') this._show('clicktoplay'); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); });
+    const unlockAudio = () => { this.audio.init(); if (this.state === 'title') this.audio.playMusic('ztitle'); };
+    addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio); addEventListener('touchstart', unlockAudio);
+    $('clicktoplay').addEventListener('click', () => { this.audio.ui('ui_click'); this.input.lock(); });
+    // if pointer lock was refused (e.g. browser cooldown), a click on the canvas re-acquires it
+    this.canvas.addEventListener('mousedown', () => { if ((this.state === 'playing' || this.state === 'resuming') && !this.input.locked) this.input.lock(); });
+    this.clock = new THREE.Clock(); this._loop = this._loop.bind(this);
+  }
+
+  async boot() {
+    requestAnimationFrame(this._loop);
+    const fill = $('lfill'), txt = $('ltext'), pct = $('lpct');
+    // one bar for the whole boot: models 0-15%, core 15-85%, hounds 85-93%, boss 93-100% (never moves backwards)
+    let shown = 0; const bar = (p, label) => { shown = Math.max(shown, p); fill.style.width = `${shown * 100}%`; if (pct) pct.textContent = `${Math.round(shown * 100)}%`; if (label) txt.textContent = friendly(label); };
+    // the loader's step names are for developers; players see what is actually happening
+    const friendly = (l) => /^Audio:/.test(l) ? 'Loading audio' : /^Voices of the Drowned/.test(l) ? 'Waking the Drowned' : /shader/i.test(l) ? 'Warming up shaders'
+      : /^(Materials|Viewmodel|Weapons)/.test(l) ? 'Loading weapons & materials' : l === 'Ready' ? 'Ready' : /hound/i.test(l) ? 'Unleashing the hounds' : l.length > 40 ? 'Building the map' : l;
+    bar(0.02, 'Loading models');
+    await Promise.all([loadZombieModels(), loadHoundModels(), preloadProps(), preloadWeapons(this.vm)]); // zombie bodies + this map's scanned props + gun models (each falls back if missing)
+    bar(0.15, 'Building the map');
+    await this.loader.loadBlocking('core', (p, label) => bar(0.15 + p * 0.7, label), 36);
+    // hounds + boss load behind the bar too: streaming them mid-round caused hitches when a dog round or the boss started
+    for (const [st, a, b] of [['dogs', 0.85, 0.93], ['exo', 0.93, 1]]) await this.loader.loadBlocking(st, (p, label) => bar(a + p * (b - a), label), 20);
+    this.loader.onStage = () => this._bgStatus();
+    this._setupTitleScene(); this.resize();
+    $('loading').classList.add('hidden'); this.toTitle();
+  }
+  initCombatSystems() {
+    this.fx = new FX(this.scene, this.audio); this.player = new Player(this); this.scene.add(this.player.shadowBody); this.player.shadowBody.visible = false;
+    this.vm.scene.environment = this.world.envMap; this.vm.scene.environmentIntensity = 0.75;
+    this.pickupMats = {
+      health: new THREE.MeshStandardMaterial({ color: '#e8e4dc', roughness: 0.5 }), healthMark: new THREE.MeshStandardMaterial({ color: '#2a8a3a', emissive: '#2aff6a', emissiveIntensity: 0.35 }),
+      armor: new THREE.MeshStandardMaterial({ color: '#2c5a5c', metalness: 0.5, roughness: 0.35, emissive: '#5fd4d0', emissiveIntensity: 0.25 }),
+      ammo: new THREE.MeshStandardMaterial({ color: '#4a4a30', metalness: 0.4, roughness: 0.5 }), ammoMark: new THREE.MeshStandardMaterial({ color: '#c8a030', emissive: '#ffb04a', emissiveIntensity: 0.3 }),
+      bolt: new THREE.MeshBasicMaterial({ color: '#8fe8ff', toneMapped: true }),
+      ring: new THREE.MeshBasicMaterial({ color: '#ff8a40', transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    };
+  }
+  applyQuality() {
+    const q = this.settings.quality; const pr = Math.min(devicePixelRatio || 1, q === 'high' ? 2 : q === 'medium' ? 1.5 : 1);
+    this.prMax = pr; this.prScale = 1; this.renderer.setPixelRatio(pr); this.renderer.shadowMap.enabled = q !== 'low'; if (this.world.sun) this.world.sun.castShadow = q !== 'low';
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+  resize() {
+    const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false);
+    if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); } this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.vm.resize(w / h);
+    if (this.fx) { const s = h * this.renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))); this.fx.add.mat.uniforms.scale.value = s; this.fx.smoke.mat.uniforms.scale.value = s; }
+    const portrait = this.input.isTouch && h > w; $('rotate').classList.toggle('hidden', !portrait);
+  }
+
+  // ---------- menus ----------
+  _show(id) { for (const s of ['title', 'pause', 'settings', 'controls', 'augments', 'gameover', 'clicktoplay', 'padtest', 'barracks']) $(s).classList.toggle('hidden', s !== id); this.menuFocus = 0; this._focusables(); }
+  _hideMenus() { this._show(null); }
+  _focusables() { const vis = [...document.querySelectorAll('.screen:not(.hidden) .mbtn, .screen:not(.hidden) .aug, .screen:not(.hidden) .srow input, .screen:not(.hidden) .srow select')]; vis.forEach((b, i) => b.classList.toggle('focus', i === this.menuFocus && this.input.lastDevice === 'pad')); if (this.input.lastDevice === 'pad' && vis[this.menuFocus]) vis[this.menuFocus].scrollIntoView({ block: 'nearest' }); return vis; }
+  _bindMenus() {
+    document.body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-action]'); if (!b) return; this.audio.init(); this.audio.ui('ui_click'); this._action(b.dataset.action);
+    });
+    document.body.addEventListener('mouseover', (e) => { if (e.target.closest('.mbtn, .aug')) this.audio.ui('ui_hover', 0.7); });
+  }
+  _action(a) {
+    if (a === 'zombies' || a === 'survival') this.startMode('zombies');
+    else if (a.startsWith('map:')) { const id = a.slice(4); if (id !== MAP_ID) selectMap(id); }
+    else if (a === 'padtest') { this.menuReturn = this.state === 'paused' ? 'pause' : 'title'; this._show('padtest'); }
+    else if (a === 'controls') { this.menuReturn = this.state === 'paused' ? 'pause' : 'title'; this._show('controls'); }
+    else if (a === 'settings') { this.menuReturn = this.state === 'paused' ? 'pause' : 'title'; this._syncSettingsUI(); this._show('settings'); }
+    else if (a === 'barracks') { this.menuReturn = 'title'; this.bkTab = 'stats'; renderBarracks($('bk-root'), this.bkTab); this._show('barracks'); }
+    else if (a.startsWith('bk:')) { // Barracks: switch tab or pick a loadout option; re-rendering keeps the focused index
+      const [, kind, id] = a.split(':'); const f = this.menuFocus;
+      if (kind === 'tab') this.bkTab = id; else if (!prog.select(kind, id)) this.audio.ui('denied');
+      renderBarracks($('bk-root'), this.bkTab); this.menuFocus = f; this._focusables();
+    }
+    else if (a === 'back') { this._show(this.menuReturn || 'title'); if (this.state === 'title') renderTitleCard($('pcard')); }
+    else if (a === 'resume' || a === 'continue') this.resume();
+    else if (a === 'restart') this.startMode('zombies');
+    else if (a === 'quit') this.toTitle();
+  }
+  _bindSettings() {
+    const bind = (id, key, fmt = (v) => v) => { const el = $(id); const out = el.parentElement.querySelector('output'); el.addEventListener('input', () => { const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value); this.settings[key] = v; if (out) out.textContent = fmt(v); this._applySettings(key); }); };
+    bind('s-sens', 'sens', (v) => v.toFixed(2)); bind('s-adssens', 'adssens', (v) => v.toFixed(2)); bind('s-master', 'master', (v) => Math.round(v * 100)); bind('s-music', 'music', (v) => Math.round(v * 100)); bind('s-fov', 'fov'); bind('s-quality', 'quality'); bind('s-invert', 'invert'); bind('s-assist', 'aimAssist'); bind('s-holdsprint', 'holdSprint');
+  }
+  _syncSettingsUI() {
+    const s = this.settings; const set = (id, v, f) => { const el = $(id); if (el.type === 'checkbox') el.checked = v; else el.value = v; const o = el.parentElement.querySelector('output'); if (o) o.textContent = f ? f(v) : v; };
+    set('s-sens', s.sens, (v) => (+v).toFixed(2)); set('s-adssens', s.adssens, (v) => (+v).toFixed(2)); set('s-master', s.master, (v) => Math.round(v * 100)); set('s-music', s.music, (v) => Math.round(v * 100)); set('s-fov', s.fov); set('s-quality', s.quality); set('s-invert', s.invert); set('s-assist', s.aimAssist); set('s-holdsprint', s.holdSprint);
+  }
+  _applySettings(key) {
+    try { localStorage.setItem('duskline.settings', JSON.stringify(this.settings)); } catch {}
+    if (key === 'master' || key === 'music') this.audio.setVolumes(this.settings.master, this.settings.music);
+    if (key === 'quality') this.applyQuality();
+    if (key === 'holdSprint') this.input.holdSprint = this.settings.holdSprint;
+  }
+  _bgStatus() { const el = $('bgstage'); if (el) el.textContent = this.loader.status(); }
+
+  _setupTitleScene() {
+    // showcase squad standing in the plaza for the title camera
+    this.showcase = [];
+    const spots = LAYOUT.showcase.spots;
+    for (const [x, z, ry, v] of spots) { const r = buildZombie(v); r.position.set(x, 0, z); r.rotation.y = ry; this.scene.add(r); this.showcase.push({ r, x, z, ry, a: { phase: Math.random() * 6, speed: 0.6, gait: 'walk', limp: Math.random() * 0.6, tilt: (Math.random() - 0.5) * 0.4, t: Math.random() * 9, attack: 0, climb: 0, rise: 0 } }); }
+  }
+  _clearShowcase() { for (const s of this.showcase || []) this.scene.remove(s.r); this.showcase = []; }
+
+  toTitle() {
+    this.state = 'title'; prog.endRun(); renderTitleCard($('pcard')); this._cleanupRound(); this.input.unlock(); this.hud.show(false); $('touch').classList.add('hidden');
+    if (this.player) this.player.shadowBody.visible = false;
+    $('title').classList.remove('hidden'); this._show('title'); this.audio.restoreWorld(); this.audio.stopLoops(); this.audio.playMusic('ztitle');
+    const best = loadBest(); const bossName = LAYOUT.boss.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^The /, '');
+    $('best').textContent = best ? `${LAYOUT.title} best: round ${best.round} · ${best.points.toLocaleString('en-US')} points · ${best.kills} kills${best.wins ? ` · ${bossName} defeated ×${best.wins}` : ''}` : LAYOUT.tagline;
+    for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('sel', b.dataset.map === MAP_ID);
+    // pages the browser won't give controllers to (plain-http LAN address, embedded preview): say so up front
+    const hard = this.input.padBlockers().filter((m) => !m.startsWith('Click'));
+    if (hard.length) $('best').innerHTML += `<br><span style="color:#ffd56a">Controller: ${hard[0]}</span>`;
+    if (/[?&]padtest\b/.test(location.search) && !this._ptShown) { this._ptShown = true; this.menuReturn = 'title'; this._show('padtest'); }
+    if (!this.showcase || !this.showcase.length) this._setupTitleScene();
+    this._bgStatus();
+  }
+  _cleanupRound() {
+    for (const b of this.bots) b.remove(); this.bots = []; this.entities = []; this.boss = null;
+    for (const p of this.projectiles) this.scene.remove(p.mesh); this.projectiles = []; this.lure = null;
+    for (const p of this.pickups) this.scene.remove(p.mesh); this.pickups = [];
+    for (const h of this.hazards) this.scene.remove(h.mesh); this.hazards = [];
+    this.timers = []; this.fields.clear(); if (this.fx) this.fx.clear();
+  }
+  startMode(kind) {
+    this.audio.init(); prog.endRun(); this._cleanupRound(); this._clearShowcase();
+    this.augs = {}; this.hud.reset(); this.mode = new ZombiesMode(this); this.prog = prog; // debug handle: __game.prog
+    const P = this.player; P.reset(true); P.pos.set(LAYOUT.start[0], 0, LAYOUT.start[1]); P.yaw = 0; P.pitch = 0; P.shadowBody.visible = true; this.hud.perks(P);
+    this.entities = [P]; this.gameTime = 0; this.stats = { shots: 0, kills: 0, heads: 0, maxRank: 0, start: 0 };
+    this.hud.show(true); this.hud.weapon(P); this._hideMenus();
+    $('touch').classList.toggle('hidden', !this.input.isTouch);
+    this.audio.restoreWorld(); for (const [id, v] of LAYOUT.loops) this.audio.loop(id, v);
+    this.mode.start();
+    this.state = 'playing'; this.input.lock();
+  }
+  addBot(b) { this.bots.push(b); this.entities.push(b); }
+  replaceBot(old, nb) { const i = this.bots.indexOf(old); if (i >= 0) this.bots[i] = nb; else this.bots.push(nb); const j = this.entities.indexOf(old); if (j >= 0) this.entities[j] = nb; else this.entities.push(nb); }
+  respawnPlayer(p) { const P = this.player; P.reset(false); P.pos.copy(p); P.alive = true; P.refillAll(); }
+  pickSpawn(minDist) {
+    const P = this.player; const cands = this.world.spawns; let best = null, bs = -1e9;
+    for (let i = 0; i < 24; i++) {
+      const c = cands[Math.floor(Math.random() * cands.length)]; const d = c.distanceTo(P.pos);
+      let s = d >= minDist ? 100 - Math.abs(d - minDist - 12) : -1000 + d;
+      for (const b of this.bots) if (b.alive) { const bd = c.distanceTo(b.pos); if (bd < 4) s -= 50; }
+      if (this.mode && this.mode.kind === 'ffa') for (const b of this.bots) if (b.alive) s += Math.min(20, c.distanceTo(b.pos)) * 0.5;
+      if (s > bs) { bs = s; best = c; }
+    }
+    return best.clone();
+  }
+
+  // ---------- pause / resume ----------
+  _onLock(locked) {
+    if (!locked && this.state === 'playing') this.pause();
+    if (locked && (this.state === 'resuming' || this.state === 'paused')) this._resumeNow();
+  }
+  pause() {
+    if (this.state !== 'playing') return; this.state = 'paused'; this.audio.pauseWorld(); this._show('pause'); this.input.unlock(); this.audio.ui('ui_click');
+    this.hud.scoreboard(false);
+  }
+  resume() {
+    if (this.input.lastDevice === 'pad' || this.input.isTouch && !matchMedia('(pointer: fine)').matches) return this._resumeNow();
+    this.state = 'resuming'; this.input.lock();
+    setTimeout(() => { if (this.state === 'resuming' && !this.input.locked) this._show('clicktoplay'); }, 600);
+  }
+  _resumeNow() { this.state = 'playing'; this._hideMenus(); this.audio.resumeWorld(); this.input.resetTouchToggles(); this.clock.getDelta(); }
+
+  showAugments(wave) {
+    if (this.state !== 'playing') return;
+    this.state = 'augment'; this.input.unlock();
+    const pool = AUGMENTS.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    $('aug-title').textContent = `WAVE ${wave} CLEARED`;
+    $('augcards').innerHTML = pool.map((a) => `<button class="aug" data-aug="${a.id}"><div class="an">${a.name}</div><div class="ad">${a.desc}</div><div class="ak">STACKS: ${this.augs[a.id] || 0} → ${(this.augs[a.id] || 0) + 1}</div></button>`).join('');
+    const owned = Object.entries(this.augs).map(([k, n]) => `${AUGMENTS.find((a) => a.id === k).name} ×${n}`);
+    $('auglist').textContent = owned.length ? `Active: ${owned.join(' · ')}` : 'No augments yet.';
+    for (const b of document.querySelectorAll('.aug')) b.addEventListener('click', () => this.chooseAugment(b.dataset.aug));
+    this._show('augments'); this.audio.ui('ui_confirm');
+  }
+  chooseAugment(id) {
+    this.audio.ui('ui_confirm'); this.augs[id] = (this.augs[id] || 0) + 1; const P = this.player;
+    if (id === 'hp') { P.maxHp = 100 + 20 * this.augs.hp; P.hp = P.maxHp; }
+    if (id === 'armor') { P.maxArmor = 150 + 25 * this.augs.armor; P.armor = P.maxArmor; }
+    if (id === 'nade') P.grenades = Math.min(P.maxGrenades(), P.grenades + 1);
+    if (id === 'mag') for (const k of P.inv) P.ammo[k].mag = P.magSize(k);
+    P.hp = Math.min(P.maxHp, P.hp + 30); this.hud.weapon(P);
+    this._hideMenus(); this.state = 'playing';
+    if (this.input.lastDevice === 'kbm') { this.state = 'resuming'; this.input.lock(); setTimeout(() => { if (this.state === 'resuming' && !this.input.locked) this._show('clicktoplay'); }, 600); }
+    this.mode.nextWave();
+  }
+
+  // ---------- endings ----------
+  gameOver() {
+    this.state = 'gameover'; this.input.unlock();
+    this.audio.hardStopWorld(); // music, ambience and world SFX stop immediately
+    this.audio.ui('sting_death', 1);
+    $('go-title').textContent = LAYOUT.lossTitle; prog.endRun();
+    this._zstats(`You survived <b>${this.mode.round}</b> round${this.mode.round === 1 ? '' : 's'}`);
+    $('go-continue').classList.add('hidden'); this._show('gameover'); $('touch').classList.add('hidden');
+  }
+  victory() {
+    // zombies: a win pauses (not ends) the run, so CONTINUE can pick up exactly where it was
+    const keep = !!(this.mode && this.mode.won); $('go-continue').classList.toggle('hidden', !keep);
+    if (keep) { this.state = 'paused'; this.audio.pauseWorld(); } else { this.state = 'gameover'; this.audio.hardStopWorld(); }
+    this.input.unlock(); this.audio.ui('sting_victory', 1);
+    $('go-title').textContent = LAYOUT.boss.win; this._zstats(`${LAYOUT.boss.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())} destroyed on round <b>${this.mode.round}</b>`); this._show('gameover'); $('touch').classList.add('hidden');
+  }
+  ffaEnd(rows) {
+    this.state = 'gameover'; this.input.unlock(); this.audio.hardStopWorld();
+    const won = rows[0].me; this.audio.ui(won ? 'sting_victory' : 'sting_death', 1);
+    $('go-title').textContent = won ? 'MATCH WON' : `${rows[0].name} WINS`;
+    $('go-stats').innerHTML = rows.map((r, i) => `<span>${i + 1}. ${r.me ? '<b>YOU</b>' : r.name}</span><span>${r.k} K / ${r.d} D</span>`).join('');
+    this._show('gameover'); $('touch').classList.add('hidden');
+  }
+  _zstats(headline) {
+    const s = this.mode.summary(); const b = s.best;
+    renderResults($('go-xp'), !prog.run || !prog.run.active); $('go-stats').classList.add('z4');
+    $('go-stats').innerHTML = `<span class="gh">${headline}</span><span>Points</span><b>${s.points.toLocaleString('en-US')}</b><span>Kills</span><b>${s.kills}</b><span>Headshots</span><b>${s.heads}</b><span>Best style rank</span><b>${['D', 'C', 'B', 'A', 'S', 'SS', 'SSS'][this.stats.maxRank]}</b><span>Personal best</span><b>Round ${b.round} · ${b.points.toLocaleString('en-US')} pts</b>`;
+  }
+  _stats(headline) {
+    const s = this.stats; const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0;
+    $('go-stats').innerHTML = `${headline ? `<span>${headline}</span><span></span>` : ''}<span>Score</span><b>${this.hud.score.toLocaleString('en-US')}</b><span>Eliminations</span><b>${s.kills}</b><span>Headshots / weak points</span><b>${s.heads}</b><span>Best style rank</span><b>${['D', 'C', 'B', 'A', 'S', 'SS', 'SSS'][s.maxRank]}</b><span>Augments</span><b>${Object.values(this.augs).reduce((a, b) => a + b, 0)}</b>`;
+  }
+
+  onBossPhase(phase) { if (this.mode && this.mode.onBossPhase) this.mode.onBossPhase(phase); }
+
+  // ---------- timing helpers ----------
+  after(t, fn) { this.timers.push({ t, fn }); }
+  shake(a) { this.trauma = Math.min(1.2, this.trauma + a); }
+  // at most one hit-stop per 0.6 s (real time): chained kills in a horde used to stack into repeated freezes
+  hitStop(d) { const now = performance.now(); if (now - (this._lastStop || -1e9) < 600) return; this._lastStop = now; this.stopT = Math.max(this.stopT, d); }
+  heavyCombat() { if (this.state !== 'playing') return false; let n = 0; for (const b of this.bots) if (b.alive && b.team === 'enemy') n++; return n >= 3 || (this.player && this.player.sinceDamage < 3); }
+
+  fieldFor(T) {
+    const key = T.isPlayer ? 'P' : T.id; let f = this.fields.get(key);
+    const [ci, cj] = this.world.cellOf(T.pos.x, T.pos.z);
+    if (!f) { f = { dist: null, ci: -1, cj: -1, t: -9 }; this.fields.set(key, f); }
+    if ((f.ci !== ci || f.cj !== cj) && this.gameTime - f.t > 0.3) { f.dist = this.world.flowField(T.pos.x, T.pos.z, f.dist || undefined); f.ci = ci; f.cj = cj; f.t = this.gameTime; }
+    return f.dist;
+  }
+
+  // ---------- combat core ----------
+  // Ray against world + bot hit spheres. Returns nearest hit.
+  traceShot(o, d, maxT, worldOnlyForAim = false) {
+    const wh = this.world.raycast(o, d, maxT); let best = wh ? { ...wh } : null; let bt = wh ? wh.t : maxT;
+    for (const b of this.bots) {
+      if (!b.alive) continue; const c = b.center(_v); const toC = _v2.subVectors(c, o); const along = toC.dot(d);
+      if (along < 0 || along > bt + 3) continue; const perp2 = toC.lengthSq() - along * along; if (perp2 > (b.height * b.S + 1) ** 2) continue;
+      for (const s of b.hitSpheres()) {
+        const L = _v3.subVectors(s.c, o); const tca = L.dot(d); if (tca < 0) continue; const d2 = L.lengthSq() - tca * tca; if (d2 > s.r * s.r) continue;
+        const t = tca - Math.sqrt(s.r * s.r - d2);
+        // prefer weak/head when overlapping spheres are hit at nearly the same depth
+        const bias = s.part === 'weak' ? 0.08 : s.part === 'head' ? 0.05 : 0;
+        if (t - bias < bt) { bt = t; best = { t, bot: b, part: s.part, mult: b.partMultiplier(s.part) }; }
+      }
+    }
+    return best;
+  }
+  damage(target, amount, info) {
+    if (!target.alive || amount <= 0) return;
+    const P = this.player; const fromPlayer = info.source === P;
+    // Player attacks deal 1.25x; enemy damage and self-inflicted explosive damage are untouched.
+    if (fromPlayer && target !== P) amount *= PLAYER_DAMAGE_MULT;
+    if (target === P) return this._damagePlayer(amount, info);
+    if (target.type === 'boss' && target.boss.trans > 0) amount *= 0.15;
+    if (fromPlayer && this.mode.instaKill && target.type === 'zombie') amount = target.hp + 1;
+    target.hp -= amount; if (this.mode.onHit) this.mode.onHit(target, amount, info); target.lastHitBy = info.source; target.onHit(amount, info);
+    // Tide Charge on a reforged gun: a chance per hit to shock / burn / drag down the target
+    const ch = fromPlayer && info.weapon && P.up.has(info.weapon) && P.charges[info.weapon];
+    if (ch && target.applyCharge && Math.random() < CHARGES[ch].chance) target.applyCharge(ch, amount);
+    if (fromPlayer) {
+      const head = info.part === 'head' || info.part === 'weak'; const kill = target.hp <= 0;
+      this.hud.hit(head, kill); this.stats.hits = (this.stats.hits || 0) + 1;
+      this.audio.play(head ? (info.part === 'weak' ? 'weakpoint' : 'headshot') : (target.type === 'merc' ? 'hit_flesh' : 'hit_metal'), { bus: 'ui', vol: head ? 0.7 : 0.45, max: 4 });
+      if (!kill) this.hud.addStyle(head ? 10 : 2, null);
+      if (head && !kill) this.hitStop(0.025);
+    }
+    if (target.hp <= 0) this._kill(target, info);
+  }
+  _damagePlayer(amount, info) {
+    const P = this.player; const g = this; if (this.state !== 'playing') return;
+    // Blastproof: your own explosions (rockets, grenades, Spudbuster) can't hurt you
+    if (P.perks && P.perks.has('blastproof') && info.kind === 'explosion' && (info.source === P || !info.source)) return;
+    let a = amount; const hadArmor = P.armor > 0;
+    if (P.armor > 0) { const take = Math.min(P.armor, a); P.armor -= take; a -= take; if (hadArmor && P.armor <= 0) { P.armorBroken = true; this.audio.play('armor_break', { bus: 'ui', vol: 1 }); this.hud.armorBreak(); this.shake(0.3); this.input.rumble(0.8, 0.8, 200); } else this.audio.play('armor_hit', { bus: 'ui', vol: 0.5, max: 3 }); }
+    if (a > 0) { P.hp -= a; this.audio.play('flesh_hurt', { bus: 'ui', vol: 0.7, max: 3 }); this.hud.dmgPulse = Math.min(1, this.hud.dmgPulse + a / 30); }
+    P.sinceDamage = 0; P.recharging = false;
+    // directional damage arc
+    const src = info.source && info.source.pos ? info.source.pos : info.from;
+    if (src) { const dx = src.x - P.pos.x, dz = src.z - P.pos.z; const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw); this.hud.damageFrom(Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz), amount, a <= 0); }
+    if (info.knock && info.dir) { P.vel.x += info.dir.x * info.knock; P.vel.z += info.dir.z * info.knock; P.vel.y += info.knock * 0.3; P.grounded = false; }
+    this.shake(Math.min(0.25, amount / 80)); this.input.rumble(0.3, 0.5, 90);
+    if (P.hp <= 0) {
+      if (P.downed > 0) { P.hp = 1; return; }
+      if (this.mode.onPlayerDown && this.mode.onPlayerDown()) return;
+      P.hp = 0; P.alive = false; P.deaths++;
+      if (this.mode.kind === 'ffa') { if (info.source && info.source !== P && info.source.kills !== undefined) { info.source.kills++; this.hud.killfeed(`<em>${info.source.name}</em> eliminated <em>YOU</em>`); } this.mode.onDeath(P, info.source); }
+      else this.gameOver();
+    }
+  }
+  _kill(bot, info) {
+    const P = this.player; bot.die(info); const killer = info.source; const Z = this.mode.kind === 'zombies';
+    if (this.mode.onKill) this.mode.onKill(bot, info);
+    if (this.boss === bot) this.boss = null;
+    if (this.mode.kind === 'ffa') { bot.deaths++; if (killer && killer !== bot) killer.kills++; this.mode.onDeath(bot, killer); }
+    if (killer === P) {
+      this.stats.kills++; const ev = []; let pts = 60 + ({ robot: 30, dog: 20, exo: 150, boss: 600 }[bot.type] || 0);
+      const head = info.part === 'head', weak = info.part === 'weak';
+      if (head) { ev.push(['HEADSHOT', 60]); this.stats.heads++; }
+      if (weak) { ev.push(['WEAK POINT', 60]); this.stats.heads++; }
+      if (P.sliding > 0) ev.push(['SLIDE KILL', 110]);
+      if (P.airborne) ev.push(['AIRBORNE', 110]);
+      if (P.swapKillWindow > 0) ev.push(['QUICK SWAP', 90]);
+      if (info.kind === 'melee') ev.push(['EXECUTION', 100]);
+      if (P.odActive > 0) ev.push(['OVERDRIVE', 20]);
+      const now = this.gameTime; this.multi = now - this.lastKillT < 1.3 ? this.multi + 1 : 0; this.lastKillT = now;
+      if (this.multi > 0) ev.push([['DOUBLE KILL', 'TRIPLE KILL', 'MULTI KILL', 'MASSACRE'][Math.min(3, this.multi - 1)], 80 * this.multi]);
+      this.hud.addStyle(pts, bot.type === 'boss' ? 'JUGGERNAUT' : 'KILL');
+      for (const [l, p] of ev) { this.hud.addStyle(p, l); pts += p; }
+      this.hud.addScore(bot.cfg.score + pts); this.stats.maxRank = Math.max(this.stats.maxRank, this.hud.rankIdx);
+      if ((head || weak) && this.augs.leech) P.hp = Math.min(P.maxHp, P.hp + 12 * this.augs.leech);
+      this.hitStop(head || weak ? 0.075 : 0.05); this.audio.play('kill', { bus: 'ui', vol: 0.8 }); this.shake(0.08);
+      if (!Z || bot.isBoss) this.hud.killfeed(`<em>YOU</em> ${info.kind === 'melee' ? 'executed' : info.kind === 'explosion' ? 'blew up' : 'eliminated'} ${bot.name}${head ? ' — HEADSHOT' : weak ? ' — WEAK POINT' : ''}`, head || weak);
+    } else if (killer && killer.name && this.mode.kind === 'ffa') this.hud.killfeed(`<em>${killer.name}</em> eliminated ${bot.name}`);
+    if (!Z) this._drops(bot, killer === P);
+  }
+  _drops(bot, byPlayer) {
+    const big = bot.type === 'exo' || bot.type === 'boss'; const sc = this.augs.magnet || 0;
+    const kinds = [];
+    if (Math.random() < 0.5 + sc * 0.1 || big) kinds.push('health');
+    if (Math.random() < 0.4 + sc * 0.1 || big) kinds.push('armor');
+    if (Math.random() < 0.6 + sc * 0.1 || big) kinds.push('ammo');
+    if (!kinds.length) kinds.push(Math.random() < 0.5 ? 'ammo' : 'health');
+    if (big) kinds.push('ammo', 'health');
+    const c = bot.center(new THREE.Vector3());
+    kinds.forEach((k, i) => { const a = (i / kinds.length) * Math.PI * 2 + Math.random(); this.spawnPickup(k, c.x + Math.cos(a) * 0.6, c.z + Math.sin(a) * 0.6, Math.cos(a) * 2.5, Math.sin(a) * 2.5); });
+  }
+  spawnPickup(kind, x, z, vx, vz) {
+    const M = this.pickupMats; const g = new THREE.Group();
+    if (kind === 'health') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.24), M.health); g.add(b); const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.05), M.healthMark); c1.position.y = 0.11; g.add(c1); const c2 = c1.clone(); c2.rotation.y = Math.PI / 2; g.add(c2); }
+    else if (kind === 'armor') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.38, 0.06), M.armor); g.add(b); }
+    else { const b = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.18), M.ammo); g.add(b); const s = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.04, 0.19), M.ammoMark); s.position.y = 0.06; g.add(s); }
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); g.position.set(x, 1, z); this.scene.add(g);
+    this.pickups.push({ kind, mesh: g, vel: new THREE.Vector3(vx, 3.5, vz), t: 0, life: 28 });
+  }
+  _applyPickup(p) {
+    const P = this.player;
+    if (p.kind === 'health') { if (P.hp >= P.maxHp) return false; P.hp = Math.min(P.maxHp, P.hp + 25); this.audio.play('pickup_health', { bus: 'ui', vol: 0.8 }); }
+    else if (p.kind === 'armor') { if (P.armor >= P.maxArmor) return false; P.armor = Math.min(P.maxArmor, P.armor + 50); this.audio.play('pickup_armor', { bus: 'ui', vol: 0.8 }); }
+    else { const add = { ar: 30, sg: 8, rl: 1, pistol: 16, smg: 32, lmg: 50, tide: 2, spud: 4 }; let any = false; for (const id of P.inv) { const a = P.ammo[id]; const nr = Math.min(WEAPONS[id].maxReserve, a.reserve + (add[id] ?? Math.ceil(WEAPONS[id].mag / 2))); if (nr > a.reserve) any = true; a.reserve = nr; } if (Math.random() < 0.3 && P.grenades < P.maxGrenades()) { P.grenades++; any = true; } if (!any) return false; this.audio.play('pickup_ammo', { bus: 'ui', vol: 0.8 }); this.hud.weapon(P); }
+    this.hud.pickup(p.kind); return true;
+  }
+
+  spawnProjectile(type, pos, vel, owner) {
+    let mesh;
+    if (type === 'grenade') mesh = grenadeMesh();
+    else if (type === 'siren') { // tin can with a wind-up siren horn and a red beacon light
+      mesh = new THREE.Group(); const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 12), new THREE.MeshStandardMaterial({ color: '#9aa0a4', metalness: 0.8, roughness: 0.35 })); mesh.add(tin);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.1, 10, 1, true), new THREE.MeshStandardMaterial({ color: '#c8a020', metalness: 0.6, roughness: 0.4, side: THREE.DoubleSide })); horn.position.y = 0.12; mesh.add(horn);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshStandardMaterial({ color: '#300', emissive: '#ff2a1a', emissiveIntensity: 3 })); lamp.position.set(0.075, 0.03, 0); mesh.add(lamp); mesh.userData.lamp = lamp;
+      mesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    }
+    else if (type === 'bolt') { mesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), this.pickupMats.bolt); mesh.scale.set(1, 1, 3.5); }
+    else if (type === 'ray') { // plasma bolt: white-hot core inside a green additive shell
+      mesh = new THREE.Group();
+      const shell = this._rayShell || (this._rayShell = new THREE.MeshBasicMaterial({ color: '#5aff6a', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      const core = this._rayCore || (this._rayCore = new THREE.MeshBasicMaterial({ color: '#eaffe0', toneMapped: false }));
+      const G = this._rayGeo || (this._rayGeo = [new THREE.SphereGeometry(0.16, 12, 8), new THREE.SphereGeometry(0.06, 8, 6)]); // shared: projectiles are removed, never disposed
+      const s = new THREE.Mesh(G[0], shell); s.scale.set(1, 1, 2.6); mesh.add(s); mesh.add(new THREE.Mesh(G[1], core));
+    }
+    else if (type === 'potato' || type === 'spudlet') { mesh = new THREE.Mesh(potatoGeo(), potatoMat()); mesh.scale.setScalar(type === 'spudlet' ? 0.7 : 1.15); mesh.castShadow = true; }
+    else { mesh = rocketMesh(); if (type === 'erocket') mesh.scale.setScalar(0.85); }
+    mesh.position.copy(pos); this.scene.add(mesh);
+    this.projectiles.push({ type, pos: pos.clone(), vel: vel.clone(), owner, mesh, life: type === 'grenade' ? 2.2 : type === 'siren' ? 7.5 : 6, bounces: 0, trailT: 0 });
+  }
+  _updateProjectiles(dt) {
+    const P = this.player;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i]; p.life -= dt; const prev = p.pos.clone();
+      if (p.type === 'grenade' || p.type === 'siren') {
+        p.vel.y -= 18 * dt; const step = p.vel.clone().multiplyScalar(dt); const len = step.length();
+        const h = len > 0 ? this.world.raycast(prev, step.clone().divideScalar(len), len + 0.06) : null;
+        if (h) { const n = new THREE.Vector3(h.nx, h.ny, h.nz); p.pos.copy(prev).addScaledVector(step, Math.max(0, (h.t - 0.06) / len)); p.vel.reflect(n).multiplyScalar(0.45); if (p.bounces++ < 5 && p.vel.length() > 1.5) this.audio.play('nade_bounce', { pos: p.pos, vol: 0.7, max: 3 }); }
+        else p.pos.add(step);
+        p.mesh.position.copy(p.pos);
+        if (p.type === 'siren') {
+          // once it settles it wails and flashes; every Drowned in range turns toward it instead of you
+          const settled = p.vel.lengthSq() < 4 || p.pos.y < 0.15; if (settled) { p.mesh.rotation.set(0, p.mesh.rotation.y + dt * 6, 0); } else p.mesh.rotation.x += dt * 8;
+          this.lure = { id: 'lure', pos: p.pos, isPlayer: false, until: this.gameTime + p.life }; p.beepT = (p.beepT || 0) - dt;
+          if (p.beepT <= 0) { p.beepT = Math.max(0.12, p.life / 14); this.audio.play('beacon', { pos: p.pos, vol: 0.9, ref: 14, max: 3, rate: 1.8 + (7.5 - p.life) * 0.08 }); this.fx.flash(p.pos.clone().setY(p.pos.y + 0.3), 4, 6, 0.12, '#ff3a2a'); }
+          p.mesh.userData.lamp.material.emissiveIntensity = Math.sin(this.gameTime * 18) > 0 ? 4 : 0.3;
+          if (p.life <= 0) { this.lure = null; this.explode(p.pos, 900, 8 * (1 + 0.2 * (this.augs.blast || 0)), p.owner); this._removeProj(i); }
+          continue;
+        }
+        p.mesh.rotation.x += dt * 8;
+        if (p.life <= 0) { this.explode(p.pos, 160, 7 * (1 + 0.2 * (this.augs.blast || 0)), p.owner); this._removeProj(i); }
+        continue;
+      }
+      if (p.type === 'potato' || p.type === 'spudlet') { this._updatePotato(p, i, prev, dt); continue; }
+      p.pos.addScaledVector(p.vel, dt); p.mesh.position.copy(p.pos); p.mesh.lookAt(_v.copy(p.pos).add(p.vel));
+      if (p.type === 'ray') { for (let k = 0; k < 2; k++) this.fx.add.spawn(prev.x, prev.y, prev.z, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, 0.22, 0.14, 0.4, 1, 0.45, 0.9); }
+      else if (p.type !== 'bolt') { p.mesh.rotateY(Math.PI); this.fx.smoke.spawn(prev.x, prev.y, prev.z, (Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4, 1.4, 0.25, 0.5, 0.48, 0.46, 0.45, { grow: 4, drag: 1 }); this.fx.add.spawn(prev.x, prev.y, prev.z, 0, 0, 0, 0.08, 0.35, 1, 0.6, 0.25, 0.8); }
+      else this.fx.add.spawn(prev.x, prev.y, prev.z, 0, 0, 0, 0.12, 0.25, 0.4, 0.85, 1, 0.7);
+      // collision along segment
+      const seg = _v2.subVectors(p.pos, prev); const L = seg.length(); seg.divideScalar(L || 1);
+      const wh = this.world.raycast(prev, seg, L);
+      let hitT = wh ? wh.t : L, hitEnt = null, part = 'body';
+      for (const b of this.bots) { if (!b.alive || b === p.owner || (b.team === p.owner.team && b.team === 'enemy' && p.owner !== P && p.type !== 'rocket')) continue; for (const s of b.hitSpheres()) { const Lc = _v3.subVectors(s.c, prev); const tca = Lc.dot(seg); if (tca < 0 || tca > hitT + s.r) continue; const d2 = Lc.lengthSq() - tca * tca; if (d2 < (s.r + 0.1) ** 2) { const t = Math.max(0, tca - Math.sqrt(Math.max(0, (s.r + 0.1) ** 2 - d2))); if (t < hitT) { hitT = t; hitEnt = b; part = s.part; } } } }
+      if (p.owner !== P && P.alive) { const pc = P.center(_v3); const Lc = pc.clone().sub(prev); const tca = Lc.dot(seg); if (tca > -0.5 && tca < hitT + 0.5) { const d2 = Lc.lengthSq() - tca * tca; if (d2 < 0.55 * 0.55) { hitT = Math.max(0, tca); hitEnt = P; } } }
+      if (hitEnt || wh || p.life <= 0) {
+        const at = prev.clone().addScaledVector(seg, hitT);
+        if (p.type === 'bolt') {
+          if (hitEnt) this.damage(hitEnt, 13, { source: p.owner, kind: 'bullet', dir: seg.clone(), from: p.owner.pos });
+          this.fx.impact(at, wh && !hitEnt ? { x: wh.nx, y: wh.ny, z: wh.nz } : { x: -seg.x, y: -seg.y, z: -seg.z }, 'robot'); this.fx.flash(at, 3, 4, 0.1, '#6fe0ff');
+        } else {
+          const own = p.owner; const isP = own === P;
+          const RW = p.w || WEAPONS.rl; if (hitEnt && hitEnt !== P) this.damage(hitEnt, isP ? RW.dmg : 20, { source: own, kind: 'explosion', part, dir: seg.clone() });
+          else if (hitEnt === P) this.damage(P, 20, { source: own, kind: 'explosion', dir: seg.clone() });
+          const back = at.clone().addScaledVector(seg, -0.25);
+          if (isP) this.explode(back, RW.splash, RW.radius * (1 + 0.2 * (this.augs.blast || 0)), own, hitEnt, RW.energy);
+          else this.explode(back, 45, 4.5, own, hitEnt);
+        }
+        this._removeProj(i);
+      }
+    }
+  }
+  // Spudbuster rounds: ballistic arc, burst on the first thing they touch.
+  _updatePotato(p, i, prev, dt) {
+    p.vel.y -= 14 * dt; p.pos.addScaledVector(p.vel, dt); p.mesh.position.copy(p.pos); p.mesh.rotation.x += dt * 11; p.mesh.rotation.z += dt * 7;
+    const seg = _v2.subVectors(p.pos, prev); const L = seg.length(); seg.divideScalar(L || 1);
+    const wh = L > 0 ? this.world.raycast(prev, seg, L + 0.08) : null; let hitT = wh ? wh.t : L, hitEnt = null, part = 'body';
+    for (const b of this.bots) { if (!b.alive || b.team !== 'enemy') continue; for (const s of b.hitSpheres()) { const Lc = _v3.subVectors(s.c, prev); const tca = Lc.dot(seg); if (tca < 0 || tca > hitT + s.r) continue; const d2 = Lc.lengthSq() - tca * tca; if (d2 < (s.r + 0.12) ** 2 && tca < hitT) { hitT = tca; hitEnt = b; part = s.part; } } }
+    if (!hitEnt && !wh && p.pos.y > 0.05 && p.life > 0) return;
+    const at = prev.clone().addScaledVector(seg, Math.min(hitT, L)); at.y = Math.max(0.15, at.y);
+    const W = p.w || WEAPONS.spud; const small = p.type === 'spudlet'; const own = p.owner;
+    if (hitEnt) this.damage(hitEnt, small ? W.dmg * 0.4 : W.dmg, { source: own, kind: 'explosion', part, dir: seg.clone() });
+    // starchy burst: chunks of potato and a puff of steam on top of the regular blast
+    for (let k = 0; k < (small ? 10 : 22); k++) this.fx.add.spawn(at.x, at.y + 0.2, at.z, (Math.random() - 0.5) * 9, 2 + Math.random() * 6, (Math.random() - 0.5) * 9, 0.6, 0.08, 0.85, 0.75, 0.45, 0.6, { grav: 14 });
+    this.fx.smoke.spawn(at.x, at.y + 0.3, at.z, 0, 1.2, 0, 1.6, 0.6, 0.9, 0.86, 0.78, 0.7, { grow: 5, drag: 1.5 });
+    this.explode(at, small ? W.splash * 0.35 : W.splash, (small ? 3 : W.radius) * (1 + 0.2 * (this.augs.blast || 0)), own, hitEnt);
+    if (!small && W.cluster) for (let k = 0; k < W.cluster; k++) { const a = (k / W.cluster) * Math.PI * 2 + Math.random(); this.spawnProjectile('spudlet', at.clone().setY(at.y + 0.6), new THREE.Vector3(Math.cos(a) * 6, 7 + Math.random() * 2, Math.sin(a) * 6), own); this.projectiles[this.projectiles.length - 1].w = W; }
+    this._removeProj(this.projectiles.indexOf(p));
+  }
+  _removeProj(i) { this.scene.remove(this.projectiles[i].mesh); this.projectiles.splice(i, 1); }
+  explode(pos, dmg, radius, source, skip, energy) {
+    const P = this.player;
+    if (energy) { // ray-gun burst: green plasma pop instead of fire and smoke
+      this.fx.flash(pos, 14, radius * 3, 0.18, energy); this.fx.shockwave(pos, radius, 0.3, energy); this.audio.play('zap', { pos, vol: 1, ref: 12, max: 6, rate: 1.4 });
+      for (let k = 0; k < 18; k++) this.fx.add.spawn(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 9, Math.random() * 6, (Math.random() - 0.5) * 9, 0.5, 0.06, 0.55, 1, 0.45, 1, { grav: 6 });
+    } else { this.fx.explosion(pos, radius, radius > 5 ? 1 : 0.6); this.audio.play('explosion', { pos, vol: 1.2, ref: 14, max: 5 }); }
+    const dist = pos.distanceTo(P.pos); this.shake(Math.max(0, 0.9 - dist / 30)); this.input.rumble(0.9, 0.6, 250);
+    if (dist < radius * 2) this.hitStop(0.04);
+    let killsBefore = this.stats ? this.stats.kills : 0;
+    for (const e of [...this.entities]) {
+      if (!e.alive || e === skip) continue;
+      const c = e.center(_v); const d = c.distanceTo(pos); if (d > radius + e.radius) continue;
+      const lifted = _v2.copy(pos); lifted.y += 0.4; if (!this.world.lineOfSight(lifted, c)) continue;
+      const fall = Math.pow(Math.max(0, 1 - Math.max(0, d - e.radius) / radius), 0.75);
+      const dir = c.clone().sub(pos).normalize();
+      if (e === P) {
+        // self-inflicted explosive damage is never multiplied (half splash, base values)
+        const self = source === P ? 0.5 : 1;
+        this.damage(P, dmg * fall * self, { source: source === P ? null : source, from: pos, kind: 'explosion', dir, knock: 9 * fall });
+        if (source === P) { P.vel.addScaledVector(dir, 7 * fall); P.vel.y += 5 * fall; P.grounded = false; } // rocket-jump
+      } else this.damage(e, dmg * fall, { source, kind: 'explosion', part: 'body', dir });
+    }
+    if (source === P && this.stats && this.stats.kills - killsBefore >= 2) this.hud.addStyle(80, `SPLASH ×${this.stats.kills - killsBefore}`);
+  }
+  addHazardRing(center, maxR, speed, dmg, source) {
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64), this.pickupMats.ring.clone()); mesh.rotation.x = -Math.PI / 2; mesh.position.set(center.x, 0.12, center.z); this.scene.add(mesh);
+    this.hazards.push({ c: center, r: 0.5, maxR, speed, dmg, source, mesh, hit: false });
+  }
+  _updateHazards(dt) {
+    const P = this.player;
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i]; h.r += h.speed * dt; const s = h.r; h.mesh.scale.set(s, s, 1); h.mesh.material.opacity = 0.8 * (1 - h.r / h.maxR);
+      for (let k = 0; k < 3; k++) { const a = Math.random() * 6.28; this.fx.smoke.spawn(h.c.x + Math.cos(a) * h.r, 0.2, h.c.z + Math.sin(a) * h.r, 0, 0.6, 0, 0.6, 0.5, 0.45, 0.35, 0.3, 0.5, { grow: 2 }); }
+      const d = Math.hypot(P.pos.x - h.c.x, P.pos.z - h.c.z);
+      if (!h.hit && P.alive && Math.abs(d - h.r) < 0.9 && P.pos.y < 0.35) { h.hit = true; this.damage(P, h.dmg, { source: h.source, kind: 'explosion', dir: _v.set(P.pos.x - h.c.x, 0, P.pos.z - h.c.z).normalize().clone(), knock: 8 }); }
+      if (h.r >= h.maxR) { this.scene.remove(h.mesh); this.hazards.splice(i, 1); }
+    }
+  }
+  _updatePickups(dt) {
+    const P = this.player; const pull = 3.2 * (1 + 0.6 * (this.augs.magnet || 0));
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i]; p.t += dt; p.life -= dt; const m = p.mesh;
+      if (p.vel) { p.vel.y -= 14 * dt; m.position.addScaledVector(p.vel, dt); if (m.position.y < 0.45) { m.position.y = 0.45; p.vel = null; } }
+      else m.position.y = 0.45 + Math.sin(p.t * 3) * 0.08;
+      m.rotation.y += dt * 2;
+      if (this.frame % 3 === 0) this.fx.add.spawn(m.position.x, m.position.y, m.position.z, 0, 0.4, 0, 0.5, 0.5, p.kind === 'health' ? 0.3 : p.kind === 'armor' ? 0.2 : 0.8, p.kind === 'health' ? 0.9 : p.kind === 'armor' ? 0.7 : 0.55, p.kind === 'health' ? 0.4 : p.kind === 'armor' ? 0.7 : 0.2, 0.14);
+      const d = m.position.distanceTo(_v.set(P.pos.x, P.pos.y + 0.6, P.pos.z));
+      if (P.alive && d < pull && !p.vel) { m.position.lerp(_v, Math.min(1, dt * 9 * (1.2 - d / pull))); }
+      if (P.alive && d < 1.1 && this._applyPickup(p)) { this.scene.remove(m); this.pickups.splice(i, 1); continue; }
+      if (p.life <= 0) { this.scene.remove(m); this.pickups.splice(i, 1); }
+    }
+  }
+
+  // ---------- main loop ----------
+  _loop() {
+    requestAnimationFrame(this._loop);
+    const rawDt = Math.min(0.05, this.clock.getDelta()); this.frame++;
+    const A = this.input.poll(this.settings.sens, this.settings.adssens, this.settings.invert, this.vm.state.ads > 0.5);
+    this._menuNav(A);
+    if (!$('padtest').classList.contains('hidden')) this._padTestUpdate();
+    if (this.state === 'loading') { this.world.sky && this.renderer.render(this.scene, this.camera); return; }
+    if (this.state === 'title') this._titleUpdate(rawDt);
+    if (this.state === 'playing' && (A.pause || A.padPause)) this.pause();
+    else if (this.state === 'paused' && A.pause && this.input.lastDevice === 'kbm') this.resume();
+    if (this.state === 'playing') {
+      let dt = rawDt; if (this.stopT > 0) { this.stopT -= rawDt; dt = rawDt * 0.06; }
+      this._play(dt, rawDt, A);
+    } else if (this.state === 'paused' || this.state === 'resuming' || this.state === 'augment' || this.state === 'gameover') {
+      // world frozen; keep rendering
+    }
+    // background streaming (small budget, paused during heavy combat)
+    if (this.frame % 2 === 0) { this.loader.tick(this.state === 'title' ? 10 : 4); if (this.frame % 30 === 0) this._bgStatus(); }
+    const sm = $('streammsg'); if (sm) sm.classList.toggle('hidden', !(this.state === 'playing' && this.loader.iters && Object.keys(this.loader.iters).length && !this.loader.paused));
+    this.world.update(this.state === 'playing' || this.state === 'title' ? rawDt : 0, this.camera);
+    if (this.fx && this.state === 'gameover') this.fx.update(rawDt * 0.25, this.world);
+    this._dynRes(rawDt);
+    this._render();
+  }
+  _menuNav(A) {
+    if (this.state === 'playing' || this.state === 'loading') return;
+    const list = this._focusables(); if (!list.length) return;
+    const cur = list[this.menuFocus]; const isCtl = cur && (cur.tagName === 'INPUT' || cur.tagName === 'SELECT');
+    // D-pad left/right adjusts a focused slider / dropdown / toggle; otherwise it moves focus like up/down
+    if (isCtl && (A.navLeft || A.navRight)) { this._adjustControl(cur, A.navRight ? 1 : -1); return; }
+    if (A.navDown || A.navRight) { this.menuFocus = (this.menuFocus + 1) % list.length; this.input.lastDevice = 'pad'; this._focusables(); this.audio.ui('ui_hover'); }
+    if (A.navUp || A.navLeft) { this.menuFocus = (this.menuFocus - 1 + list.length) % list.length; this.input.lastDevice = 'pad'; this._focusables(); this.audio.ui('ui_hover'); }
+    if (A.navOk && this.input.lastDevice === 'pad' && cur) { if (isCtl) this._adjustControl(cur, 1); else cur.click(); }
+    // B: leave Settings/Controls, or resume from the pause menu
+    const sub = !$('settings').classList.contains('hidden') || !$('controls').classList.contains('hidden') || !$('barracks').classList.contains('hidden');
+    if (A.navBack) { if (sub) this._action('back'); else if (this.state === 'paused') this._action('resume'); }
+    else if (A.padPause && this.state === 'paused' && !$('pause').classList.contains('hidden')) this._action('resume');
+  }
+  // Live controller tester: what the browser reports, after our layout conversion, plus any blockers.
+  _padTestUpdate() {
+    const I = this.input, raw = I.padRaw, gp = normalizePad(raw); const st = $('pt-status');
+    const blockers = I.padBlockers(); const bl = blockers.map((b) => `<li>${b}</li>`).join('');
+    if ($('pt-block').innerHTML !== bl) $('pt-block').innerHTML = bl;
+    if (!gp) { st.textContent = blockers.length ? 'No controller: see below' : 'No controller detected yet. Press any button on it (A is fine).'; st.className = 'pt-status bad'; $('pt-id').textContent = ''; }
+    else { st.textContent = 'Controller detected and working'; st.className = 'pt-status ok'; $('pt-id').textContent = `${raw.id} · layout: ${raw.mapping || 'raw (converted)'} · ${raw.buttons.length} buttons, ${raw.axes.length} axes`; }
+    const names = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'VIEW', 'START', 'L3', 'R3', 'D↑', 'D↓', 'D◀', 'D▶'];
+    const html = names.map((n, i) => `<span class="${gp && gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.3) ? 'on' : ''}">${n}</span>`).join('');
+    if (this._ptHtml !== html) { this._ptHtml = html; $('pt-btns').innerHTML = html; }
+    // raw browser report, independent of the game's own handling
+    let slots = []; try { slots = [...navigator.getGamepads()]; } catch (e) { slots = null; }
+    const ua = navigator.userAgent; const browser = /Edg\//.test(ua) ? `Edge ${ua.match(/Edg\/(\d+)/)[1]}` : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? `Chrome ${ua.match(/Chrome\/(\d+)/)[1]}` : /Firefox\//.test(ua) ? `Firefox ${ua.match(/Firefox\/(\d+)/)[1]}` : 'other';
+    const rawTxt = [`Browser: ${browser} · page focused: ${document.hasFocus() ? 'yes' : 'NO'} · secure: ${window.isSecureContext ? 'yes' : 'NO'}`,
+      `Connect events seen: ${I.padEvents}`,
+      slots === null ? 'getGamepads(): BLOCKED' : `getGamepads(): ${slots.length} slots, ${slots.filter(Boolean).length} filled`,
+      ...(slots || []).map((p, i) => p ? `  [${i}] ${p.connected ? 'connected' : 'disconnected'} · ${p.mapping || 'raw'} · ${p.buttons.length}b/${p.axes.length}a · ${p.id}` : null).filter(Boolean)].join('\n');
+    if ($('pt-raw').textContent !== rawTxt) $('pt-raw').textContent = rawTxt;
+    const f = (v) => (v || 0).toFixed(2); $('pt-ls').textContent = gp ? `${f(gp.axes[0])}, ${f(gp.axes[1])}` : '—'; $('pt-rs').textContent = gp ? `${f(gp.axes[2])}, ${f(gp.axes[3])}` : '—';
+  }
+  // small corner notice when a controller connects or drops; a dropped controller mid-game pauses
+  _padToast(on) {
+    const el = $('padtoast'); if (!el) return; el.textContent = on ? 'Controller connected — press A to select, Start to pause' : 'Controller disconnected';
+    el.classList.add('show'); clearTimeout(this._padT); this._padT = setTimeout(() => el.classList.remove('show'), 2800);
+    if (on) { this.input.lastDevice = 'pad'; this._focusables(); } else if (this.state === 'playing' && this.input.lastDevice === 'pad') this.pause();
+  }
+  _adjustControl(el, dir) {
+    if (el.type === 'checkbox') el.checked = !el.checked;
+    else if (el.tagName === 'SELECT') el.selectedIndex = (el.selectedIndex + dir + el.options.length) % el.options.length;
+    else { const st = parseFloat(el.step) || 1; el.value = Math.min(parseFloat(el.max), Math.max(parseFloat(el.min), parseFloat(el.value) + dir * st * (st < 0.1 ? 5 : 1))); }
+    el.dispatchEvent(new Event('input', { bubbles: true })); this.audio.ui('ui_hover');
+  }
+  _titleUpdate(dt) {
+    const t = performance.now() * 0.00004;
+    // slow crane-height drift down the central lane toward the sunset harbor
+    const k = Math.sin(t * 6) * 0.5 + 0.5;
+    const dz = LAYOUT.showcase.cam[2] - 20; // each map shifts the same slow drift to its own showcase spot
+    this.camera.position.set(3 + Math.sin(t * 4) * 2.5, 3.2 + k * 2.5, 20 + dz - k * 6);
+    this.camera.lookAt(-4, 2.8, -40 + dz); this.camera.fov = 62; this.camera.updateProjectionMatrix();
+    for (const s of this.showcase || []) { s.a.phase += dt * 3; s.a.t += dt; const k = (performance.now() * 0.00006 + s.x) % 1; s.r.position.z = s.z + 10 - k * 14; animateZombie(s.r, s.a, dt); }
+  }
+  _play(dt, rawDt, A) {
+    const P = this.player; this.gameTime += dt;
+    for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; t.t -= dt; if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); } }
+    this.lastA = A; if (A.use && this.zmap && this.zmap.nearest(P)) A.reload = false;
+    if (P.alive) P.update(dt, A);
+    if (this.stats && A.firePressed) this.stats.shots++;
+    else if (this.stats && A.fire && this.frame % 6 === 0 && P.ammo[P.cur].mag > 0) this.stats.shots++;
+    for (const b of this.bots) b.update(dt);
+    for (let i = this.bots.length - 1; i >= 0; i--) if (this.bots[i].gone) { const b = this.bots[i]; this.bots.splice(i, 1); const j = this.entities.indexOf(b); if (j >= 0) this.entities.splice(j, 1); }
+    this._updateProjectiles(dt); this._updateHazards(dt); this._updatePickups(dt);
+    this.mode.update(dt);
+    this.fx.update(dt, this.world); this.hud.update(rawDt);
+    if (this.mode.kind === 'ffa') this.hud.scoreboard(A.scoreboard, this.mode.standings());
+    // camera
+    const cam = this.camera; this.trauma = Math.max(0, this.trauma - rawDt * 1.6); const sh = this.trauma * this.trauma; const tt = performance.now() * 0.001;
+    cam.position.set(P.pos.x, P.pos.y + P.eye, P.pos.z);
+    const bob = P.grounded && !P.sliding ? Math.sin(this.vm.state.bobT) * 0.025 * Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 6) * (1 - this.vm.state.ads * 0.8) : 0;
+    cam.position.y += bob - P.landT * 0.06; P.landT *= Math.exp(-rawDt * 8);
+    cam.rotation.set(P.pitch + sh * 0.05 * Math.sin(tt * 37), P.yaw + sh * 0.05 * Math.sin(tt * 41 + 1), sh * 0.06 * Math.sin(tt * 29 + 2) + (P.sliding > 0 ? 0.06 : 0));
+    const fovBase = this.settings.fov * (P.sliding > 0 ? 1.06 : 1) * (this.vm.state.sprint > 0.5 ? 1.04 : 1) * (P.odActive > 0 ? 1.04 : 1);
+    const target = fovBase * (1 - (1 - P.weapon.adsFov) * this.vm.state.ads);
+    cam.fov += (target - cam.fov) * Math.min(1, rawDt * 14); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    this.vm.update(rawDt, { ads: A.aim && P.alive && P.sliding <= 0 && this.vm.state.sprint < 0.5, moving: Math.hypot(P.vel.x, P.vel.z) > 0.5, speed: Math.hypot(P.vel.x, P.vel.z) / 6, sprint: A.sprint && A.moveY < -0.3 && !A.aim && P.grounded && !P.sliding && P.crouchAmt < 0.5, lookDX: A.rawDX, lookDY: A.rawDY, grounded: P.grounded, sliding: P.sliding > 0, reloadT: P.reloadT, reloadDur: P.reloadDur, swapT: P.swapT, swapDur: P.swapDur, loaded: !P.ammo.rl || P.ammo.rl.mag > 0 });
+    this.world.followShadow(P.pos); this.audio.setListener(cam.position, P.yaw);
+  }
+  // Dynamic resolution: drop render scale when frames run long, recover when there's headroom.
+  // Only steps every ~1.5 s so it never pumps; never goes below 55% of the quality cap.
+  _dynRes(dt) {
+    if (this.state !== 'playing' || !this.prMax) return;
+    this.frameAvg = this.frameAvg ? this.frameAvg * 0.95 + dt * 0.05 : dt; this.dynT = (this.dynT || 0) + dt; if (this.dynT < 1.5) return; this.dynT = 0;
+    const ms = this.frameAvg * 1000, s = this.prScale;
+    const ns = ms > 21 ? Math.max(0.55, s - 0.1) : ms < 13.5 ? Math.min(1, s + 0.05) : s;
+    if (ns !== s) { this.prScale = ns; this.renderer.setPixelRatio(this.prMax * ns); this.resize(); }
+  }
+  _render() {
+    if (this.debugRender) return this.debugRender();
+    const r = this.renderer;
+    const vm = (this.state === 'playing' || this.state === 'paused' || this.state === 'resuming' || this.state === 'augment') && this.player && this.player.alive;
+    // High quality: world + gun go through bloom so neon, plasma and muzzle flashes glow; tone mapping moves to the OutputPass
+    if (this.settings.quality === 'high') {
+      if (!this.composer) {
+        const c = this.composer = new EffectComposer(r); c.addPass(new RenderPass(this.scene, this.camera));
+        this.vmPass = new RenderPass(this.vm.scene, this.vm.camera); this.vmPass.clear = false; this.vmPass.clearDepth = true; c.addPass(this.vmPass);
+        c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.45, 1.0)); c.addPass(new OutputPass());
+        c.addPass(this.gradePass = new ShaderPass(GRADE)); this.resize();
+      }
+      this.gradePass.uniforms.time.value = performance.now() * 0.001;
+      this.vmPass.enabled = vm; this.composer.render(); return;
+    }
+    r.clear(); r.render(this.scene, this.camera);
+    if (vm) { r.clearDepth(); r.render(this.vm.scene, this.vm.camera); }
+  }
+}

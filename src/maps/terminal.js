@@ -1,0 +1,247 @@
+import * as THREE from 'three';
+import { Batch, mtx, UNIT_BOX, rng } from '../world.js';
+import { hasProp, propClone, placeProp } from './props.js';
+import { pbr, pbrTex, boxUV, boxUVAll } from './pbr.js';
+import { hazardTexture } from '../textures.js';
+
+// ---------------------------------------------------------------------------
+// THE TERMINAL (map id 'harbor'): hero pieces from tools/blender/build_terminal.py (public/models/props/hb_*.glb).
+// World._containers/_crane/_stackers/_props/_harbor keep their colliders and call in here for the visuals; each
+// helper returns null/false when its GLB is missing so World falls back to the old box version.
+// Material names in the GLBs pick entries of HM (shared Poly Haven sets); baked AO + rust wear ride in vertex colours.
+// ---------------------------------------------------------------------------
+// mirrors of the spots modelled in build_terminal.py (colliders live here, geometry in the GLBs)
+const BOLLARDS = [-58, -46, -22, -10, 14, 38, 50];
+const REACTOR_COLS = [[-2.7, -94.6], [-2.7, -89.4], [2.7, -94.6], [2.7, -89.4]], REACTOR_CABS = [[-4.3, -92.5], [4.3, -92.5]];
+export const GATEHOUSE = { x: -14, z: 41, ry: 0 };
+
+const NOISE = 'float tmH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n'
+  + 'float tmN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(tmH(i), tmH(i + vec2(1, 0)), f.x), mix(tmH(i + vec2(0, 1)), tmH(i + vec2(1, 1)), f.x), f.y); }\n';
+const worldPos = (s, v) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 ${v};`).replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${v} = (modelMatrix * vec4(transformed, 1.0)).xyz;`); };
+
+let HM = null;
+function mats(W) {
+  if (HM) return HM;
+  const vc = { vertexColors: true };
+  if (!W.lampMat) W.lampMat = new THREE.MeshStandardMaterial({ color: '#3a2a10', emissive: '#ffb060', emissiveIntensity: 0.15 });
+  const grey = pbrTex('container_side', 'grey'); grey.colorSpace = THREE.SRGBColorSpace; // desaturated copy: instance colours paint it
+  const paint = (o) => pbr('container_side', 5, { ...vc, map: grey, metalness: 0.3, envMapIntensity: 0.5, ...o });
+  const haz = hazardTexture(); haz.wrapS = haz.wrapT = THREE.RepeatWrapping;
+  HM = {
+    paint: paint(), steel: pbr('metal_plate', 1.5, { ...vc, color: '#6a6560', metalness: 0.6 }), rust: pbr('rusty_metal_02', 2.5, { ...vc, metalness: 0.5 }),
+    yellow: pbr('metal_plate', 2.5, { ...vc, color: '#f0aa2a', metalness: 0.5, envMapIntensity: 0.35 }),
+    concrete: pbr('concrete_wall_001', 3, { ...vc, color: '#b4aea8' }), white: pbr('painted_plaster_wall', 3, { ...vc, color: '#dcd8d0' }),
+    plank: pbr('brown_planks_04', 2.2, { ...vc, color: '#b8a898' }), plankDark: pbr('brown_planks_04', 2.2, { ...vc, color: '#5a4a3e' }),
+    tin: pbr('rusty_corrugated_iron', 2.5, { ...vc, metalness: 0.45 }), red: pbr('metal_plate', 3, { ...vc, color: '#c04a30', metalness: 0.4 }),
+    hull: pbr('rusty_metal_02', 6, { ...vc, color: '#4a4048', metalness: 0.4 }), hullRed: pbr('rusty_metal_02', 6, { ...vc, color: '#8a3028', metalness: 0.3 }),
+    deck: pbr('metal_plate', 4, { ...vc, color: '#5a6a58', metalness: 0.4 }), grate: pbr('metal_plate', 0.6, { ...vc, color: '#4a4744', metalness: 0.7 }),
+    drum: pbr('metal_plate', 1.2, { ...vc, color: '#2f4f6a', metalness: 0.5 }),
+    rubber: new THREE.MeshStandardMaterial({ ...vc, color: '#161514', roughness: 0.9 }), void: new THREE.MeshStandardMaterial({ color: '#0a0a0a', roughness: 0.8 }),
+    algae: new THREE.MeshStandardMaterial({ ...vc, color: '#2e3a22', roughness: 0.35 }), hazard: new THREE.MeshStandardMaterial({ ...vc, map: haz, roughness: 0.6 }),
+    glass: new THREE.MeshStandardMaterial({ color: '#20343a', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }),
+    lamp: W.lampMat, win: new THREE.MeshStandardMaterial({ color: '#3a2a18', emissive: '#ffc080', emissiveIntensity: 0.35 }),
+  };
+  ['#a4482a', '#2f6f74', '#6d7275', '#2e4560', '#6e2a2a', '#b07a2e'].forEach((c, i) => { HM['c' + 'ABCDEF'[i]] = paint({ color: c }); });
+  return HM;
+}
+// everything of ours goes in one group so boxUVAll (which re-projects World.root's direct children) leaves it alone
+const group = (W) => W.tRoot || (W.tRoot = W.root.add(new THREE.Group()).children.at(-1));
+
+export function hero(W, n, x, y, z, ry = 0, { shadow = true, s = 1, parent } = {}) {
+  const o = propClone(n); if (!o) return null; mats(W);
+  o.position.set(x, y, z); o.rotation.y = ry; o.scale.setScalar(s); o.userData.hero = n;
+  o.traverse((m) => { if (!m.isMesh) return; const k = HM[m.material.name]; if (k) m.material = k; m.castShadow = shadow; m.receiveShadow = true; });
+  (parent || group(W)).add(o); return o;
+}
+// a hero's meshes flattened to (geometry in model space, mapped material) for instancing / batching
+const PARTS = {};
+function parts(W, n) {
+  if (n in PARTS) return PARTS[n];
+  const s = propClone(n); if (!s) return (PARTS[n] = null); mats(W); s.updateMatrixWorld(true); const out = [];
+  s.traverse((o) => { if (o.isMesh) out.push({ geo: o.geometry.clone().applyMatrix4(o.matrixWorld), mat: HM[o.material.name] || o.material, name: o.material.name }); });
+  return (PARTS[n] = out);
+}
+// list: [{ n: model, m: Matrix4, c: Color }]. One InstancedMesh per (model, material, 64 m map cell): an InstancedMesh
+// is culled as a whole, so cells let the off-screen stacks drop out. Instance colour tints the 'paint' part only.
+function instance(W, list, { cast = true, cell = 64 } = {}) {
+  const groups = new Map(), p = new THREE.Vector3();
+  for (const it of list) { p.setFromMatrixPosition(it.m); const k = `${it.n}|${Math.floor(p.x / cell)}|${Math.floor(p.z / cell)}`; (groups.get(k) || groups.set(k, []).get(k)).push(it); }
+  for (const items of groups.values()) {
+    for (const { geo, mat, name } of parts(W, items[0].n) || []) {
+      const im = new THREE.InstancedMesh(geo, mat, items.length); im.castShadow = cast; im.receiveShadow = true;
+      items.forEach((it, i) => { im.setMatrixAt(i, it.m); if (name === 'paint' && it.c) im.setColorAt(i, it.c); });
+      im.computeBoundingSphere(); im.computeBoundingBox(); group(W).add(im);
+    }
+  }
+}
+
+// ---- containers: placements come from World._containers (centre y, rotY, len); colliders stay there ----
+export function terminalContainers(W, placements, palette) {
+  if (!hasProp('hb_container') || !hasProp('hb_container_lite')) return false;
+  const r = rng(4242), H = 2.59, list = [], near = [];
+  for (const p of placements) {
+    const tier = Math.round((p.y - H / 2) / H), short = p.len < 7;
+    const outer = Math.abs(p.x) > 60 || p.z > 58; // perimeter wall: seen at a distance or edge-on, so the light model up close
+    let n = short ? 'hb_container20' : tier === 0 && !outer ? (r() < 0.25 ? 'hb_container_dent' : 'hb_container') : 'hb_container_lite';
+    if (short && Math.abs(p.x + 11) < 0.1 && Math.abs(p.z + 30) < 0.1 && hasProp('hb_container_open')) {
+      n = 'hb_container_open'; // its doors swing out past the box collider
+      for (const s of [-1, 1]) W.addCollider(p.x + 3.6, 1.3, p.z + s * 1.22, 1.2, 2.6, 0.2, 'metal');
+    }
+    if (!hasProp(n)) n = short ? 'hb_container' : 'hb_container_lite';
+    const flip = n === 'hb_container_open' ? 0 : (r() < 0.5 ? Math.PI : 0);
+    const m = mtx(p.x, p.y - H / 2, p.z, 0, p.rotY + flip + (r() - 0.5) * 0.006, 0, short && n === 'hb_container' ? p.len / 12.19 : 1, 1, 1);
+    const c = palette[Math.floor(r() * palette.length)].clone().multiplyScalar(0.8 + r() * 0.35);
+    if (n === 'hb_container_open') { list.push({ n, m, c }); continue; }
+    // near/far pair: short boxes fall back to the light 40 ft model squashed to length
+    const far = short || n !== 'hb_container_lite' ? 'hb_container_lite' : hasProp('hb_container_far') ? 'hb_container_far' : n;
+    near.push({ n, far, m, lm: short ? mtx(p.x, p.y - H / 2, p.z, 0, p.rotY + flip, 0, p.len / 12.19, 1, 1) : m, c, x: p.x, z: p.z });
+  }
+  instance(W, list); lodContainers(W, near); return true;
+}
+// every yard container swaps model with camera distance: within LOD_R the near model (full for the ground tier, light
+// above it and on the perimeter), beyond it the far one. Instances are re-sorted into one InstancedMesh per model
+// whenever the camera has moved a few metres (World.update -> W.tLod); cheap next to drawing the full models everywhere.
+const LOD_R = 45;
+function lodContainers(W, items) {
+  const sets = {};
+  for (const n of new Set(items.flatMap((it) => [it.n, it.far]))) {
+    sets[n] = { k: 0, ims: (parts(W, n) || []).map(({ geo, mat, name }) => {
+      const im = new THREE.InstancedMesh(geo, mat, items.length); im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.userData.paint = name === 'paint';
+      if (im.userData.paint) im.setColorAt(0, new THREE.Color()); im.count = 0; group(W).add(im); return im;
+    }) };
+  }
+  const last = new THREE.Vector3(1e9, 0, 0), R2 = LOD_R * LOD_R;
+  W.tLod = (cam) => {
+    if (cam.distanceToSquared(last) < 9) return; last.copy(cam);
+    for (const s of Object.values(sets)) s.k = 0;
+    for (const it of items) {
+      const nearBy = (it.x - cam.x) ** 2 + (it.z - cam.z) ** 2 < R2, s = sets[nearBy ? it.n : it.far], m = nearBy ? it.m : it.lm;
+      for (const im of s.ims) { im.setMatrixAt(s.k, m); if (im.userData.paint) im.setColorAt(s.k, it.c); }
+      s.k++;
+    }
+    for (const s of Object.values(sets)) for (const im of s.ims) { im.count = s.k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+  };
+}
+// the crane trap's swinging container (World.craneBox): a Group centred on the box, spreader riding on its roof
+export function hangingContainer(W) {
+  const P = parts(W, 'hb_container'); if (!P) return null;
+  const g = new THREE.Group(), paint = HM.paint.clone(); paint.color.set('#2f6f74');
+  for (const { geo, mat, name } of P) { const m = new THREE.Mesh(geo, name === 'paint' ? paint : mat); m.position.y = -1.295; m.castShadow = m.receiveShadow = true; g.add(m); }
+  hero(W, 'hb_spreader', 0, 1.5, 0, 0, { parent: g });
+  return g;
+}
+
+// batch a hero's parts at many spots into merged meshes (jersey barriers, drums)
+export function batchHero(W, n, spots, matOverride) {
+  const P = parts(W, n); if (!P) return false; const b = new Batch();
+  for (const [x, y, z, ry, k] of spots) for (const { geo, mat, name } of P) b.add(geo, (matOverride && matOverride(name, k)) || mat, mtx(x, y, z, 0, ry));
+  b.build(group(W)); return true;
+}
+export const drumMats = (W) => { mats(W); const red = HM.drum.clone(); red.color.set('#7a2a20'); return (name, k) => (name === 'drum' && k ? red : null); };
+
+// ---- harbour edge: quay, Pier 9 + reactor housing, colliders for what the models add inside the play space ----
+export function terminalQuay(W) {
+  if (!hero(W, 'hb_quay', 0, 0, 0)) return false;
+  for (const x of BOLLARDS) W.addCollider(x, 0.35, -58.75, 0.7, 0.7, 0.7, 'metal');
+  return true;
+}
+export function terminalPier(W) {
+  if (!hero(W, 'hb_pier', 0, 0, 0)) return false;
+  for (const [x, z] of REACTOR_COLS) W.addCollider(x, 2.25, z, 0.4, 4.5, 0.4, 'metal');
+  for (const [x, z] of REACTOR_CABS) W.addCollider(x, 1.0, z, 1.3, 2.1, 1.9, 'metal');
+  return true;
+}
+
+// ---- water: lit standard material (reflects the sunset env) with travelling-wave normals and foam where it
+// slaps the quay wall (z -60.05) and the Pier 9 piles; World.update advances waterMat.uniforms.time ----
+export function terminalWater() {
+  const time = { value: 0 }, m = new THREE.MeshStandardMaterial({ color: '#221a22', roughness: 0.07, metalness: 0.35, envMapIntensity: 1.1 });
+  m.customProgramCacheKey = () => 'tmWater';
+  m.onBeforeCompile = (s) => {
+    s.uniforms.time = time; worldPos(s, 'vWaW');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float time;\nvarying vec3 vWaW;\n${NOISE}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 sp = vWaW.xz; float t = time;
+        float dq = (-60.05 - sp.y) - 0.35 * sin(sp.x * 0.31 + t * 0.6) - 0.3 * tmN(sp * 0.5);
+        if (abs(sp.x) < 6.6 && sp.y < -59.0) dq = 99.0;
+        float px = min(min(abs(sp.x + 6.1), abs(sp.x + 2.0)), min(abs(sp.x - 2.0), abs(sp.x - 6.1)));
+        float dp = (sp.y < -59.0 && sp.y > -97.0) ? length(vec2(px, abs(mod(sp.y + 63.0, 4.0) - 2.0))) - 0.25 : 99.0;
+        float d = min(dq, dp);
+        float wash = 0.5 + 0.5 * sin(d * 3.0 - t * 1.6 + tmN(sp * 0.4) * 3.0);
+        float fm = (1.0 - smoothstep(0.0, 1.6, d)) * (0.35 + 0.65 * wash) * smoothstep(0.25, 0.6, tmN(sp * 1.3 + vec2(t * 0.25, 0.0)) + 0.3);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.62, 0.58), fm * 0.8);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.8, fm);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec2 sg = vec2(0.0);
+        sg += 0.05 * cos(dot(sp, vec2(0.13, 0.42)) - t * 1.1) * vec2(0.13, 0.42);
+        sg += 0.04 * cos(dot(sp, vec2(-0.37, 0.21)) - t * 1.4) * vec2(-0.37, 0.21);
+        sg += 0.025 * cos(dot(sp, vec2(0.71, 0.9)) - t * 2.1) * vec2(0.71, 0.9);
+        sg += 0.012 * cos(dot(sp, vec2(-1.6, 1.3)) - t * 3.0) * vec2(-1.6, 1.3);
+        sg += 0.006 * cos(dot(sp, vec2(2.9, -2.3)) - t * 4.2) * vec2(2.9, -2.3);
+        normal = normalize((viewMatrix * vec4(normalize(vec3(-sg.x, 1.0, -sg.y)), 0.0)).xyz);`);
+  };
+  m.uniforms = { time }; return m;
+}
+
+// ---- wet concrete: 6 m slab joints, broad damp patches that go glossy, oil stains; tonal drift breaks the tile ----
+export function terminalGround(W) {
+  const G = W.groundMat;
+  G.onBeforeCompile = (s) => {
+    worldPos(s, 'vGrW');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGrW;\n${NOISE}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 gp = vGrW.xz; vec2 jl = abs(fract(gp / 6.0 + 0.5) - 0.5) * 6.0;
+        float joint = 1.0 - smoothstep(0.012, 0.045, min(jl.x, jl.y));
+        float wet = smoothstep(0.42, 0.68, tmN(gp * 0.06) * 0.7 + tmN(gp * 0.23) * 0.3);
+        float oil = smoothstep(0.6, 0.78, tmN(gp * 0.19 + 7.3)) * smoothstep(0.45, 0.62, tmN(gp * 0.045 + 3.1));
+        diffuseColor.rgb *= (1.0 - 0.5 * joint) * mix(1.0, 0.7, wet) * mix(1.0, 0.42, oil) * (0.86 + 0.26 * tmN(gp * 0.03));`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.2, max(wet * 0.8, oil * 0.9));');
+  };
+  G.customProgramCacheKey = () => 'tmGround'; G.needsUpdate = true;
+}
+
+// ---- set dressing outside the fences and the far harbour: stacks, ship-to-shore cranes, ships, skyline ----
+export function terminalDressing(W) {
+  mats(W); const r = rng(5150), g = group(W);
+  // gatehouse at the lot entrance (collider: booth + barrier post)
+  const GH = GATEHOUSE;
+  if (hero(W, 'hb_gatehouse', GH.x, 0, GH.z, GH.ry)) { W.addCollider(GH.x, 1.45, GH.z, 3.5, 2.9, 2.7, 'metal'); W.addCollider(GH.x + 3.4, 0.6, GH.z - 1.2, 0.5, 1.2, 0.5, 'metal'); }
+  // out-of-bounds stacks: plain textured boxes (12 tris each), instanced in cells; tall enough to show over the walls
+  const geo = new THREE.BoxGeometry(12.19, 2.59, 2.44); geo.translate(0, 1.295, 0); boxUV(geo, 5);
+  const pal = ['#a4482a', '#2f6f74', '#6d7275', '#2e4560', '#6e2a2a', '#3f5c3a', '#b8a47a', '#b07a2e', '#8a3a24', '#3b5f6a'].map((c) => new THREE.Color(c));
+  const mat = HM.paint.clone(); mat.vertexColors = false; const spots = [];
+  const stack = (x, z, ry) => { const h = 2 + Math.floor(r() * 4); for (let k = 0; k < h; k++) spots.push([x, k * 2.59, z, ry]); };
+  for (const sx of [-1, 1]) for (const ox of [70, 72.6, 84, 86.6, 99, 101.6]) for (let z = -50; z <= 60; z += 12.3) if (r() > 0.12) stack(sx * ox, z, Math.PI / 2);
+  for (const oz of [67, 69.6, 81, 83.6, 96, 98.6]) for (let x = -100; x <= 100; x += 12.4) if (r() > 0.12) stack(x, oz, 0);
+  const cells = new Map();
+  for (const s of spots) { const k = `${Math.floor(s[0] / 48)}|${Math.floor(s[2] / 48)}`; (cells.get(k) || cells.set(k, []).get(k)).push(s); }
+  for (const list of cells.values()) {
+    const im = new THREE.InstancedMesh(geo, mat, list.length); im.receiveShadow = true;
+    list.forEach(([x, y, z, ry], i) => { im.setMatrixAt(i, mtx(x, y, z, 0, ry)); im.setColorAt(i, pal[Math.floor(r() * pal.length)].clone().multiplyScalar(0.75 + r() * 0.35)); });
+    im.computeBoundingSphere(); g.add(im);
+  }
+  // high-mast lights out in the neighbouring yards
+  for (const [x, z] of [[-78, 20], [78, -10], [-40, 90], [40, 90], [-78, -40], [78, 50]]) hero(W, 'hb_mast', x, 0, z, r() * 3, { shadow: false });
+  // far harbour: ship-to-shore cranes on their own quay blocks, ships
+  const qb = new Batch();
+  for (const [x, z, ry] of [[-120, -110, 0], [-60, -112, 0], [60, -118, 0], [120, -116, 0], [250, -190, -0.12], [-300, -260, 0.2], [-160, -112, 0], [175, -120, 0]]) {
+    if (hero(W, 'hb_sts', x, 0.4, z, ry, { shadow: false })) qb.add(UNIT_BOX, HM.concrete, mtx(x, -0.8, z + 4, 0, ry, 0, 46, 2.4, 30));
+  }
+  const qg = g.add(new THREE.Group()).children.at(-1); qb.build(qg, { cast: false }); boxUVAll(qg); // world-metre UVs on the stretched boxes
+  // skyline: a band of dark industrial blocks and stacks north and east, lost in the fog
+  const sky = new Batch(), dark = new THREE.MeshStandardMaterial({ color: '#2a2026', roughness: 1 });
+  for (let i = 0; i < 40; i++) {
+    const a = -1.2 + r() * 3.2, d = 330 + r() * 220, x = Math.sin(a) * d * 1.4, z = Math.cos(a) * d * 0.9 + 60, h = 14 + r() * 50;
+    if (z < -40) continue;
+    sky.add(UNIT_BOX, dark, mtx(x, h / 2, z, 0, r(), 0, 20 + r() * 50, h, 20 + r() * 40));
+    if (r() < 0.25) sky.add(UNIT_BOX, dark, mtx(x + 8, h + 15, z, 0, 0, 0, 3, 30, 3));
+  }
+  sky.build(g, { cast: false, receive: false });
+  return true;
+}
+export function terminalShips(W) {
+  if (!hasProp('hb_ship')) return false;
+  for (const [x, z, len, ry, far] of [[-40, -150, 230, 0.05], [170, -230, 260, -0.12, 1], [-220, -320, 280, 0.2, 1]]) hero(W, far && hasProp('hb_ship_far') ? 'hb_ship_far' : 'hb_ship', x, -1.6, z, ry, { shadow: false, s: len / 200 });
+  placeProp(W, 'ocean_buoy', 22, -2.2, -75, { size: 2.2, collide: false }); placeProp(W, 'ocean_buoy', -30, -2.2, -95, { size: 2.2, ry: 0.5, collide: false });
+  return true;
+}

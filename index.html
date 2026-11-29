@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#140c10" />
+<title>Duskline: Dead Tide</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="stylesheet" href="/fonts/fonts.css" />
+<link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <canvas id="hudfx"></canvas>
+  <div id="vignette"></div>
+  <div id="armorflash"></div>
+  <div id="odflash"></div>
+  <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="hitmarker"></div>
+  <div id="topbar">
+    <div id="wavelabel">WAVE 1</div>
+    <div id="wavesub">Hostiles 0</div>
+  </div>
+  <div id="bossbar" class="hidden">
+    <div class="bname">THE TIDE WARDEN <span id="bphase">PHASE I</span></div>
+    <div class="btrack"><div id="bfill"></div><div class="bmark" style="left:33.3%"></div><div class="bmark" style="left:66.6%"></div></div>
+  </div>
+  <div id="killfeed"></div>
+  <div id="vitals">
+    <div class="vrow"><span class="vlab">ARMOR</span><div class="bar armor"><div id="armorfill"></div><div id="armorghost"></div></div><span id="armornum">150</span></div>
+    <div class="vrow"><span class="vlab">HEALTH</span><div class="bar health"><div id="healthfill"></div></div><span id="healthnum">100</span></div>
+    <div id="armorstate"></div>
+  </div>
+  <div id="weaponbox">
+    <div id="wname">ASSAULT RIFLE</div>
+    <div id="ammo"><span id="mag">30</span><span class="sep">/</span><span id="reserve">210</span></div>
+    <div id="nades"><span>GRENADES</span> <b id="nadecount">3</b></div>
+    <div id="slots"></div>
+  </div>
+  <div id="style">
+    <div id="stylerank">D</div>
+    <div id="stylename">DULL</div>
+    <div class="stylebar"><div id="stylefill"></div></div>
+    <div id="stylepops"></div>
+  </div>
+  <div id="overdrive">
+    <div class="odlab">OVERDRIVE <span id="odkey">[F]</span></div>
+    <div class="odbar"><div id="odfill"></div></div>
+  </div>
+  <div id="roundbox"><div id="roundlab">ROUND</div><div id="round">1</div></div>
+  <div id="objective"></div>
+  <div id="pointbox"><div id="pointpops"></div><div id="points">500</div><div id="xppop"></div></div>
+  <div id="progtoast"></div>
+  <div id="perks"></div>
+  <div id="putimers"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="score" class="hidden">0</div>
+  <div id="center-msg"></div>
+  <div id="streammsg" class="hidden">STREAMING ASSETS…</div>
+  <div id="scoreboard" class="hidden"></div>
+</div>
+
+<!-- Touch controls -->
+<div id="padtoast" role="status" aria-live="polite"></div>
+<div id="padtest" class="screen dim hidden">
+  <div class="menu wide">
+    <div class="h1">CONTROLLER TEST</div>
+    <div id="pt-status" class="pt-status">Press any button on the controller…</div>
+    <ul id="pt-block" class="pt-block"></ul>
+    <div id="pt-id" class="pt-id"></div>
+    <pre id="pt-raw" class="pt-raw"></pre>
+    <div id="pt-btns" class="pt-btns"></div>
+    <div class="pt-sticks"><div>Left stick <b id="pt-ls">0.00, 0.00</b></div><div>Right stick <b id="pt-rs">0.00, 0.00</b></div></div>
+    <button class="mbtn" data-action="back">BACK</button>
+  </div>
+</div>
+<div id="touch" class="hidden">
+  <div id="tstick"><div id="tknob"></div></div>
+  <div id="tlook"></div>
+  <button class="tb" id="t-fire" data-act="fire">FIRE</button>
+  <button class="tb" id="t-aim" data-act="aim">AIM</button>
+  <button class="tb" id="t-jump" data-act="jump">JUMP</button>
+  <button class="tb" id="t-crouch" data-act="crouch">SLIDE</button>
+  <button class="tb" id="t-reload" data-act="reload">RLD</button>
+  <button class="tb" id="t-swap" data-act="swap">SWAP</button>
+  <button class="tb" id="t-nade" data-act="grenade">NADE</button>
+  <button class="tb" id="t-melee" data-act="melee">MELEE</button>
+  <button class="tb" id="t-od" data-act="overdrive">OD</button>
+  <button class="tb" id="t-sprint" data-act="sprint">RUN</button>
+  <button class="tb" id="t-pause" data-act="pause">II</button>
+  <button class="tb" id="t-use" data-act="use">USE</button>
+  <button class="tb" id="t-tac" data-act="tactical">LURE</button>
+</div>
+<div id="rotate" class="hidden"><div>ROTATE TO LANDSCAPE</div></div>
+
+<!-- Menus -->
+<div id="loading" class="screen">
+  <div class="ls-slides" id="lslides" aria-hidden="true"></div>
+  <div class="ls-shade" aria-hidden="true"></div>
+  <div class="ls-grain" aria-hidden="true"></div>
+  <div class="ls-top">
+    <div class="logo">DUSKLINE<small>DEAD TIDE</small></div>
+  </div>
+  <div class="ls-caption" id="lcap" aria-live="off">
+    <div class="ls-kicker"><span id="lidx">01</span> / <span id="lcount">08</span> &middot; LOCATION</div>
+    <div class="ls-place" id="lplace">THE TERMINAL</div>
+    <div class="ls-sub" id="lsub">Sunset container port</div>
+  </div>
+  <div class="ls-tip">
+    <div class="ls-tiphead">FIELD NOTE</div>
+    <div class="ls-tiptext" id="ltip"></div>
+  </div>
+  <div class="ls-foot">
+    <div class="ls-status"><span id="ltext">Preparing terminal…</span><span id="lpct">0%</span></div>
+    <div class="lbar" role="progressbar" aria-label="Loading"><div id="lfill"></div></div>
+  </div>
+</div>
+
+<div id="title" class="screen hidden">
+  <div class="bgart"></div>
+  <div class="menu">
+    <div class="logo big">DUSKLINE<small>DEAD TIDE</small></div>
+    <button class="mbtn" data-action="zombies" id="playbtn">PLAY</button>
+    <div class="mapsel"><button class="mbtn map" data-action="map:harbor" data-map="harbor">THE TERMINAL<small>Sunset container port</small></button><button class="mbtn map" data-action="map:depot" data-map="depot">ASHFALL DEPOT<small>Night mining town</small></button><button class="mbtn map" data-action="map:museum" data-map="museum">BLACKWOOD MUSEUM<small>Indoors, after closing</small></button><button class="mbtn map" data-action="map:saltmarrow" data-map="saltmarrow">SALTMARROW LIGHTHOUSE<small>Storm island, rising tide</small></button></div>
+    <div id="best" class="foot"></div>
+    <button class="mbtn" data-action="barracks">BARRACKS</button>
+    <button class="mbtn" data-action="controls">CONTROLS</button>
+    <button class="mbtn" data-action="settings">SETTINGS</button>
+    <button class="mbtn" data-action="padtest">TEST CONTROLLER</button>
+    <div id="bgload" class="foot">Background streaming: <span id="bgstage">—</span></div>
+  </div>
+  <div id="pcard" class="pcard" data-action="barracks" title="Open the Barracks"></div>
+</div>
+
+<div id="barracks" class="screen dim hidden"><div class="menu wide bk" id="bk-root"></div></div>
+
+<div id="pause" class="screen dim hidden">
+  <div class="menu">
+    <div class="h1">PAUSED</div>
+    <button class="mbtn" data-action="resume">RESUME</button>
+    <button class="mbtn" data-action="restart">RESTART</button>
+    <button class="mbtn" data-action="settings">SETTINGS</button>
+    <button class="mbtn" data-action="controls">CONTROLS</button>
+    <button class="mbtn" data-action="quit">QUIT TO TITLE</button>
+  </div>
+</div>
+
+<div id="settings" class="screen dim hidden">
+  <div class="menu wide">
+    <div class="h1">SETTINGS</div>
+    <label class="srow">Mouse sensitivity <input type="range" id="s-sens" min="0.2" max="3" step="0.05" value="1"><output></output></label>
+    <label class="srow">Aim sensitivity <input type="range" id="s-adssens" min="0.2" max="1.5" step="0.05" value="0.7"><output></output></label>
+    <label class="srow">Master volume <input type="range" id="s-master" min="0" max="1" step="0.05" value="0.8"><output></output></label>
+    <label class="srow">Music volume <input type="range" id="s-music" min="0" max="1" step="0.05" value="0.6"><output></output></label>
+    <label class="srow">Field of view <input type="range" id="s-fov" min="65" max="100" step="1" value="78"><output></output></label>
+    <label class="srow">Quality <select id="s-quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+    <label class="srow">Invert look Y <input type="checkbox" id="s-invert"></label>
+    <label class="srow">Controller aim assist <input type="checkbox" id="s-assist" checked></label>
+    <label class="srow">Controller sprint: hold L3 (off = click to toggle) <input type="checkbox" id="s-holdsprint"></label>
+    <button class="mbtn" data-action="back">BACK</button>
+  </div>
+</div>
+
+<div id="controls" class="screen dim hidden">
+  <div class="menu wide">
+    <div class="h1">CONTROLS</div>
+    <div class="ctable">
+      <div><b>WASD</b> Move</div><div><b>Mouse</b> Look</div>
+      <div><b>LMB</b> Fire</div><div><b>RMB</b> Aim down sights</div>
+      <div><b>Shift</b> Sprint</div><div><b>Space</b> Jump</div>
+      <div><b>Hold C</b> Crouch</div><div><b>C / Ctrl while sprinting</b> Slide</div>
+      <div><b>Q</b> Quick-switch</div><div><b>1–3 / Wheel</b> Weapons</div>
+      <div><b>R</b> Reload</div><div><b>G</b> Grenade</div>
+      <div><b>T</b> Throw Siren Can (lure)</div><div><b>Tab</b> Stats</div>
+      <div><b>V</b> Melee</div><div><b>F</b> Overdrive</div>
+      <div><b>E</b> Buy / use / rebuild (hold)</div><div><b>Esc</b> Pause</div>
+    </div>
+    <div class="h2">GAMEPAD</div>
+    <div class="ctable">
+      <div><b>LS / RS</b> Move / Look</div><div><b>RT / LT</b> Fire / Aim</div>
+      <div><b>A</b> Jump</div><div><b>B</b> Crouch / Slide</div>
+      <div><b>X</b> Reload</div><div><b>Y</b> Quick-switch</div>
+      <div><b>LB</b> Grenade</div><div><b>RB</b> Melee</div>
+      <div><b>D-pad ↓</b> Siren Can (lure)</div><div></div>
+      <div><b>L3 (click)</b> Sprint toggle</div><div><b>D-pad ↑</b> Overdrive</div>
+      <div><b>LT</b> Aim (with aim assist)</div><div><b>RT</b> Fire</div>
+      <div><b>View</b> Stats</div><div><b>Menus</b> D-pad / A select · B back · ◀▶ adjust</div>
+      <div><b>X (hold)</b> Buy / use (else reload)</div><div><b>Start</b> Pause · <b>D-pad ◀▶</b> Cycle</div>
+    </div>
+    <button class="mbtn" data-action="back">BACK</button>
+  </div>
+</div>
+
+<div id="augments" class="screen dim hidden">
+  <div class="menu wide">
+    <div class="h1" id="aug-title">WAVE CLEARED</div>
+    <div class="h2">CHOOSE AN AUGMENT — AUGMENTS STACK</div>
+    <div id="augcards"></div>
+    <div id="auglist" class="foot"></div>
+  </div>
+</div>
+
+<div id="gameover" class="screen dim hidden">
+  <div class="menu wide">
+    <div class="h1" id="go-title">K.I.A.</div>
+    <div id="go-stats"></div>
+    <div id="go-xp"></div>
+    <button class="mbtn hidden" id="go-continue" data-action="continue">CONTINUE — KEEP SURVIVING</button>
+    <button class="mbtn" data-action="restart">RETRY</button>
+    <button class="mbtn" data-action="quit">QUIT TO TITLE</button>
+  </div>
+</div>
+
+<div id="clicktoplay" class="screen dim hidden"><div class="menu"><div class="h1">CLICK TO RESUME</div></div></div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
