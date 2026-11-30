@@ -133,7 +133,7 @@ export class Bot {
     this.rig.rotation.x = this.flinch * -0.12;
     if (this.type === 'dog') {
       const ty = T ? Math.atan2(T.pos.x - this.pos.x, T.pos.z - this.pos.z) - this.yaw : 0;
-      if (this.flesh) animateHound(this.rig, this.anim, Math.atan2(Math.sin(ty), Math.cos(ty)), this.anim.aimPitch);
+      if (this.flesh) animateHound(this.rig, this.anim, Math.atan2(Math.sin(ty), Math.cos(ty)), this.anim.aimPitch, dt, sp);   // mixer: clip speed follows real ground speed
       else animateDog(this.rig, this.anim.phase, this.anim.speed, Math.atan2(Math.sin(ty), Math.cos(ty)), this.anim.aimPitch);
     } else animateHumanoid(this.rig, this.anim, dt);
     this.rig.updateMatrixWorld(true); // keep hit spheres in sync with the pose this frame
@@ -274,7 +274,7 @@ export class Bot {
   die(info) {
     this.alive = false; this.dead = 0; this.deathDir = info.dir ? info.dir.clone() : new THREE.Vector3(0, 0, 1); this.fallSign = Math.random() < 0.5 ? 1 : -1;
     const g = this.game; const c = this.center(new THREE.Vector3());
-    if (this.flesh) { g.fx.blood(c, this.deathDir, 2.2); g.fx.robotBurst(c.clone().setY(c.y + 0.3), 0.5); g.audio.play('zdie', { pos: c, vol: 1, ref: 10, rate: 1.55 }); g.audio.play('robot_die', { pos: c, vol: 0.45, ref: 8 }); this.anim.bite = 0; }
+    if (this.flesh) { g.fx.blood(c, this.deathDir, 2.2); g.fx.robotBurst(c.clone().setY(c.y + 0.3), 0.5); g.audio.play('zdie', { pos: c, vol: 1, ref: 10, rate: 1.55 }); g.audio.play('robot_die', { pos: c, vol: 0.45, ref: 8 }); this.anim.bite = 0; if (this.rig.userData.mix) this.rig.userData.mix.mixer.stopAllAction(); }
     else if (this.type === 'dog') { g.fx.robotBurst(c, 1); g.audio.play('robot_die', { pos: c, vol: 1, ref: 10 }); g.fx.explosion(c, 3, 0.4); this.rig.visible = false; }
     else if (this.type === 'robot') { g.fx.robotBurst(c, 0.7); g.audio.play('robot_die', { pos: c, vol: 1, ref: 10 }); }
     else if (this.type === 'exo' || this.type === 'boss') { g.audio.play('hydraulic', { pos: c, vol: 1, ref: 12, rate: 0.6 }); }
