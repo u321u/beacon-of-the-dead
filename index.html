@@ -10,6 +10,24 @@
 <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
+<!-- studio splash: "Scout Goat presents", ~2 s over the loading screen (the game keeps loading behind it); any key or click skips -->
+<div id="studio" role="img" aria-label="Scout Goat presents">
+  <img src="/scout-goat-logo.webp" alt="" width="512" height="512" decoding="async" fetchpriority="high">
+  <p>PRESENTS</p>
+</div>
+<script>
+(function () {   // runs before the game code loads, so the splash costs no load time
+  var el = document.getElementById('studio'), done = false;
+  function hide() {
+    if (done) return; done = true; el.classList.add('out');
+    ['keydown', 'pointerdown', 'touchstart'].forEach(function (t) { removeEventListener(t, skip, true); });
+    setTimeout(function () { el.remove(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500);
+  }
+  function skip(e) { e.stopPropagation(); hide(); }   // the skipping key/click does nothing else
+  ['keydown', 'pointerdown', 'touchstart'].forEach(function (t) { addEventListener(t, skip, true); });
+  setTimeout(hide, 2000);
+})();
+</script>
 <canvas id="game" tabindex="0"></canvas>
 
 <!-- HUD -->
@@ -120,6 +138,7 @@
 </div>
 
 <div id="title" class="screen hidden">
+  <img class="studio-mark" src="/scout-goat-logo-sm.webp" alt="Scout Goat" width="160" height="160" decoding="async">
   <div class="bgart"></div>
   <div class="menu">
     <div class="logo big">BEACON<small>OF THE DEAD</small></div>
