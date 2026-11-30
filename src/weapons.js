@@ -3,6 +3,17 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { fabricTexture, metalTexture, redDotReticle } from './textures.js';
 import { camoFor } from './progression.js';
+// knife swing timing and key poses for the free hand (position, rotation in the view-model's space)
+export const MELEE_T = 0.42, MELEE_HIT = 0.11;   // whole swing; when the blade connects (mid-slash)
+const MELEE_POSE = {
+  hidden: { p: [-0.2, -0.4, -0.24], r: [-0.6, 0.6, 0.4] },      // below the view, where the hand comes from and returns to
+  wind: { p: [-0.36, -0.03, -0.25], r: [-0.45, 1.25, 0.95] },   // cocked back, up and to the side
+  follow: { p: [0.17, -0.18, -0.36], r: [0.05, -1.2, -0.5] },   // across the body after the cut
+};
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOutCubic = (t) => 1 - (1 - t) ** 3;
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const easeInOutQuint = (t) => (t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2);
 // weapon finish from progression (CAMOS): the part's own material, tinted toward the finish colour
 function finishMat(b, f) {
   const m = b.clone(); m.color.lerp(new THREE.Color(f.tint), f.mix);
@@ -669,12 +680,19 @@ export class Viewmodel {
     // free-hand actions (melee / grenade)
     const fh = this.lHandFree;
     if (s.melee > 0) {
-      s.melee = Math.max(0, s.melee - dt * 3.4); const k = 1 - s.melee; const swing = k < 0.3 ? k / 0.3 : 1;
+      // knife: quick wind-up, fast slash in a clear arc, short hold on the follow-through, smooth return (0.42 s)
+      s.melee = Math.max(0, s.melee - dt / MELEE_T); const k = 1 - s.melee;
       fh.visible = true; this.knife.visible = true; this.freeArm.visible = true; this.nade.visible = false;
-      fh.position.set(-0.25 + swing * 0.35, -0.12 + Math.sin(swing * Math.PI) * 0.05, -0.32 - Math.sin(swing * Math.PI) * 0.12);
-      fh.rotation.set(-0.2, 0.9 - swing * 1.9, 0.6 - swing * 0.9);
+      const P = MELEE_POSE; let a, b, e, arc = 0;
+      if (k < 0.18) { a = P.hidden; b = P.wind; e = easeOutCubic(k / 0.18); }                                  // wind-up: pull back and up
+      else if (k < 0.34) { const t = (k - 0.18) / 0.16; a = P.wind; b = P.follow; e = easeInOutQuint(t); arc = Math.sin(Math.PI * t); }   // the slash
+      else if (k < 0.52) { a = P.follow; b = P.follow; e = 0; }                                                // hold the follow-through
+      else { a = P.follow; b = P.hidden; e = easeInOutCubic((k - 0.52) / 0.48); }                             // smooth return out of view
+      fh.position.set(lerp(a.p[0], b.p[0], e), lerp(a.p[1], b.p[1], e) - arc * 0.03, lerp(a.p[2], b.p[2], e) - arc * 0.16);   // the arc pushes out through the middle
+      fh.rotation.set(lerp(a.r[0], b.r[0], e) + arc * 0.25, lerp(a.r[1], b.r[1], e), lerp(a.r[2], b.r[2], e));
       this.knife.position.set(0, 0, -0.08); this.knife.rotation.set(0, 0, Math.PI / 2);
-      this.weaponPivot.position.x += 0.08 * Math.sin(k * Math.PI); this.weaponPivot.position.y -= 0.1 * Math.sin(k * Math.PI);
+      const dip = k < 0.52 ? Math.sin(Math.min(1, k / 0.34) * Math.PI * 0.5) : 1 - easeInOutCubic((k - 0.52) / 0.48);   // gun tucks away for the swing
+      this.weaponPivot.position.x += 0.1 * dip; this.weaponPivot.position.y -= 0.14 * dip; this.weaponPivot.rotation.z -= 0.25 * dip;
     } else if (s.throw > 0) {
       s.throw = Math.max(0, s.throw - dt * 2.6); const k = 1 - s.throw;
       fh.visible = true; this.nade.visible = k < 0.55; this.knife.visible = false; this.freeArm.visible = true;

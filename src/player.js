@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WEAPONS, weaponStats } from './weapons.js';
+import { WEAPONS, weaponStats, MELEE_T, MELEE_HIT } from './weapons.js';
 import { buildShadowBody, animateHumanoid } from './characters.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3();
@@ -292,15 +292,17 @@ export class Player {
     g.shake(w.id === 'ar' ? 0.025 : 0.09); g.hud.shotFired(w.id); g.input.rumble(w.id === 'ar' ? 0.2 : 0.6, 0.4, 60);
   }
   _melee() {
-    const g = this.game; g.vm.state.melee = 1; g.audio.play('whoosh', { vol: 0.8, rev: 0 });
+    const g = this.game; g.vm.state.melee = 1; g.after(MELEE_T * 0.18, () => g.audio.play('whoosh', { vol: 0.8, rev: 0 }));   // whoosh with the slash, after the wind-up
     const f = this.forward(new THREE.Vector3()); const eye = this.eyePos(new THREE.Vector3());
     let best = null, bd = 2.6;
     for (const b of g.bots) { if (!b.alive) continue; const c = b.center(_v); const d = c.distanceTo(eye); if (d > 2.6 + b.radius) continue; const dir = _v2.subVectors(c, eye).normalize(); if (dir.dot(f) < 0.55) continue; if (d < bd + b.radius) { bd = d; best = b; } }
     if (best) {
-      g.after(0.08, () => {
+      g.after(MELEE_HIT, () => {   // the blade connects mid-slash
         if (!best.alive) return; const c = best.center(new THREE.Vector3());
         g.damage(best, 95 * (1 + 0.12 * (g.augs.dmg || 0)), { source: this, kind: 'melee', part: 'body', point: c, dir: f });
-        g.audio.play('melee_hit', { vol: 1, rev: 0.2 }); g.fx.impact(c, { x: -f.x, y: -f.y, z: -f.z }, best.type === 'merc' ? 'flesh' : 'robot'); g.shake(0.2);
+        g.audio.play('melee_hit', { vol: 1, rev: 0.2 }); g.fx.impact(c, { x: -f.x, y: -f.y, z: -f.z }, best.type === 'merc' ? 'flesh' : 'robot'); g.shake(0.22);
+        // weight on impact: a small camera kick (eases back like gun recoil) and a brief hit-stop
+        this.pitch += 0.03; this.recoilP += 0.03; this.yaw += 0.012; if (g.hitStop) g.hitStop(0.045);
         // lunge
         this.vel.x += f.x * 4; this.vel.z += f.z * 4;
       });
