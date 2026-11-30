@@ -363,3 +363,12 @@ body.has-prompt #t-use { background: rgba(90,255,192,0.35); border-color: #5affc
   .bk-tiles, .bk-opts { grid-template-columns: 1fr 1fr; }
   #go-stats.z4 { grid-template-columns: 1fr auto; } .xr-cols { grid-template-columns: 1fr; }
 }
+
+/* ---------- Scout Goat studio splash + menu mark ---------- */
+#studio{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;background:#000;cursor:pointer;opacity:1;transition:opacity 450ms ease}
+#studio img{width:min(42vh,46vw);height:auto;aspect-ratio:1/1;opacity:0;transform:scale(.97);animation:studio-in 700ms cubic-bezier(.23,1,.32,1) 120ms forwards}
+#studio p{margin:0;color:#fff;font:600 clamp(12px,1.6vh,16px)/1 system-ui,sans-serif;letter-spacing:.5em;opacity:0;animation:studio-in 600ms ease 450ms forwards}
+#studio.out{opacity:0;pointer-events:none}
+@keyframes studio-in{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#studio,#studio img,#studio p{animation:none;transition:none;opacity:1;transform:none}#studio.out{opacity:0}}
+.studio-mark{position:absolute;right:clamp(14px,2vw,28px);bottom:clamp(14px,2vw,28px);width:clamp(48px,6vw,72px);height:auto;aspect-ratio:1/1;opacity:.85;pointer-events:none;border-radius:6px}

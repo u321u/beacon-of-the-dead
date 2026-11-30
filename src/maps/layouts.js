@@ -176,7 +176,9 @@ export const SALTMARROW = {
     { id: 'sI', x: 40, z: -20, w: 6, axis: 'x', cost: 1250, a: 'cottage', b: 'light' },
     { id: 'sJ', x: 0, z: -42, w: 5, axis: 'z', cost: 1000, a: 'caves', b: 'light' },
   ],
-  lines: [{ axis: 'x', c: 20, from: -60, to: 60 }, { axis: 'x', c: -20, from: -60, to: 60 }, { axis: 'z', c: -18, from: -20, to: 20 }, { axis: 'z', c: 18, from: -20, to: 20 }, { axis: 'z', c: 0, from: -60, to: -20 }],
+  // the two east-west walls run to the map edge (+-64): stopping at +-60 left a walkable strip at each end, so the
+  // player could leave Wreck Beach around the wall into the Ice House or the Keeper's Cottage without opening a gate
+  lines: [{ axis: 'x', c: 20, from: -64, to: 64 }, { axis: 'x', c: -20, from: -64, to: 64 }, { axis: 'z', c: -18, from: -20, to: 20 }, { axis: 'z', c: 18, from: -20, to: 20 }, { axis: 'z', c: 0, from: -60, to: -20 }],
   barriers: [
     [-24, 58.6, 0, -1, 'beach', true], [26, 58.6, 0, -1, 'beach', true], // up out of the surf
     [-58.6, 8, 1, 0, 'ice'], [-58.6, -10, 1, 0, 'ice'],

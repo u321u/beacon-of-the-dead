@@ -66,6 +66,11 @@ const neon = (hex, k = 1.4) => fut().neon[hex + k] || (fut().neon[hex + k] = new
 export class ZombieMap {
   constructor(game) {
     this.g = game; this.W = game.world; this.root = new THREE.Group(); game.scene.add(this.root);
+    // Power-up glow lights are made once, here, and only switched on/off afterwards. Adding or removing a light (or
+    // hiding its parent) changes three.js's light count, which recompiles every lit material in the level: that was
+    // a 3-5 s freeze on each drop. A fixed pool keeps the count constant, so drops never trigger a shader rebuild.
+    this.puLights = [];
+    for (let i = 0; i < 5; i++) { const L = new THREE.PointLight('#5affc0', 0, 6, 2); L.position.set(0, -50, 0); L.userData.free = true; this.root.add(L); this.puLights.push(L); }
     this.L = LAYOUT; this.open = new Set([LAYOUT.startZone]); this.power = false; this.interact = []; this.barriers = []; this.gates = []; this.racks = []; this.kiosks = []; this.powerups = [];
     const M = this.M = {
       post: new THREE.MeshStandardMaterial({ color: '#5a5a58', metalness: 0.7, roughness: 0.45 }),
@@ -326,16 +331,37 @@ export class ZombieMap {
   }
 
   // ---------- stim kiosks (perks) ----------
+  // the v2 model, recoloured for one perk: cabinet paint tinted, every neon/vial/emitter part shares the perk glow
+  // (powered on/off by the same k.glass / k.signM / k.bodyM switches as before), the perk label on the lightbox
+  _kioskModel(grp, p, col) {
+    const s = propClone('perk_kiosk'); if (!s) return null;
+    const glass = new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: col, emissiveIntensity: 0, roughness: 0.1, metalness: 0.3 });
+    const signM = new THREE.MeshStandardMaterial({ map: label(p.name, p.desc, p.color), emissive: '#ffffff', emissiveIntensity: 0 }); signM.emissiveMap = signM.map;
+    let bodyM = null;
+    s.traverse((o) => {
+      if (!o.isMesh) return; const n = o.material.name; o.castShadow = o.receiveShadow = true;
+      if (n === 'kiosk_body') { if (!bodyM) { bodyM = o.material.clone(); bodyM.color.copy(col).multiplyScalar(0.5); } o.material = bodyM; }
+      else if (n === 'kiosk_glow') o.material = glass;
+      else if (n === 'kiosk_sign') o.visible = false;   // replaced by a flat label plane with proper UVs
+    });
+    grp.add(s); put(grp, new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.33), signM), 0, 2.32, 0.443);
+    return { glass, signM, bodyM: bodyM || new THREE.MeshStandardMaterial() };
+  }
   _kiosks() {
     const defs = this.L.kiosks;
     for (const [id, x, z, ry] of defs) {
       const p = PERKS[id]; const col = new THREE.Color(p.color);
       const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; this.root.add(grp);
+      // v2: the Blender-built machine (tools/blender/make_perk_kiosk.py -> perk_kiosk.glb) when it loaded;
+      // otherwise the original code-built machine below (also the rollback: delete the .glb to get it back)
+      const km = this._kioskModel(grp, p, col); let bodyM, glass, signM;
+      if (km) ({ bodyM, glass, signM } = km);
+      else {
       // vending-machine shrine: lacquered cabinet, lightbox crown, backlit bottle rack behind glass, glowing corner trims
-      const bodyM = new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.5), metalness: 0.55, roughness: 0.32 });
+      bodyM = new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.5), metalness: 0.55, roughness: 0.32 });
       const trimM = this.M.chrome || (this.M.chrome = new THREE.MeshStandardMaterial({ color: '#c8ccd0', metalness: 1, roughness: 0.18 }));
       const darkM = this.M.cabinet || (this.M.cabinet = new THREE.MeshStandardMaterial({ color: '#141416', metalness: 0.5, roughness: 0.6 }));
-      const glass = new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: col, emissiveIntensity: 0, roughness: 0.1, metalness: 0.3 });
+      glass = new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: col, emissiveIntensity: 0, roughness: 0.1, metalness: 0.3 });
       put(grp, box(1.2, 0.12, 0.9, darkM), 0, 0.06, 0);
       put(grp, rbox(1.1, 2.0, 0.8, 0.06, bodyM), 0, 1.12, 0);
       put(grp, rbox(1.16, 0.4, 0.86, 0.05, darkM), 0, 2.32, 0);
@@ -349,7 +375,7 @@ export class ZombieMap {
       for (const [w, h, x, y] of [[0.9, 0.04, 0, 1.83], [0.9, 0.04, 0, 0.81], [0.04, 1.06, -0.45, 1.32], [0.04, 1.06, 0.45, 1.32]]) put(grp, box(w, h, 0.05, trimM), x, y, 0.42);
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.0), this.M.pane || (this.M.pane = new THREE.MeshStandardMaterial({ color: '#8090a0', transparent: true, opacity: 0.18, roughness: 0.04, metalness: 0.9, depthWrite: false })));
       put(grp, pane, 0, 1.32, 0.46);
-      const signM = new THREE.MeshStandardMaterial({ map: label(p.name, p.desc, p.color), emissive: '#ffffff', emissiveMap: null, emissiveIntensity: 0 }); signM.emissiveMap = signM.map;
+      signM = new THREE.MeshStandardMaterial({ map: label(p.name, p.desc, p.color), emissive: '#ffffff', emissiveMap: null, emissiveIntensity: 0 }); signM.emissiveMap = signM.map;
       put(grp, new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.33), signM), 0, 2.32, 0.436);
       // crown beacon, dispenser tray and coin slot
       // holo crown: a chrome emitter puck projecting a perk-coloured ring and a spinning-top crystal
@@ -361,6 +387,7 @@ export class ZombieMap {
       put(grp, box(1.21, 0.02, 0.91, glass), 0, 0.125, 0);
       put(grp, box(0.56, 0.2, 0.08, trimM), 0, 0.46, 0.41); put(grp, box(0.5, 0.14, 0.04, this.M.void), 0, 0.46, 0.43);
       put(grp, box(0.16, 0.26, 0.03, trimM), 0.36, 0.62, 0.41); put(grp, box(0.03, 0.08, 0.035, glass), 0.36, 0.66, 0.415);
+      }
       this.W.addCollider(x, 1.05, z, Math.abs(Math.sin(ry)) > 0.5 ? 0.8 : 1.1, 2.1, Math.abs(Math.sin(ry)) > 0.5 ? 1.1 : 0.8, 'metal');
       bodyM.emissive = col; bodyM.emissiveIntensity = 0; // faint backlit cabinet once powered, so it reads at night
       const k = { id, glass, signM, grp, bodyM }; this.kiosks.push(k);
@@ -561,16 +588,20 @@ export class ZombieMap {
     else if (kind === 'deadline') { const s = new THREE.Shape(); s.moveTo(0.05, 0.35); s.lineTo(-0.15, 0); s.lineTo(0, 0); s.lineTo(-0.08, -0.35); s.lineTo(0.17, 0.06); s.lineTo(0.02, 0.06); s.lineTo(0.12, 0.35); grp.add(new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false }), m)); }
     else if (kind === 'firestorm') { grp.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), m)); for (let i = 0; i < 8; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 6), m); const a = i / 8 * Math.PI * 2; sp.position.set(Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0); sp.rotation.z = a - Math.PI / 2; grp.add(sp); } }
     else { const h = box(0.06, 0.45, 0.06, m); grp.add(h); const hd = box(0.28, 0.1, 0.1, m); hd.position.y = 0.22; grp.add(hd); }
-    grp.position.set(p.x, 1.1, p.z); this.root.add(grp); const L = new THREE.PointLight('#5affc0', 4, 6, 2); L.position.y = 0.2; grp.add(L);
-    this.powerups.push({ kind, grp, t: 0 }); this.g.audio.play('powerup_spawn', { pos: grp.position, vol: 0.9, ref: 10 });
+    grp.position.set(p.x, 1.1, p.z); this.root.add(grp);
+    const L = this.puLights.find((l) => l.userData.free) || null;   // borrow a pooled light (none free: the drop just glows less)
+    if (L) { L.userData.free = false; L.intensity = 4; L.position.set(p.x, 1.3, p.z); }
+    this.powerups.push({ kind, grp, t: 0, light: L }); this.g.audio.play('powerup_spawn', { pos: grp.position, vol: 0.9, ref: 10 });
   }
+  _puRemove(u) { this.root.remove(u.grp); if (u.light) { u.light.intensity = 0; u.light.position.set(0, -50, 0); u.light.userData.free = true; } }
   _powerupUpdate(dt) {
     const P = this.g.player;
     for (let i = this.powerups.length - 1; i >= 0; i--) {
       const u = this.powerups[i]; u.t += dt; u.grp.rotation.y += dt * 2; u.grp.position.y = 1.1 + Math.sin(u.t * 2.5) * 0.12;
       u.grp.visible = u.t < 20 || Math.floor(u.t * (u.t > 25 ? 10 : 5)) % 2 === 0;
-      if (P.alive && Math.hypot(P.pos.x - u.grp.position.x, P.pos.z - u.grp.position.z) < 1.4) { this.root.remove(u.grp); this.powerups.splice(i, 1); this.g.mode.grabPowerup(u.kind); continue; }
-      if (u.t > 30) { this.root.remove(u.grp); this.powerups.splice(i, 1); }
+      if (u.light) { u.light.position.y = u.grp.position.y + 0.2; u.light.intensity = u.grp.visible ? 4 : 0; }   // blink by intensity, never by visibility
+      if (P.alive && Math.hypot(P.pos.x - u.grp.position.x, P.pos.z - u.grp.position.z) < 1.4) { this._puRemove(u); this.powerups.splice(i, 1); this.g.mode.grabPowerup(u.kind); continue; }
+      if (u.t > 30) { this._puRemove(u); this.powerups.splice(i, 1); }
     }
   }
   update(dt) {
@@ -595,7 +626,7 @@ export class ZombieMap {
     for (const b of this.beacons) { b.active = false; b.done = false; b.charge = 0; b.lampM.emissiveIntensity = 0; b.beam.visible = false; }
     this.reactor = { armed: false, used: false }; this.reactorCore.material.emissiveIntensity = 0.15;
     for (const o of this.songObjs) { o.found = false; o.grp.rotation.z = 0; if (o.grp.userData.flame) o.grp.userData.flame.material.emissiveIntensity = 0; }
-    for (const u of this.powerups) this.root.remove(u.grp); this.powerups = [];
+    for (const u of this.powerups) this._puRemove(u); this.powerups = [];
     this.W.rebuildNav(); this.g.fields.clear();
   }
   // nearest usable interactable in front of the player

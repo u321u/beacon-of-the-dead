@@ -4,12 +4,30 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
 <meta name="theme-color" content="#140c10" />
-<title>Duskline: Dead Tide</title>
+<title>Beacon of the Dead</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <link rel="stylesheet" href="/fonts/fonts.css" />
 <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
+<!-- studio splash: "Scout Goat presents", ~2 s over the loading screen (the game keeps loading behind it); any key or click skips -->
+<div id="studio" role="img" aria-label="Scout Goat presents">
+  <img src="/scout-goat-logo.webp" alt="" width="512" height="512" decoding="async" fetchpriority="high">
+  <p>PRESENTS</p>
+</div>
+<script>
+(function () {   // runs before the game code loads, so the splash costs no load time
+  var el = document.getElementById('studio'), done = false;
+  function hide() {
+    if (done) return; done = true; el.classList.add('out');
+    ['keydown', 'pointerdown', 'touchstart'].forEach(function (t) { removeEventListener(t, skip, true); });
+    setTimeout(function () { el.remove(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500);
+  }
+  function skip(e) { e.stopPropagation(); hide(); }   // the skipping key/click does nothing else
+  ['keydown', 'pointerdown', 'touchstart'].forEach(function (t) { addEventListener(t, skip, true); });
+  setTimeout(hide, 2000);
+})();
+</script>
 <canvas id="game" tabindex="0"></canvas>
 
 <!-- HUD -->
@@ -102,7 +120,7 @@
   <div class="ls-shade" aria-hidden="true"></div>
   <div class="ls-grain" aria-hidden="true"></div>
   <div class="ls-top">
-    <div class="logo">DUSKLINE<small>DEAD TIDE</small></div>
+    <div class="logo">BEACON<small>OF THE DEAD</small></div>
   </div>
   <div class="ls-caption" id="lcap" aria-live="off">
     <div class="ls-kicker"><span id="lidx">01</span> / <span id="lcount">08</span> &middot; LOCATION</div>
@@ -120,9 +138,10 @@
 </div>
 
 <div id="title" class="screen hidden">
+  <img class="studio-mark" src="/scout-goat-logo-sm.webp" alt="Scout Goat" width="160" height="160" decoding="async">
   <div class="bgart"></div>
   <div class="menu">
-    <div class="logo big">DUSKLINE<small>DEAD TIDE</small></div>
+    <div class="logo big">BEACON<small>OF THE DEAD</small></div>
     <button class="mbtn" data-action="zombies" id="playbtn">PLAY</button>
     <div class="mapsel"><button class="mbtn map" data-action="map:harbor" data-map="harbor">THE TERMINAL<small>Sunset container port</small></button><button class="mbtn map" data-action="map:depot" data-map="depot">ASHFALL DEPOT<small>Night mining town</small></button><button class="mbtn map" data-action="map:museum" data-map="museum">BLACKWOOD MUSEUM<small>Indoors, after closing</small></button><button class="mbtn map" data-action="map:saltmarrow" data-map="saltmarrow">SALTMARROW LIGHTHOUSE<small>Storm island, rising tide</small></button></div>
     <div id="best" class="foot"></div>

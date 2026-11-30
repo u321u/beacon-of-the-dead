@@ -109,9 +109,13 @@ export class Bot {
         if (this.burstLeft > 0 && this.type !== 'dog') speed *= 0.45;
       }
       // facing
-      const faceTo = (B && B.charging > 0) ? Math.atan2(B.cx, B.cz) : (this.state === 'engage' || this.losT > 0.2) ? Math.atan2(T.pos.x - this.pos.x, T.pos.z - this.pos.z) : (want.lengthSq() > 0.01 ? Math.atan2(want.x, want.z) : this.yaw);
+      // a running flesh hound faces where it is going (its legs only run forward: facing the player while weaving in or
+      // backing off made the paws slide sideways or backward); its head and turret still track the target. Slow,
+      // close or biting, it squares up to the target as before.
+      const fleshRun = this.flesh && !B && Math.hypot(this.vel.x, this.vel.z) > 1.5;
+      const faceTo = (B && B.charging > 0) ? Math.atan2(B.cx, B.cz) : fleshRun ? Math.atan2(this.vel.x, this.vel.z) : (this.state === 'engage' || this.losT > 0.2) ? Math.atan2(T.pos.x - this.pos.x, T.pos.z - this.pos.z) : (want.lengthSq() > 0.01 ? Math.atan2(want.x, want.z) : this.yaw);
       let dy = faceTo - this.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-      this.yaw += dy * Math.min(1, dt * (this.type === 'dog' ? 10 : 6));
+      this.yaw += dy * Math.min(1, dt * (fleshRun ? 30 : this.type === 'dog' ? 10 : 6));   // running: stay tight on the (already smoothed) velocity, any lag is sideways paw slide
       this.anim.aimPitch = Math.atan2(tc.y - eye.y, Math.max(1, dist)) * (hasLOS ? 1 : 0);
       this._combat(dt, T, hasLOS, dist);
     }
@@ -133,7 +137,7 @@ export class Bot {
     this.rig.rotation.x = this.flinch * -0.12;
     if (this.type === 'dog') {
       const ty = T ? Math.atan2(T.pos.x - this.pos.x, T.pos.z - this.pos.z) - this.yaw : 0;
-      if (this.flesh) animateHound(this.rig, this.anim, Math.atan2(Math.sin(ty), Math.cos(ty)), this.anim.aimPitch);
+      if (this.flesh) animateHound(this.rig, this.anim, Math.atan2(Math.sin(ty), Math.cos(ty)), this.anim.aimPitch, dt, sp);   // mixer: clip speed follows real ground speed
       else animateDog(this.rig, this.anim.phase, this.anim.speed, Math.atan2(Math.sin(ty), Math.cos(ty)), this.anim.aimPitch);
     } else animateHumanoid(this.rig, this.anim, dt);
     this.rig.updateMatrixWorld(true); // keep hit spheres in sync with the pose this frame
@@ -274,7 +278,7 @@ export class Bot {
   die(info) {
     this.alive = false; this.dead = 0; this.deathDir = info.dir ? info.dir.clone() : new THREE.Vector3(0, 0, 1); this.fallSign = Math.random() < 0.5 ? 1 : -1;
     const g = this.game; const c = this.center(new THREE.Vector3());
-    if (this.flesh) { g.fx.blood(c, this.deathDir, 2.2); g.fx.robotBurst(c.clone().setY(c.y + 0.3), 0.5); g.audio.play('zdie', { pos: c, vol: 1, ref: 10, rate: 1.55 }); g.audio.play('robot_die', { pos: c, vol: 0.45, ref: 8 }); this.anim.bite = 0; }
+    if (this.flesh) { g.fx.blood(c, this.deathDir, 2.2); g.fx.robotBurst(c.clone().setY(c.y + 0.3), 0.5); g.audio.play('zdie', { pos: c, vol: 1, ref: 10, rate: 1.55 }); g.audio.play('robot_die', { pos: c, vol: 0.45, ref: 8 }); this.anim.bite = 0; if (this.rig.userData.mix) this.rig.userData.mix.mixer.stopAllAction(); }
     else if (this.type === 'dog') { g.fx.robotBurst(c, 1); g.audio.play('robot_die', { pos: c, vol: 1, ref: 10 }); g.fx.explosion(c, 3, 0.4); this.rig.visible = false; }
     else if (this.type === 'robot') { g.fx.robotBurst(c, 0.7); g.audio.play('robot_die', { pos: c, vol: 1, ref: 10 }); }
     else if (this.type === 'exo' || this.type === 'boss') { g.audio.play('hydraulic', { pos: c, vol: 1, ref: 12, rate: 0.6 }); }

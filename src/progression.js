@@ -33,10 +33,10 @@ export const SIDEARMS = [
 export const TITLES = [
   { id: 'recruit', name: 'Recruit', level: 1 }, { id: 'deckhand', name: 'Deckhand', level: 3 }, { id: 'lamplighter', name: 'Lamplighter', level: 10 },
   { id: 'tidebreaker', name: 'Tidebreaker', level: 20 }, { id: 'ferryman', name: 'Ferryman', level: 35 }, { id: 'gravewater', name: 'Gravewater', level: 45 },
-  { id: 'lastlight', name: 'Last Lantern', level: 55 }, { id: 'deadtide', name: 'Dead Tide', level: 60 },
+  { id: 'lastlight', name: 'Last Lantern', level: 55 }, { id: 'deadtide', name: 'Beacon of the Dead', level: 60 },
 ];
 export const CARDS = [
-  { id: 'dusk', name: 'Duskline', level: 1, a: '#ffb04a', b: '#4a1a16' }, { id: 'rust', name: 'Harbor Rust', level: 2, a: '#c8643a', b: '#2a1410' },
+  { id: 'dusk', name: 'Beacon', level: 1, a: '#ffb04a', b: '#4a1a16' }, { id: 'rust', name: 'Harbor Rust', level: 2, a: '#c8643a', b: '#2a1410' },
   { id: 'lowtide', name: 'Low Tide', level: 5, a: '#5fd4d0', b: '#0e2a2e' }, { id: 'ember', name: 'Ember Line', level: 12, a: '#ff6a2a', b: '#3a0c08' },
   { id: 'saltglass', name: 'Saltglass', level: 25, a: '#cfe6ee', b: '#26343c' }, { id: 'signal', name: 'Deep Signal', level: 40, a: '#5affc0', b: '#06201a' },
   { id: 'abyssal', name: 'Abyssal', level: 50, a: '#8a7cff', b: '#0c0a24' }, { id: 'blacktide', name: 'Black Tide', level: 60, a: '#ff3d3d', b: '#050304' },

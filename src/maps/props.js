@@ -7,7 +7,7 @@ import { LAYOUT } from './layouts.js';
 // Missing files are skipped, so a map still builds with its primitive stand-ins.
 // ---------------------------------------------------------------------------
 const CACHE = {};
-export async function preloadProps(names = [...(LAYOUT.props || []), 'crate_body', 'crate_lid', 'press_body', 'press_head']) { // + the Salvage Crate and Reforge Press, on every map
+export async function preloadProps(names = [...(LAYOUT.props || []), 'crate_body', 'crate_lid', 'press_body', 'press_head', 'perk_kiosk']) { // + the Salvage Crate, Reforge Press and perk machine, on every map
   if (!names.length) return;
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); const L = new GLTFLoader();
   await Promise.all(names.map(async (n) => {
