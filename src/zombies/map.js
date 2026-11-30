@@ -66,6 +66,11 @@ const neon = (hex, k = 1.4) => fut().neon[hex + k] || (fut().neon[hex + k] = new
 export class ZombieMap {
   constructor(game) {
     this.g = game; this.W = game.world; this.root = new THREE.Group(); game.scene.add(this.root);
+    // Power-up glow lights are made once, here, and only switched on/off afterwards. Adding or removing a light (or
+    // hiding its parent) changes three.js's light count, which recompiles every lit material in the level: that was
+    // a 3-5 s freeze on each drop. A fixed pool keeps the count constant, so drops never trigger a shader rebuild.
+    this.puLights = [];
+    for (let i = 0; i < 5; i++) { const L = new THREE.PointLight('#5affc0', 0, 6, 2); L.position.set(0, -50, 0); L.userData.free = true; this.root.add(L); this.puLights.push(L); }
     this.L = LAYOUT; this.open = new Set([LAYOUT.startZone]); this.power = false; this.interact = []; this.barriers = []; this.gates = []; this.racks = []; this.kiosks = []; this.powerups = [];
     const M = this.M = {
       post: new THREE.MeshStandardMaterial({ color: '#5a5a58', metalness: 0.7, roughness: 0.45 }),
@@ -561,16 +566,20 @@ export class ZombieMap {
     else if (kind === 'deadline') { const s = new THREE.Shape(); s.moveTo(0.05, 0.35); s.lineTo(-0.15, 0); s.lineTo(0, 0); s.lineTo(-0.08, -0.35); s.lineTo(0.17, 0.06); s.lineTo(0.02, 0.06); s.lineTo(0.12, 0.35); grp.add(new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false }), m)); }
     else if (kind === 'firestorm') { grp.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), m)); for (let i = 0; i < 8; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 6), m); const a = i / 8 * Math.PI * 2; sp.position.set(Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0); sp.rotation.z = a - Math.PI / 2; grp.add(sp); } }
     else { const h = box(0.06, 0.45, 0.06, m); grp.add(h); const hd = box(0.28, 0.1, 0.1, m); hd.position.y = 0.22; grp.add(hd); }
-    grp.position.set(p.x, 1.1, p.z); this.root.add(grp); const L = new THREE.PointLight('#5affc0', 4, 6, 2); L.position.y = 0.2; grp.add(L);
-    this.powerups.push({ kind, grp, t: 0 }); this.g.audio.play('powerup_spawn', { pos: grp.position, vol: 0.9, ref: 10 });
+    grp.position.set(p.x, 1.1, p.z); this.root.add(grp);
+    const L = this.puLights.find((l) => l.userData.free) || null;   // borrow a pooled light (none free: the drop just glows less)
+    if (L) { L.userData.free = false; L.intensity = 4; L.position.set(p.x, 1.3, p.z); }
+    this.powerups.push({ kind, grp, t: 0, light: L }); this.g.audio.play('powerup_spawn', { pos: grp.position, vol: 0.9, ref: 10 });
   }
+  _puRemove(u) { this.root.remove(u.grp); if (u.light) { u.light.intensity = 0; u.light.position.set(0, -50, 0); u.light.userData.free = true; } }
   _powerupUpdate(dt) {
     const P = this.g.player;
     for (let i = this.powerups.length - 1; i >= 0; i--) {
       const u = this.powerups[i]; u.t += dt; u.grp.rotation.y += dt * 2; u.grp.position.y = 1.1 + Math.sin(u.t * 2.5) * 0.12;
       u.grp.visible = u.t < 20 || Math.floor(u.t * (u.t > 25 ? 10 : 5)) % 2 === 0;
-      if (P.alive && Math.hypot(P.pos.x - u.grp.position.x, P.pos.z - u.grp.position.z) < 1.4) { this.root.remove(u.grp); this.powerups.splice(i, 1); this.g.mode.grabPowerup(u.kind); continue; }
-      if (u.t > 30) { this.root.remove(u.grp); this.powerups.splice(i, 1); }
+      if (u.light) { u.light.position.y = u.grp.position.y + 0.2; u.light.intensity = u.grp.visible ? 4 : 0; }   // blink by intensity, never by visibility
+      if (P.alive && Math.hypot(P.pos.x - u.grp.position.x, P.pos.z - u.grp.position.z) < 1.4) { this._puRemove(u); this.powerups.splice(i, 1); this.g.mode.grabPowerup(u.kind); continue; }
+      if (u.t > 30) { this._puRemove(u); this.powerups.splice(i, 1); }
     }
   }
   update(dt) {
@@ -595,7 +604,7 @@ export class ZombieMap {
     for (const b of this.beacons) { b.active = false; b.done = false; b.charge = 0; b.lampM.emissiveIntensity = 0; b.beam.visible = false; }
     this.reactor = { armed: false, used: false }; this.reactorCore.material.emissiveIntensity = 0.15;
     for (const o of this.songObjs) { o.found = false; o.grp.rotation.z = 0; if (o.grp.userData.flame) o.grp.userData.flame.material.emissiveIntensity = 0; }
-    for (const u of this.powerups) this.root.remove(u.grp); this.powerups = [];
+    for (const u of this.powerups) this._puRemove(u); this.powerups = [];
     this.W.rebuildNav(); this.g.fields.clear();
   }
   // nearest usable interactable in front of the player
