@@ -331,16 +331,37 @@ export class ZombieMap {
   }
 
   // ---------- stim kiosks (perks) ----------
+  // the v2 model, recoloured for one perk: cabinet paint tinted, every neon/vial/emitter part shares the perk glow
+  // (powered on/off by the same k.glass / k.signM / k.bodyM switches as before), the perk label on the lightbox
+  _kioskModel(grp, p, col) {
+    const s = propClone('perk_kiosk'); if (!s) return null;
+    const glass = new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: col, emissiveIntensity: 0, roughness: 0.1, metalness: 0.3 });
+    const signM = new THREE.MeshStandardMaterial({ map: label(p.name, p.desc, p.color), emissive: '#ffffff', emissiveIntensity: 0 }); signM.emissiveMap = signM.map;
+    let bodyM = null;
+    s.traverse((o) => {
+      if (!o.isMesh) return; const n = o.material.name; o.castShadow = o.receiveShadow = true;
+      if (n === 'kiosk_body') { if (!bodyM) { bodyM = o.material.clone(); bodyM.color.copy(col).multiplyScalar(0.5); } o.material = bodyM; }
+      else if (n === 'kiosk_glow') o.material = glass;
+      else if (n === 'kiosk_sign') o.visible = false;   // replaced by a flat label plane with proper UVs
+    });
+    grp.add(s); put(grp, new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.33), signM), 0, 2.32, 0.443);
+    return { glass, signM, bodyM: bodyM || new THREE.MeshStandardMaterial() };
+  }
   _kiosks() {
     const defs = this.L.kiosks;
     for (const [id, x, z, ry] of defs) {
       const p = PERKS[id]; const col = new THREE.Color(p.color);
       const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; this.root.add(grp);
+      // v2: the Blender-built machine (tools/blender/make_perk_kiosk.py -> perk_kiosk.glb) when it loaded;
+      // otherwise the original code-built machine below (also the rollback: delete the .glb to get it back)
+      const km = this._kioskModel(grp, p, col); let bodyM, glass, signM;
+      if (km) ({ bodyM, glass, signM } = km);
+      else {
       // vending-machine shrine: lacquered cabinet, lightbox crown, backlit bottle rack behind glass, glowing corner trims
-      const bodyM = new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.5), metalness: 0.55, roughness: 0.32 });
+      bodyM = new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.5), metalness: 0.55, roughness: 0.32 });
       const trimM = this.M.chrome || (this.M.chrome = new THREE.MeshStandardMaterial({ color: '#c8ccd0', metalness: 1, roughness: 0.18 }));
       const darkM = this.M.cabinet || (this.M.cabinet = new THREE.MeshStandardMaterial({ color: '#141416', metalness: 0.5, roughness: 0.6 }));
-      const glass = new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: col, emissiveIntensity: 0, roughness: 0.1, metalness: 0.3 });
+      glass = new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: col, emissiveIntensity: 0, roughness: 0.1, metalness: 0.3 });
       put(grp, box(1.2, 0.12, 0.9, darkM), 0, 0.06, 0);
       put(grp, rbox(1.1, 2.0, 0.8, 0.06, bodyM), 0, 1.12, 0);
       put(grp, rbox(1.16, 0.4, 0.86, 0.05, darkM), 0, 2.32, 0);
@@ -354,7 +375,7 @@ export class ZombieMap {
       for (const [w, h, x, y] of [[0.9, 0.04, 0, 1.83], [0.9, 0.04, 0, 0.81], [0.04, 1.06, -0.45, 1.32], [0.04, 1.06, 0.45, 1.32]]) put(grp, box(w, h, 0.05, trimM), x, y, 0.42);
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.0), this.M.pane || (this.M.pane = new THREE.MeshStandardMaterial({ color: '#8090a0', transparent: true, opacity: 0.18, roughness: 0.04, metalness: 0.9, depthWrite: false })));
       put(grp, pane, 0, 1.32, 0.46);
-      const signM = new THREE.MeshStandardMaterial({ map: label(p.name, p.desc, p.color), emissive: '#ffffff', emissiveMap: null, emissiveIntensity: 0 }); signM.emissiveMap = signM.map;
+      signM = new THREE.MeshStandardMaterial({ map: label(p.name, p.desc, p.color), emissive: '#ffffff', emissiveMap: null, emissiveIntensity: 0 }); signM.emissiveMap = signM.map;
       put(grp, new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.33), signM), 0, 2.32, 0.436);
       // crown beacon, dispenser tray and coin slot
       // holo crown: a chrome emitter puck projecting a perk-coloured ring and a spinning-top crystal
@@ -366,6 +387,7 @@ export class ZombieMap {
       put(grp, box(1.21, 0.02, 0.91, glass), 0, 0.125, 0);
       put(grp, box(0.56, 0.2, 0.08, trimM), 0, 0.46, 0.41); put(grp, box(0.5, 0.14, 0.04, this.M.void), 0, 0.46, 0.43);
       put(grp, box(0.16, 0.26, 0.03, trimM), 0.36, 0.62, 0.41); put(grp, box(0.03, 0.08, 0.035, glass), 0.36, 0.66, 0.415);
+      }
       this.W.addCollider(x, 1.05, z, Math.abs(Math.sin(ry)) > 0.5 ? 0.8 : 1.1, 2.1, Math.abs(Math.sin(ry)) > 0.5 ? 1.1 : 0.8, 'metal');
       bodyM.emissive = col; bodyM.emissiveIntensity = 0; // faint backlit cabinet once powered, so it reads at night
       const k = { id, glass, signM, grp, bodyM }; this.kiosks.push(k);
