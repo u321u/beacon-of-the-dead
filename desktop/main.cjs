@@ -46,7 +46,7 @@ function start() {
   ipcMain.handle('steam:stat', (_e, name, value) => steam.setStat(name, value));
 
   const win = new BrowserWindow({
-    title: 'Duskline: Dead Tide', width: 1600, height: 900, minWidth: 960, minHeight: 540,
+    title: 'Beacon of the Dead', width: 1600, height: 900, minWidth: 960, minHeight: 540,
     fullscreen: true, autoHideMenuBar: true, backgroundColor: '#140c10', show: false,
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
