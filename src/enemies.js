@@ -109,9 +109,13 @@ export class Bot {
         if (this.burstLeft > 0 && this.type !== 'dog') speed *= 0.45;
       }
       // facing
-      const faceTo = (B && B.charging > 0) ? Math.atan2(B.cx, B.cz) : (this.state === 'engage' || this.losT > 0.2) ? Math.atan2(T.pos.x - this.pos.x, T.pos.z - this.pos.z) : (want.lengthSq() > 0.01 ? Math.atan2(want.x, want.z) : this.yaw);
+      // a running flesh hound faces where it is going (its legs only run forward: facing the player while weaving in or
+      // backing off made the paws slide sideways or backward); its head and turret still track the target. Slow,
+      // close or biting, it squares up to the target as before.
+      const fleshRun = this.flesh && !B && Math.hypot(this.vel.x, this.vel.z) > 1.5;
+      const faceTo = (B && B.charging > 0) ? Math.atan2(B.cx, B.cz) : fleshRun ? Math.atan2(this.vel.x, this.vel.z) : (this.state === 'engage' || this.losT > 0.2) ? Math.atan2(T.pos.x - this.pos.x, T.pos.z - this.pos.z) : (want.lengthSq() > 0.01 ? Math.atan2(want.x, want.z) : this.yaw);
       let dy = faceTo - this.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
-      this.yaw += dy * Math.min(1, dt * (this.type === 'dog' ? 10 : 6));
+      this.yaw += dy * Math.min(1, dt * (fleshRun ? 30 : this.type === 'dog' ? 10 : 6));   // running: stay tight on the (already smoothed) velocity, any lag is sideways paw slide
       this.anim.aimPitch = Math.atan2(tc.y - eye.y, Math.max(1, dist)) * (hasLOS ? 1 : 0);
       this._combat(dt, T, hasLOS, dist);
     }

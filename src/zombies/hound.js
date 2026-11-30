@@ -173,42 +173,69 @@ let CLIPS = null;   // { idle, walk, run, bite: AnimationClip, walkV, runV: m/s 
 const TRACKED = BONES.filter((b) => !['neck', 'head', 'jaw'].includes(b));
 // toe tip relative to the paw joint (front / hind), from TIP and W above: the point that actually touches the floor
 const TOE = { f: [-0.08, 0.09], h: [-0.14, 0.07] };
-let HIND = 1.2;   // hind sweep scale, recalibrated in bakeClips so hind and front toes plant at the same speed
+// Paws are placed by toe path, not by swinging stiff legs from the hip: a straight leg pivoting at the hip lifts its
+// toe 10+ cm at both ends of the stance, so it landed in mid-air and then swept along the floor late in the swing.
+// Now each planted toe sits on the floor and moves straight back at a steady rate, and the swing arcs over and comes
+// in at the stance's own speed, so neither touchdown nor lift-off slides. A 2-bone IK turns the toe target into
+// hip and knee angles. All in bind units (the "W" space above, floor at y = 0), before the per-hound scale.
+const GROUND = 0.025;   // toe-tip height when planted (the bind pose stands at 0.03)
+// gait sp (0.4 trot .. 1 gallop): R = how far a planted toe travels either side of its centre, D = share of the
+// stride a paw is down (a gallop has a flight phase), H = swing height. R is kept inside the legs' flat reach.
+const gaitShape = (sp) => { const gal = Math.min(1, Math.max(0, sp * 2 - 1)); return { gal, R: 0.2 + 0.02 * gal, D: 0.5 - 0.2 * gal, H: 0.1 + 0.06 * gal }; };
+const STANCE_Z = { f: 0.02, h: -0.02 };   // stance centre relative to the hip, along z: planted under the shoulder / hip
+const _mB = new THREE.Matrix4(), _mC = new THREE.Matrix4(), _mP = new THREE.Matrix4(), _tv = new THREE.Vector3();
+const _ang = (y, z) => Math.atan2(z, y);   // angle in the y-z plane; rotation.x = t adds t to it
+const _wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// set hip (U) and knee (L) rotation.x so leg n's toe tip reaches (ty, tz) in the hip's parent space; paw rotation given
+function legIK(J, n, ty, tz, pawRot) {
+  const U = J[n + 'U'], L = J[n + 'L'], Pw = J[n + 'P'], T = TOE[n[1]];
+  const uy = L.userData.rest.y, uz = L.userData.rest.z, c = Math.cos(pawRot), s = Math.sin(pawRot);
+  const ly = Pw.userData.rest.y + T[0] * c - T[1] * s, lz = Pw.userData.rest.z + T[0] * s + T[1] * c;   // knee -> toe tip
+  const a = Math.hypot(uy, uz), b = Math.hypot(ly, lz);
+  let dy = ty - U.position.y, dz = tz - U.position.z; const d0 = Math.hypot(dy, dz);
+  const d = Math.min((a + b) * 0.999, Math.max(Math.abs(a - b) + 1e-3, d0)); dy *= d / d0; dz *= d / d0;   // out of reach: as close as it gets
+  const g0 = _wrap(_ang(ly, lz) - _ang(uy, uz));                                                        // bind bend sets which way the joint folds
+  const g = Math.sign(g0 || 1) * Math.acos(Math.min(1, Math.max(-1, (d * d - a * a - b * b) / (2 * a * b))));
+  const kL = g - g0; const vy = uy + ly * Math.cos(kL) - lz * Math.sin(kL), vz = uz + ly * Math.sin(kL) + lz * Math.cos(kL);
+  U.rotation.x = _wrap(_ang(dy, dz) - _ang(vy, vz)); L.rotation.x = kL; Pw.rotation.x = pawRot;
+}
 
 // one pose of the skeleton: sp 0..1 gait (0 stand, ~0.4 trot, 1 gallop), ph stride phase (rad), b bite 0..1
 function poseHound(J, sp, ph, b, breathe = 0) {
   for (const n of BONES) { J[n].rotation.set(0, 0, 0); J[n].position.copy(J[n].userData.rest); }
-  const gal = Math.min(1, Math.max(0, sp * 2 - 1)); const lerp = (x, y, t) => x + (y - x) * t;   // walk = clean trot, run = full gallop
+  const { gal, R, D, H } = gaitShape(sp); const lerp = (x, y, t) => x + (y - x) * t;   // walk = clean trot, run = full gallop
   const off = { lf: 0, rf: lerp(Math.PI, 0.45, gal), lh: lerp(Math.PI, Math.PI + 0.2, gal), rh: lerp(0, Math.PI + 0.65, gal) };
-  const A = 0.3 + 0.45 * sp;   // stride swing: a gallop reaches well forward and back
-  // each leg: stance half (paw on the ground, hip sweeps back at a steady rate, leg straight, so the paw moves back
-  // evenly under the body) then swing half (hip eases forward, the leg folds up to clear the ground)
-  const leg = (p) => { const u = ((p / (Math.PI * 2)) % 1 + 1) % 1;
-    if (u < 0.5) return [-A + 2 * A * (u / 0.5), 0];
-    // the knee is straight again for the last 15% of the swing, so the paw reaches out and lands instead of scraping in
-    const k = (u - 0.5) / 0.5, e = k * k * (3 - 2 * k); return [A - 2 * A * e, Math.sqrt(Math.sin(Math.PI * Math.min(1, k / 0.85)))]; };   // sqrt: stays lifted longer
-  for (const L of ['l', 'r']) {
-    let [h, lift] = leg(ph + off[L + 'f']);
-    // swing lift stays high even at a walk, so a swinging paw always clears the ground the planted ones stand on
-    const on = sp > 0 ? 1 : 0;
-    // the front paw flicks its toes up as it swings (folding it the other way would drag the toes along the floor)
-    J[L + 'fU'].rotation.x = h * on; J[L + 'fL'].rotation.x = lift * (0.9 + 0.4 * sp) * on + 0.05; J[L + 'fP'].rotation.x = -lift * (0.5 + 0.3 * sp) * on - 0.05;
-    [h, lift] = leg(ph + off[L + 'h']);
-    // hind toes sit at a different reach from the hip: HIND (measured in bakeClips) scales their sweep so planted hind
-    // paws travel back exactly as fast as planted front paws
-    J[L + 'hU'].rotation.x = h * HIND * on; J[L + 'hL'].rotation.x = lift * (0.6 + 0.3 * sp) * on; J[L + 'hP'].rotation.x = -lift * (0.6 + 0.35 * sp) * on;
-  }
+  // body first: the legs are solved inside the chest / pelvis as they are posed this frame, so planted toes stay put
+  // on the floor while the body bounds, pitches and crouches over them
   const r = J.body.userData.rest;
   J.body.position.set(r.x, r.y - 0.03 * sp + Math.abs(Math.sin(ph)) * 0.012 * sp - b * 0.06 + breathe * 0.006, r.z + b * 0.22);   // crouch into the run, light bound, lunge on the bite
   J.body.rotation.x = Math.sin(ph) * 0.035 * gal + b * 0.12; J.body.rotation.z = Math.sin(ph) * 0.02 * (1 - gal) * sp;
   J.chest.rotation.x = -Math.sin(ph) * 0.05 * gal + breathe * 0.02; J.pelvis.rotation.x = Math.sin(ph + 0.6) * 0.05 * gal;
+  if (sp > 0) {
+    J.body.updateMatrix(); J.chest.updateMatrix(); J.pelvis.updateMatrix(); const bodyInv = _mB.copy(J.body.matrix).invert();
+    _mC.copy(J.chest.matrix).invert().multiply(bodyInv); _mP.copy(J.pelvis.matrix).invert().multiply(bodyInv);   // W space -> chest / pelvis space
+    const m = -2 * R * (1 - D) / D;   // swing end tangents: the toe leaves and arrives moving back exactly as fast as a planted toe
+    for (const n of ['lf', 'rf', 'lh', 'rh']) {
+      const front = n[1] === 'f', hip = W[n + 'U'], z0 = hip[2] + STANCE_Z[n[1]];
+      const u = (((ph + off[n]) / (Math.PI * 2)) % 1 + 1) % 1; let y = GROUND, z, lift = 0;
+      if (u < D) z = z0 + R * (1 - 2 * u / D);   // stance: on the floor, sliding back under the body at a steady rate
+      else {                                     // swing: Hermite from the back of the stance to the front, arcing over
+        const k = (u - D) / (1 - D), k2 = k * k, k3 = k2 * k;
+        z = (z0 - R) * (2 * k3 - 3 * k2 + 1) + (z0 + R) * (3 * k2 - 2 * k3) + m * (2 * k3 - 3 * k2 + k);   // h00 p0 + h01 p1 + (h10 + h11) m
+        lift = Math.sin(Math.PI * k); y = GROUND + H * lift;
+      }
+      // the paw flicks its toes up as it swings (folding it the other way would drag the toes along the floor)
+      _tv.set(hip[0], y, z).applyMatrix4(front ? _mC : _mP);
+      legIK(J, n, _tv.y, _tv.z, front ? -lift * (0.5 + 0.3 * sp) - 0.05 : -lift * (0.6 + 0.35 * sp));
+    }
+  }
   J.neck.rotation.x = Math.sin(ph * 2) * 0.05 * sp - b * 0.35 + 0.05 + breathe * 0.015; J.head.rotation.x = -b * 0.2 + Math.sin(ph * 2 + 0.5) * 0.04 * sp;
   J.jaw.rotation.x = 0.08 + b * 0.55;
   J.tail.rotation.set(0.25 - 0.2 * sp + Math.sin(ph) * 0.15 * sp, Math.sin(ph * 0.5) * 0.25 * (sp > 0 ? 1 : 0) + breathe * 0.12, 0);
 }
 
 function bakeClips(R, J) {
-  const N = 32; const q = new THREE.Quaternion();
+  const N = 48; const q = new THREE.Quaternion();   // keys per stride: enough that interpolating between them keeps planted toes still
   const bake = (name, dur, n, poseAt) => {
     const times = [], rot = Object.fromEntries(TRACKED.map((b) => [b, []])), pos = [];
     for (let i = 0; i <= n; i++) {
@@ -220,19 +247,10 @@ function bakeClips(R, J) {
     tracks.push(new THREE.VectorKeyframeTrack(`${J.body.name}.position`, times, pos));
     return new THREE.AnimationClip(name, dur, tracks);
   };
-  // natural ground speed: how fast a planted toe tip travels backwards (middle of its stance), at timeScale 1
-  const groundSpeed = (sp, dur, paw = 'lfP') => {
-    const keepS = R.children[0].scale.x; R.children[0].scale.setScalar(1); const p = new THREE.Vector3(); const z = [];
-    const off = paw[1] === 'f' ? 0 : (() => { const gal = Math.min(1, Math.max(0, sp * 2 - 1)); return Math.PI + 0.2 * gal; })();
-    for (let i = 0; i <= 96; i++) {   // ph sweeps so that this leg's stance (its first half-cycle) runs i = 0..48
-      poseHound(J, sp, (i / 96) * Math.PI * 2 - off, 0); R.updateMatrixWorld(true);
-      J[paw].localToWorld(p.set(0, ...TOE[paw[1]])); R.worldToLocal(p); z.push(p.z);
-    }
-    R.children[0].scale.setScalar(keepS);
-    return (z[10] - z[38]) / ((28 / 96) * dur);   // steady middle of the stance
-  };
+  // natural ground speed: how fast a planted toe travels back at timeScale 1 (bind units/s). Exact, because the
+  // stance toe path is a straight line: 2R in D of the stride
+  const groundSpeed = (sp, dur) => { const { R, D } = gaitShape(sp); return (2 * R) / (D * dur); };
   const WALK_T = 0.62, RUN_T = 0.4;   // one stride at timeScale 1
-  HIND = 1; HIND = groundSpeed(1, RUN_T, 'lfP') / groundSpeed(1, RUN_T, 'lhP');
   const clips = {
     idle: bake('idle', 2.4, 24, (u) => poseHound(J, 0, 0, 0, Math.sin(u * Math.PI * 2))),
     walk: bake('walk', WALK_T, N, (u) => poseHound(J, 0.4, u * Math.PI * 2, 0)),
@@ -247,7 +265,7 @@ function makeMixer(R) {
   const mixer = new THREE.AnimationMixer(R); const act = {};
   for (const k of ['idle', 'walk', 'run', 'bite']) { act[k] = mixer.clipAction(CLIPS[k]); act[k].play(); act[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
   act.idle.time = Math.random() * CLIPS.idle.duration;   // a pack doesn't breathe in unison
-  return { mixer, act, u: Math.random() };
+  return { mixer, act, u: Math.random(), run: false, g: 0 };   // run / g: gait switch state (see animateHound)
 }
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -262,7 +280,11 @@ export function animateHound(rig, a, turretYaw, turretPitch, dt, groundSpeed) {
   if (dt === undefined || !M) poseHound(J, gait, ph, b);
   else {
     const v = Math.max(0, groundSpeed / (rig.userData.scale || 1));       // bigger dogs take longer strides
-    const wRun = smooth(2.2, 5.5, v), wMove = smooth(0.15, 0.9, v), wWalk = wMove * (1 - wRun), wIdle = 1 - wMove;
+    // trot or gallop, one at a time: the two put the right-side legs at different points of the stride, so a
+    // speed-weighted mix of them skated those paws. Switch with a gap so it can't flicker (gallop above 3.4,
+    // back to a trot below 2.8) and crossfade over 0.2 s
+    M.run = M.run ? v > 2.8 : v > 3.4; M.g += Math.max(-dt / 0.2, Math.min(dt / 0.2, (M.run ? 1 : 0) - M.g));
+    const wRun = M.g * M.g * (3 - 2 * M.g), wMove = smooth(0.15, 0.9, v), wWalk = wMove * (1 - wRun), wIdle = 1 - wMove;
     const keep = 1 - b;                                                      // the bite takes over the pose as it lunges
     M.act.idle.setEffectiveWeight(wIdle * keep); M.act.walk.setEffectiveWeight(wWalk * keep); M.act.run.setEffectiveWeight(wRun * keep); M.act.bite.setEffectiveWeight(b);
     // walk and run share one stride phase so blending between them never scissors the legs; the stride rate is
