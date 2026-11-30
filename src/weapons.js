@@ -7,7 +7,7 @@ import { camoFor } from './progression.js';
 export const MELEE_T = 0.42, MELEE_HIT = 0.11;   // whole swing; when the blade connects (mid-slash)
 const MELEE_POSE = {
   hidden: { p: [-0.2, -0.4, -0.24], r: [-0.6, 0.6, 0.4] },      // below the view, where the hand comes from and returns to
-  wind: { p: [-0.36, -0.03, -0.25], r: [-0.45, 1.25, 0.95] },   // cocked back, up and to the side
+  wind: { p: [-0.36, -0.03, -0.25], r: [-0.45, 0.6, 0.95] },    // cocked back, up and to the side (yaw kept low: at 1.25 the forearm swept across the lens and covered half the screen)
   follow: { p: [0.17, -0.18, -0.36], r: [0.05, -1.2, -0.5] },   // across the body after the cut
 };
 const lerp = (a, b, t) => a + (b - a) * t;
