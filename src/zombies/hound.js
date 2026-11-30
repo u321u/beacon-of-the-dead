@@ -186,7 +186,7 @@ function poseHound(J, sp, ph, b, breathe = 0) {
   const leg = (p) => { const u = ((p / (Math.PI * 2)) % 1 + 1) % 1;
     if (u < 0.5) return [-A + 2 * A * (u / 0.5), 0];
     // the knee is straight again for the last 15% of the swing, so the paw reaches out and lands instead of scraping in
-    const k = (u - 0.5) / 0.5, e = k * k * (3 - 2 * k); return [A - 2 * A * e, Math.sin(Math.PI * Math.min(1, k / 0.85))]; };
+    const k = (u - 0.5) / 0.5, e = k * k * (3 - 2 * k); return [A - 2 * A * e, Math.sqrt(Math.sin(Math.PI * Math.min(1, k / 0.85)))]; };   // sqrt: stays lifted longer
   for (const L of ['l', 'r']) {
     let [h, lift] = leg(ph + off[L + 'f']);
     // swing lift stays high even at a walk, so a swinging paw always clears the ground the planted ones stand on
