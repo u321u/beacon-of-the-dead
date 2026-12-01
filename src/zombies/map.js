@@ -29,8 +29,10 @@ export const PERKS = {
 function label(text, sub, color = '#f4ece4', bg = 'rgba(20,14,12,0.92)', w = 512, h = 160) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
   x.fillStyle = bg; x.fillRect(0, 0, w, h); x.strokeStyle = color; x.lineWidth = 6; x.strokeRect(6, 6, w - 12, h - 12);
-  x.fillStyle = color; x.font = `bold ${Math.floor(h * 0.36)}px "Chakra Petch", monospace`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, sub ? h * 0.38 : h / 2);
-  if (sub) { x.font = `600 ${Math.floor(h * 0.2)}px "Barlow Condensed", monospace`; x.fillStyle = '#d8cfc4'; x.fillText(sub, w / 2, h * 0.74); }
+  // shrink a line's font until it fits inside the frame (long perk descriptions used to run off both edges)
+  const fit = (s, weight, px, fam) => { let f = px; do { x.font = `${weight} ${f}px ${fam}`; } while (x.measureText(s).width > w - 36 && --f > 8); };
+  x.fillStyle = color; fit(text, 'bold', Math.floor(h * 0.36), '"Chakra Petch", monospace'); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, sub ? h * 0.38 : h / 2);
+  if (sub) { fit(sub, 600, Math.floor(h * 0.2), '"Barlow Condensed", monospace'); x.fillStyle = '#d8cfc4'; x.fillText(sub, w / 2, h * 0.74); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function chainLink() {
@@ -90,7 +92,7 @@ export class ZombieMap {
   // Merge every station's static parts into one mesh per material (was ~550 separate draws).
   // Parts that move or toggle on their own are kept; materials stay shared, so power-on glow still works.
   _bakeStatic() {
-    const keep = new Set([...this.barriers.flatMap((b) => b.list.map((q) => q.m)), this.crateLid, this.crateAnchor, this.crateGlow, this.crateBeam, ...Object.values(this.crateModels), this.pressHead, this.pressGlow, this.lever, ...this.beacons.map((b) => b.beam)].filter(Boolean));
+    const keep = new Set([...this.barriers.flatMap((b) => b.list.map((q) => q.m)), ...this.kiosks.flatMap((k) => k.anim.map((a) => a.o)), this.crateLid, this.crateAnchor, this.crateGlow, this.crateBeam, ...Object.values(this.crateModels), this.pressHead, this.pressGlow, this.lever, ...this.beacons.map((b) => b.beam)].filter(Boolean));
     this.root.updateMatrixWorld(true); let before = 0, after = 0;
     for (const grp of [this.root, ...this.root.children.filter((c) => c.isGroup)]) {
       const inv = grp.matrixWorld.clone().invert(); const byMat = new Map();
@@ -333,7 +335,26 @@ export class ZombieMap {
   // ---------- stim kiosks (perks) ----------
   // the v2 model, recoloured for one perk: cabinet paint tinted, every neon/vial/emitter part shares the perk glow
   // (powered on/off by the same k.glass / k.signM / k.bodyM switches as before), the perk label on the lightbox
-  _kioskModel(grp, p, col) {
+  _kioskModel(grp, p, col, id) {
+    // v3: this perk's own machine (tools/blender/make_perk_machines.py -> perk_<id>.glb): one baked material for the
+    // body, perk glow on its vials / neon, the label on its sign face, and moving parts (anim_spin_* / anim_bob_*)
+    const own = propClone('perk_' + id);
+    if (own) {
+      const glass = new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.1), emissive: col, emissiveIntensity: 0, roughness: 0.12, metalness: 0.2 });
+      const tex = label(p.name, p.desc, p.color); tex.flipY = false;   // glTF UVs
+      const signM = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.45 });
+      const anim = [], AX = { x: 'x', y: 'z', z: 'y' };   // Blender axis in the node name -> three axis
+      own.traverse((o) => {
+        const m = /^anim_(spin|bob)_([xyz])_(\d+)(?:_(\d+))?__/.exec(o.name);
+        if (m) anim.push({ o, kind: m[1], ax: AX[m[2]], a: +m[3] / 100, f: +(m[4] || 0) / 100, home: o.position.clone(), t: 0 });
+        if (!o.isMesh) return; const n = o.material.name;
+        if (n === 'kiosk_glow') o.material = glass;
+        else if (n === 'kiosk_sign') o.material = signM;
+        else if (n === 'kiosk_surface' && !o.material.aoMap) { o.material.aoMap = o.material.metalnessMap; o.material.aoMapIntensity = 1; } // ORM: R = baked AO
+      });
+      grp.add(own);
+      return { glass, signM, bodyM: new THREE.MeshStandardMaterial(), anim };
+    }
     const s = propClone('perk_kiosk'); if (!s) return null;
     const glass = new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: col, emissiveIntensity: 0, roughness: 0.1, metalness: 0.3 });
     const signM = new THREE.MeshStandardMaterial({ map: label(p.name, p.desc, p.color), emissive: '#ffffff', emissiveIntensity: 0 }); signM.emissiveMap = signM.map;
@@ -354,7 +375,7 @@ export class ZombieMap {
       const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; this.root.add(grp);
       // v2: the Blender-built machine (tools/blender/make_perk_kiosk.py -> perk_kiosk.glb) when it loaded;
       // otherwise the original code-built machine below (also the rollback: delete the .glb to get it back)
-      const km = this._kioskModel(grp, p, col); let bodyM, glass, signM;
+      const km = this._kioskModel(grp, p, col, id); let bodyM, glass, signM;
       if (km) ({ bodyM, glass, signM } = km);
       else {
       // vending-machine shrine: lacquered cabinet, lightbox crown, backlit bottle rack behind glass, glowing corner trims
@@ -390,7 +411,7 @@ export class ZombieMap {
       }
       this.W.addCollider(x, 1.05, z, Math.abs(Math.sin(ry)) > 0.5 ? 0.8 : 1.1, 2.1, Math.abs(Math.sin(ry)) > 0.5 ? 1.1 : 0.8, 'metal');
       bodyM.emissive = col; bodyM.emissiveIntensity = 0; // faint backlit cabinet once powered, so it reads at night
-      const k = { id, glass, signM, grp, bodyM }; this.kiosks.push(k);
+      const k = { id, glass, signM, grp, bodyM, anim: (km && km.anim) || [] }; this.kiosks.push(k);
       const pos = new THREE.Vector3(x, 1, z).add(new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(1.0));
       this.interact.push({ pos, r: 1.9, needPower: true, prompt: () => (this.g.player.perks.has(id) ? null : `inject ${p.name} — ${p.desc}`), cost: () => p.cost, use: () => this.g.player.addPerk(id) });
     }
@@ -606,6 +627,10 @@ export class ZombieMap {
   }
   update(dt) {
     this._crateUpdate(dt); this._pressUpdate(dt); this._trapUpdate(dt); this._powerupUpdate(dt); if (this.extras) this.extras.update(dt);
+    if (this.power) for (const k of this.kiosks) for (const a of k.anim) { // perk machine moving parts run once powered
+      if (a.kind === 'spin') a.o.rotation[a.ax] += a.a * dt;
+      else { a.t += dt; a.o.position[a.ax] = a.home[a.ax] + a.a * 0.5 * (1 - Math.cos(2 * Math.PI * a.f * a.t)); }
+    }
     for (const gt of this.gates) if (gt.opened && gt.anim !== undefined && gt.anim < 1) { gt.anim = Math.min(1, gt.anim + dt * 0.8); gt.grp.position.y = -gt.anim * 3.6; if (gt.anim >= 1) gt.grp.visible = false; }
     for (const b of this.barriers) for (const bd of b.list) {
       if (bd.dir === -1 && bd.t < 1) { bd.t = Math.min(1, bd.t + dt * 3); bd.m.position.copy(bd.home).add(new THREE.Vector3(0, -bd.t * 0.3, -bd.t * 0.9)); bd.m.rotation.z = bd.rot + bd.t * 1.2; if (bd.t >= 1) bd.m.visible = false; }
