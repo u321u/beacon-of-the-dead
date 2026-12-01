@@ -1,5 +1,20 @@
 # Changelog
 
+## Feel: key rebinding and effects volume (branch `feel`, 2026-12-01)
+- **Already in the game and kept as they were:** hit markers, headshot feedback, zombie flinch, screen shake, the pause menu, gamepad play with menu navigation, and settings for sensitivity, FOV, quality presets and master/music volume.
+- **Added: key rebinding.**
+  - Settings > Key bindings: click an action, press a key; Escape cancels.
+  - A key already in use swaps places with it.
+  - "Reset keys to default" restores the originals.
+  - Bindings are saved in local storage.
+  - The alternate right-Shift sprint and left-Ctrl crouch still work.
+- **Added: effects volume slider.** World and UI sounds now go through their own bus, under the master volume.
+- **Tested in the browser:**
+  - Jump rebound to J jumps the player; Space no longer does.
+  - The effects slider sets the bus level.
+  - No errors.
+
+
 ## Lighting, piece 1: Blackwood Museum readable (branch `lighting`, 2026-12-01)
 - The museum was close to pitch black. Its spawn view averaged 32/255 brightness against 63–73 on the other maps, and 73% of the perk machine view was near-black.
 - Real-time lighting raised, keeping the moonlit night look; no Blender bake needed:

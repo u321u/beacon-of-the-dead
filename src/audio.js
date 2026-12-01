@@ -228,7 +228,7 @@ export class AudioEngine {
   constructor() {
     this.ctx = null; this.buffers = {}; this.voices = {}; this.loops = {};
     this.listener = { x: 0, y: 0, z: 0, fx: 0, fz: -1 };
-    this.vol = { master: 0.8, music: 0.6 };
+    this.vol = { master: 0.8, music: 0.6, sfx: 1 };
     this.track = null; this.seqTimer = null; this.step = 0; this.nextTime = 0; this.musicHalted = false;
     this.pendingRaw = {}; // generated Float32 buffers before context exists
     this.variants = {}; this.lastVar = {};
@@ -269,8 +269,9 @@ export class AudioEngine {
     this.master.connect(comp).connect(c.destination);
     this.musicBus = c.createGain(); this.musicBus.gain.value = this.vol.music; this.musicBus.connect(this.master);
     this.musicGate = c.createGain(); this.musicGate.connect(this.musicBus);
-    this.worldBus = c.createGain(); this.worldBus.connect(this.master);
-    this.uiBus = c.createGain(); this.uiBus.connect(this.master);
+    this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.vol.sfx; this.sfxBus.connect(this.master);   // effects volume (world + UI sounds)
+    this.worldBus = c.createGain(); this.worldBus.connect(this.sfxBus);
+    this.uiBus = c.createGain(); this.uiBus.connect(this.sfxBus);
     // Reverb on world for space
     this.reverb = c.createConvolver(); this.reverb.buffer = this._impulse(2.2);
     this.revSend = c.createGain(); this.revSend.gain.value = 0.22; this.revSend.connect(this.reverb).connect(this.worldBus);
@@ -284,7 +285,7 @@ export class AudioEngine {
     return b;
   }
   _noise() { const c = this.ctx; const b = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
-  setVolumes(master, music) { this.vol.master = master; this.vol.music = music; if (this.ctx) { this.master.gain.value = master; this.musicBus.gain.value = music; } }
+  setVolumes(master, music, sfx = this.vol.sfx) { this.vol.master = master; this.vol.music = music; this.vol.sfx = sfx; if (this.ctx) { this.master.gain.value = master; this.musicBus.gain.value = music; this.sfxBus.gain.value = sfx; } }
   setListener(pos, yaw) { this.listener.x = pos.x; this.listener.y = pos.y; this.listener.z = pos.z; this.listener.fx = -Math.sin(yaw); this.listener.fz = -Math.cos(yaw); }
 
   // play a buffer. opts: vol, rate, pos {x,y,z}, bus ('world'|'ui'), max voices, rev

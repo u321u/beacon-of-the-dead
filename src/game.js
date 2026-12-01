@@ -26,7 +26,7 @@ const GRADE = {
 import { World, FOG_COLOR } from './world.js';
 import { FX } from './fx.js';
 import { Viewmodel, WEAPONS, CHARGES, grenadeMesh, rocketMesh, potatoGeo, potatoMat, preloadWeapons } from './weapons.js';
-import { Input, normalizePad } from './input.js';
+import { Input, normalizePad, BIND, BIND_LABELS, setBind, resetBinds, keyName } from './input.js';
 import { HUD } from './hud.js';
 import { Player, PLAYER_DAMAGE_MULT } from './player.js';
 import { Loader } from './loader.js';
@@ -43,7 +43,7 @@ const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 
 function loadSettings() {
-  const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false };
+  const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, sfx: 1, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false };
   try { return { ...def, ...JSON.parse(localStorage.getItem('duskline.settings') || '{}') }; } catch { return def; }
 }
 
@@ -57,7 +57,7 @@ export class Game {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.autoClear = false;
     this.scene = new THREE.Scene(); this.scene.background = FOG_COLOR.clone();
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.05, 1500); this.camera.rotation.order = 'YXZ';
-    this.audio = new AudioEngine(); this.audio.setVolumes(this.settings.master, this.settings.music);
+    this.audio = new AudioEngine(); this.audio.setVolumes(this.settings.master, this.settings.music, this.settings.sfx);
     this.input = new Input(this.canvas); this.vm = new Viewmodel(); this.hud = new HUD(this);
     this.world = new World(this.scene, this.renderer, this.settings.quality);
     this.loader = new Loader(this); this.augs = {};
@@ -153,15 +153,30 @@ export class Game {
   }
   _bindSettings() {
     const bind = (id, key, fmt = (v) => v) => { const el = $(id); const out = el.parentElement.querySelector('output'); el.addEventListener('input', () => { const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value); this.settings[key] = v; if (out) out.textContent = fmt(v); this._applySettings(key); }); };
-    bind('s-sens', 'sens', (v) => v.toFixed(2)); bind('s-adssens', 'adssens', (v) => v.toFixed(2)); bind('s-master', 'master', (v) => Math.round(v * 100)); bind('s-music', 'music', (v) => Math.round(v * 100)); bind('s-fov', 'fov'); bind('s-quality', 'quality'); bind('s-invert', 'invert'); bind('s-assist', 'aimAssist'); bind('s-holdsprint', 'holdSprint');
+    bind('s-sens', 'sens', (v) => v.toFixed(2)); bind('s-adssens', 'adssens', (v) => v.toFixed(2)); bind('s-master', 'master', (v) => Math.round(v * 100)); bind('s-music', 'music', (v) => Math.round(v * 100)); bind('s-sfx', 'sfx', (v) => Math.round(v * 100)); bind('s-fov', 'fov'); bind('s-quality', 'quality'); bind('s-invert', 'invert'); bind('s-assist', 'aimAssist'); bind('s-holdsprint', 'holdSprint');
+  }
+  // Settings > Key bindings: click an action, press the new key (Escape cancels); a key already in use swaps places
+  _keyBindingsUI() {
+    const host = $('settings'); if (!host || $('keybinds')) return;
+    const box = document.createElement('div'); box.id = 'keybinds'; box.className = 'keybinds';
+    box.innerHTML = '<div class="kbhead">Key bindings</div>'; const rows = document.createElement('div'); rows.className = 'kbrows'; box.appendChild(rows);
+    const draw = () => { rows.innerHTML = ''; for (const a in BIND_LABELS) { const b = document.createElement('button'); b.className = 'kbrow'; b.dataset.act = a;
+      b.innerHTML = `<span>${BIND_LABELS[a]}</span><kbd>${keyName(BIND[a])}</kbd>`; b.onclick = () => listen(a, b); rows.appendChild(b); } };
+    const listen = (a, b) => { b.querySelector('kbd').textContent = 'press a key…'; b.classList.add('listening');
+      const on = (e) => { e.preventDefault(); e.stopPropagation(); removeEventListener('keydown', on, true); if (e.code !== 'Escape') setBind(a, e.code); draw(); };
+      addEventListener('keydown', on, true); };
+    const reset = document.createElement('button'); reset.className = 'kbreset'; reset.textContent = 'Reset keys to default'; reset.onclick = () => { resetBinds(); draw(); };
+    box.appendChild(reset); draw();
+    const back = host.querySelector('[data-action="back"]'); if (back) back.parentElement.insertBefore(box, back); else host.appendChild(box);
   }
   _syncSettingsUI() {
+    this._keyBindingsUI();
     const s = this.settings; const set = (id, v, f) => { const el = $(id); if (el.type === 'checkbox') el.checked = v; else el.value = v; const o = el.parentElement.querySelector('output'); if (o) o.textContent = f ? f(v) : v; };
-    set('s-sens', s.sens, (v) => (+v).toFixed(2)); set('s-adssens', s.adssens, (v) => (+v).toFixed(2)); set('s-master', s.master, (v) => Math.round(v * 100)); set('s-music', s.music, (v) => Math.round(v * 100)); set('s-fov', s.fov); set('s-quality', s.quality); set('s-invert', s.invert); set('s-assist', s.aimAssist); set('s-holdsprint', s.holdSprint);
+    set('s-sens', s.sens, (v) => (+v).toFixed(2)); set('s-adssens', s.adssens, (v) => (+v).toFixed(2)); set('s-master', s.master, (v) => Math.round(v * 100)); set('s-music', s.music, (v) => Math.round(v * 100)); set('s-sfx', s.sfx, (v) => Math.round(v * 100)); set('s-fov', s.fov); set('s-quality', s.quality); set('s-invert', s.invert); set('s-assist', s.aimAssist); set('s-holdsprint', s.holdSprint);
   }
   _applySettings(key) {
     try { localStorage.setItem('duskline.settings', JSON.stringify(this.settings)); } catch {}
-    if (key === 'master' || key === 'music') this.audio.setVolumes(this.settings.master, this.settings.music);
+    if (key === 'master' || key === 'music' || key === 'sfx') this.audio.setVolumes(this.settings.master, this.settings.music, this.settings.sfx);
     if (key === 'quality') this.applyQuality();
     if (key === 'holdSprint') this.input.holdSprint = this.settings.holdSprint;
   }

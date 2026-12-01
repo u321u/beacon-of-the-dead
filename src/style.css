@@ -372,3 +372,14 @@ body.has-prompt #t-use { background: rgba(90,255,192,0.35); border-color: #5affc
 @keyframes studio-in{to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#studio,#studio img,#studio p{animation:none;transition:none;opacity:1;transform:none}#studio.out{opacity:0}}
 .studio-mark{position:absolute;right:clamp(14px,2vw,28px);bottom:clamp(14px,2vw,28px);width:clamp(48px,6vw,72px);height:auto;aspect-ratio:1/1;opacity:.85;pointer-events:none;border-radius:6px}
+
+/* Settings > Key bindings */
+.keybinds { margin: 14px 0 6px; }
+.kbhead { font: 700 12px var(--head); letter-spacing: .3em; color: var(--amber); margin-bottom: 8px; text-transform: uppercase; }
+.kbrows { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; max-height: 260px; overflow-y: auto; }
+.kbrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--line); color: var(--ink); font: 500 15px var(--body); padding: 5px 10px; cursor: pointer; text-align: left; }
+.kbrow:hover, .kbrow:focus-visible { border-color: var(--amber); outline: none; }
+.kbrow kbd { font: 600 13px var(--head); color: var(--amber); min-width: 44px; text-align: right; }
+.kbrow.listening kbd { color: var(--ink); }
+.kbreset { margin-top: 8px; background: none; border: 1px solid var(--line); color: var(--dim); font: 500 14px var(--body); padding: 5px 12px; cursor: pointer; }
+.kbreset:hover { color: var(--ink); border-color: var(--amber); }
