@@ -4,6 +4,8 @@ import { buildShadowBody, animateHumanoid } from './characters.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3();
 export const PLAYER_DAMAGE_MULT = 1.25;
+// upgraded shot per gun sound (audio.js up_shot*): rifles, light guns (pistol / smg / revolver), shotguns
+const UP_SHOT = { ar_shot: 'up_shot', lmg_shot: 'up_shot', dmr_shot: 'up_shot', pistol_shot: 'up_shot_light', smg_shot: 'up_shot_light', revolver_shot: 'up_shot_light', sg_shot: 'up_shot_heavy' };
 
 export class Player {
   constructor(game) {
@@ -285,7 +287,10 @@ export class Player {
       (w.id === 'sg' ? g.fx.sgShells : g.fx.shells).spawn(ej, v, 2.2, 1, 20);
       if (w.id === 'sg') g.after(0.12, () => g.audio.play('sg_pump', { vol: 0.5, rev: 0 }));
     }
-    g.audio.play(w.sound, { vol: w.id === 'ar' ? 0.75 : 0.95, rev: 0.6, max: 6, rate: (w.rate || 1) * (w.up ? 0.88 : 1) }); if (w.up) g.audio.play('zap', { vol: 0.25, rev: 0, max: 3, rate: 1.6 });
+    // upgraded guns fire their own energy shot (by class); anything without one keeps the old pitched-down shot + zap
+    const upSnd = w.up && UP_SHOT[w.sound];
+    if (upSnd) g.audio.play(upSnd, { vol: 0.9, rev: 0.6, max: 6, rate: w.rate || 1 });
+    else { g.audio.play(w.sound, { vol: w.id === 'ar' ? 0.75 : 0.95, rev: 0.6, max: 6, rate: (w.rate || 1) * (w.up ? 0.88 : 1) }); if (w.up) g.audio.play('zap', { vol: 0.25, rev: 0, max: 3, rate: 1.6 }); }
     vm.fireKick(w);
     const kick = w.recoil * (ads ? 0.6 : 1) * (this.crouched ? 0.75 : 1);
     this.pitch += kick; this.yaw += (Math.random() - 0.5) * w.yaw * 2; this.recoilP += kick;
