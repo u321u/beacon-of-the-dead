@@ -212,9 +212,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0809; col
 #topbar { display: none; }
 #roundbox { position: absolute; left: 28px; top: 18px; }
 #roundlab { font: 700 12px var(--head); letter-spacing: .4em; color: #8fd8c0; }
-#round { font: 700 76px/0.9 var(--head); color: #c9302a; text-shadow: 0 0 18px rgba(200,40,30,0.45), 0 3px 10px #000; letter-spacing: .02em; }
+#round { font: 700 64px/0.9 var(--head); color: var(--amber); text-shadow: 0 0 22px rgba(255,176,74,0.4), 0 3px 10px #000; letter-spacing: .04em; border-left: 3px solid var(--amber); padding-left: 12px; }
 #round.roundflash { animation: rflash 2.4s ease-out; }
-@keyframes rflash { 0%,30%,60% { color: #f4ece4; transform: scale(1.15); } 15%,45% { color: #c9302a; } 100% { transform: scale(1); } }
+@keyframes rflash { 0% { color: #fff6e8; text-shadow: 0 0 40px rgba(255,200,120,0.9), 0 3px 10px #000; transform: translateX(-8px); } 100% { transform: none; } }
 #objective { position: absolute; left: 30px; top: 110px; max-width: 360px; font: 500 16px var(--body); color: #d8cfc4; text-shadow: 0 1px 6px #000; }
 #objective b { font: 700 11px var(--head); letter-spacing: .3em; color: #5affc0; display: block; }
 #pointbox { position: absolute; right: 28px; bottom: 170px; text-align: right; }

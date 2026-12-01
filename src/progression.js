@@ -66,7 +66,7 @@ const W = (p, k, ...ids) => ids.reduce((n, id) => n + (p[k][id] || 0), 0);
 export const CHALLENGES = [
   { id: 'longwatch', name: 'Long Watch', desc: 'Headshot kills with the Longshot DMR', target: 50, xp: 1500, val: (p) => W(p, 'wh', 'dmr') },
   { id: 'service', name: 'Service Record', desc: 'Kills with the standard Sidearm', target: 150, xp: 1000, val: (p) => W(p, 'wk', 'pistol') },
-  { id: 'sixchambers', name: 'Six Chambers', desc: 'Headshot kills with the Widowmaker .44', target: 60, xp: 1500, val: (p) => W(p, 'wh', 'revolver') },
+  { id: 'sixchambers', name: 'Six Chambers', desc: 'Headshot kills with the Ironwood .44', target: 60, xp: 1500, val: (p) => W(p, 'wh', 'revolver') },
   { id: 'closeq', name: 'Close Quarters', desc: 'Kills with the Combat Shotgun or Coach Gun', target: 150, xp: 1500, val: (p) => W(p, 'wk', 'sg', 'coach') },
   { id: 'bilgepump', name: 'Bilge Pump', desc: 'Kills with the rifle, SMG-9 or LMG-80', target: 500, xp: 2000, val: (p) => W(p, 'wk', 'ar', 'smg', 'lmg') },
   { id: 'demolition', name: 'Demolition Tide', desc: 'Explosive kills', target: 100, xp: 1500, val: (p) => p.c.boom || 0 },

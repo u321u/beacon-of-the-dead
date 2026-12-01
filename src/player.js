@@ -52,7 +52,7 @@ export class Player {
     this.game.hud.perks(this);
   }
   losePerks() {
-    // losing Pack Mule drops the third gun (never the one in hand)
+    // losing Loadbearer drops the third gun (never the one in hand)
     if (this.perks.has('packmule') && this.inv.length > 2) { const drop = this.inv.slice().reverse().find((id) => id !== this.cur); this.inv = this.inv.filter((id) => id !== drop); this.up.delete(drop); delete this.ammo[drop]; this.game.hud.weapon(this); }
     this.perks.clear(); this.maxArmor = 150; this.maxHp = 100; this.armor = Math.min(this.armor, this.maxArmor); this.hp = Math.min(this.hp, this.maxHp); this.game.hud.perks(this); }
   maxGrenades() { return 3 + (this.game.augs.nade || 0); }

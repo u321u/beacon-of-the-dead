@@ -428,10 +428,10 @@ export class Game {
       mesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     }
     else if (type === 'bolt') { mesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), this.pickupMats.bolt); mesh.scale.set(1, 1, 3.5); }
-    else if (type === 'ray') { // plasma bolt: white-hot core inside a green additive shell
+    else if (type === 'ray') { // plasma bolt: white-hot core inside a blue additive shell
       mesh = new THREE.Group();
-      const shell = this._rayShell || (this._rayShell = new THREE.MeshBasicMaterial({ color: '#5aff6a', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-      const core = this._rayCore || (this._rayCore = new THREE.MeshBasicMaterial({ color: '#eaffe0', toneMapped: false }));
+      const shell = this._rayShell || (this._rayShell = new THREE.MeshBasicMaterial({ color: '#4ab8ff', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      const core = this._rayCore || (this._rayCore = new THREE.MeshBasicMaterial({ color: '#e6f4ff', toneMapped: false }));
       const G = this._rayGeo || (this._rayGeo = [new THREE.SphereGeometry(0.16, 12, 8), new THREE.SphereGeometry(0.06, 8, 6)]); // shared: projectiles are removed, never disposed
       const s = new THREE.Mesh(G[0], shell); s.scale.set(1, 1, 2.6); mesh.add(s); mesh.add(new THREE.Mesh(G[1], core));
     }
@@ -465,7 +465,7 @@ export class Game {
       }
       if (p.type === 'potato' || p.type === 'spudlet') { this._updatePotato(p, i, prev, dt); continue; }
       p.pos.addScaledVector(p.vel, dt); p.mesh.position.copy(p.pos); p.mesh.lookAt(_v.copy(p.pos).add(p.vel));
-      if (p.type === 'ray') { for (let k = 0; k < 2; k++) this.fx.add.spawn(prev.x, prev.y, prev.z, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, 0.22, 0.14, 0.4, 1, 0.45, 0.9); }
+      if (p.type === 'ray') { for (let k = 0; k < 2; k++) this.fx.add.spawn(prev.x, prev.y, prev.z, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, 0.22, 0.14, 0.3, 0.7, 1, 0.9); }
       else if (p.type !== 'bolt') { p.mesh.rotateY(Math.PI); this.fx.smoke.spawn(prev.x, prev.y, prev.z, (Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4, 1.4, 0.25, 0.5, 0.48, 0.46, 0.45, { grow: 4, drag: 1 }); this.fx.add.spawn(prev.x, prev.y, prev.z, 0, 0, 0, 0.08, 0.35, 1, 0.6, 0.25, 0.8); }
       else this.fx.add.spawn(prev.x, prev.y, prev.z, 0, 0, 0, 0.12, 0.25, 0.4, 0.85, 1, 0.7);
       // collision along segment
@@ -511,7 +511,7 @@ export class Game {
   _removeProj(i) { this.scene.remove(this.projectiles[i].mesh); this.projectiles.splice(i, 1); }
   explode(pos, dmg, radius, source, skip, energy) {
     const P = this.player;
-    if (energy) { // ray-gun burst: green plasma pop instead of fire and smoke
+    if (energy) { // arc-caster burst: plasma pop instead of fire and smoke
       this.fx.flash(pos, 14, radius * 3, 0.18, energy); this.fx.shockwave(pos, radius, 0.3, energy); this.audio.play('zap', { pos, vol: 1, ref: 12, max: 6, rate: 1.4 });
       for (let k = 0; k < 18; k++) this.fx.add.spawn(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 9, Math.random() * 6, (Math.random() - 0.5) * 9, 0.5, 0.06, 0.55, 1, 0.45, 1, { grav: 6 });
     } else { this.fx.explosion(pos, radius, radius > 5 ? 1 : 0.6); this.audio.play('explosion', { pos, vol: 1.2, ref: 14, max: 5 }); }

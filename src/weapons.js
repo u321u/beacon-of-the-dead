@@ -37,19 +37,19 @@ Object.assign(WEAPONS, {
   // Siren Can: tactical, not a gun. Comes three to a crate pull; thrown with T / D-pad down.
   siren: { id: 'siren', name: 'SIREN CANS ×3', tactical: true, mag: 0, reserve: 0, maxReserve: 0, interval: 1, dmg: 0, head: 1, pellets: 0, hip: 0, ads: 0, recoil: 0, yaw: 0, reload: 1, auto: false, kick: 0, adsFov: 1 },
   spud: { id: 'spud', name: 'SPUDBUSTER', mag: 4, reserve: 32, maxReserve: 32, interval: 0.55, dmg: 600, splash: 900, radius: 5.5, head: 1, pellets: 1, hip: 0.004, ads: 0.002, recoil: 0.05, yaw: 0.012, reload: 2.2, auto: false, kick: 0.14, sound: 'rl_shot', potato: true, projectile: true, adsFov: 0.85, wonder: true },
-  revolver: { id: 'revolver', name: 'WIDOWMAKER .44', mag: 6, reserve: 48, maxReserve: 48, interval: 0.28, dmg: 110, head: 3, pellets: 1, hip: 0.014, ads: 0.002, recoil: 0.05, yaw: 0.01, reload: 2.0, auto: false, kick: 0.09, sound: 'revolver_shot', rate: 0.7, adsFov: 0.8, cost: 0 },
+  revolver: { id: 'revolver', name: 'IRONWOOD .44', mag: 6, reserve: 48, maxReserve: 48, interval: 0.28, dmg: 110, head: 3, pellets: 1, hip: 0.014, ads: 0.002, recoil: 0.05, yaw: 0.01, reload: 2.0, auto: false, kick: 0.09, sound: 'revolver_shot', rate: 0.7, adsFov: 0.8, cost: 0 },
   dmr: { id: 'dmr', name: 'LONGSHOT DMR', mag: 15, reserve: 90, maxReserve: 90, interval: 0.2, dmg: 120, head: 2.5, pellets: 1, hip: 0.02, ads: 0.0008, recoil: 0.03, yaw: 0.006, reload: 2.2, auto: false, kick: 0.06, sound: 'dmr_shot', rate: 0.78, adsFov: 0.5, pierce: 2, cost: 0 },
   coach: { id: 'coach', name: 'COACH GUN', mag: 2, reserve: 40, maxReserve: 40, interval: 0.18, dmg: 24, head: 1.5, pellets: 12, hip: 0.07, ads: 0.05, recoil: 0.08, yaw: 0.015, reload: 2.0, auto: false, kick: 0.14, sound: 'sg_shot', rate: 0.85, adsFov: 0.85, cost: 0 },
   // Hailstorm: a .50 anti-materiel rifle with a bolted-on auto switch: full-auto, and every round punches through a line of Drowned
   // Nova-9: a sleek energy pistol. Fast plasma bolts that burst in a small green blast (pink once reforged).
-  ray: { id: 'ray', name: 'NOVA-9 RAY GUN', mag: 20, reserve: 160, maxReserve: 160, interval: 0.22, dmg: 1000, splash: 320, radius: 2.8, head: 1, pellets: 1, hip: 0.006, ads: 0.002, recoil: 0.02, yaw: 0.006, reload: 2.4, auto: false, kick: 0.06, sound: 'zap', rate: 1.35, projectile: true, ray: true, energy: '#5aff6a', adsFov: 0.85, wonder: true },
+  ray: { id: 'ray', name: 'NOVA-9 ARC CASTER', mag: 20, reserve: 160, maxReserve: 160, interval: 0.22, dmg: 1000, splash: 320, radius: 2.8, head: 1, pellets: 1, hip: 0.006, ads: 0.002, recoil: 0.02, yaw: 0.006, reload: 2.4, auto: false, kick: 0.06, sound: 'zap', rate: 1.35, projectile: true, ray: true, energy: '#4ab8ff', adsFov: 0.85, wonder: true },
   fifty: { id: 'fifty', name: 'HAILSTORM .50', mag: 10, reserve: 80, maxReserve: 80, interval: 0.14, dmg: 700, head: 2, pellets: 1, hip: 0.02, ads: 0.003, recoil: 0.03, yaw: 0.02, reload: 2.8, auto: true, kick: 0.12, sound: 'sg_shot', rate: 0.6, adsFov: 0.45, pierce: 4, wonder: true },
 });
 WEAPONS.ar.cost = 1200; WEAPONS.sg.cost = 1500; WEAPONS.rl.cost = 0;
 export const UPGRADES = {
   pistol: { name: 'GRAVEKEEPER', dmg: 3, mag: 2, reserve: 2, auto: true },
   smg: { name: 'BILGE RAT', dmg: 2.5, mag: 1.5, reserve: 1.5 },
-  ar: { name: 'STORMBREAKER', dmg: 2.5, mag: 1.67, reserve: 1.6 },
+  ar: { name: 'STORMFRONT', dmg: 2.5, mag: 1.67, reserve: 1.6 },
   sg: { name: 'HULL RIPPER', dmg: 2.5, mag: 1.5, reserve: 1.5 },
   lmg: { name: 'DEADWEIGHT', dmg: 2.4, mag: 1.33, reserve: 1.4 },
   rl: { name: 'DEPTH CHARGE', dmg: 2.5, mag: 2, reserve: 2 },
@@ -59,7 +59,7 @@ export const UPGRADES = {
   dmr: { name: 'LIGHTHOUSE', dmg: 2.5, mag: 1.34, reserve: 1.5, pierce: 4 },
   coach: { name: 'TWIN TIDES', dmg: 2.5, mag: 2, reserve: 1.5 },
   fifty: { name: 'WHITEOUT', dmg: 2, mag: 2, reserve: 1.5, pierce: 8 },
-  ray: { name: 'SUPERNOVA-X', dmg: 2, mag: 2, reserve: 1.5, radius: 1.3, energy: '#ff4ad8' },
+  ray: { name: 'SUPERNOVA-X', dmg: 2, mag: 2, reserve: 1.5, radius: 1.3, energy: '#ffb43a' },
 };
 // Tide Charges: a reforged gun's elemental mod; each hit has a chance to trigger it (handled in Zombie.applyCharge)
 export const CHARGES = {
@@ -330,13 +330,13 @@ function buildTide(m) {
   g.userData = Object.assign(g.userData, { sight: new THREE.Vector3(0, SH, 0.05), muzzle: new THREE.Vector3(0, 0.012, -0.62), adsZ: -0.24 });
   return g;
 }
-// Nova-9 ray gun: white ceramic shell over a dark frame, a glass plasma cell on top, a ringed emitter with three prongs
+// Nova-9 arc caster: white ceramic shell over a dark frame, a glass plasma cell on top, a ringed emitter with three prongs
 function buildRay(m) {
   const g = new THREE.Group();
   const ceramic = m.ceramic || (m.ceramic = new THREE.MeshStandardMaterial({ color: '#dfe3e0', roughness: 0.28, metalness: 0.15, envMapIntensity: 0.8 }));
   const chrome = m.chromeV || (m.chromeV = new THREE.MeshStandardMaterial({ color: '#d0d4d8', roughness: 0.12, metalness: 1, envMapIntensity: 0.9 }));
-  const energy = m.rayGlow || (m.rayGlow = new THREE.MeshStandardMaterial({ color: '#0c2a10', emissive: '#5aff6a', emissiveIntensity: 1.6 }));
-  const cell = m.rayCell || (m.rayCell = new THREE.MeshStandardMaterial({ color: '#2a8a3a', emissive: '#5aff6a', emissiveIntensity: 0.9, transparent: true, opacity: 0.7, roughness: 0.05 }));
+  const energy = m.rayGlow || (m.rayGlow = new THREE.MeshStandardMaterial({ color: '#0a1a2c', emissive: '#4ab8ff', emissiveIntensity: 1.6 }));
+  const cell = m.rayCell || (m.rayCell = new THREE.MeshStandardMaterial({ color: '#2a5a8a', emissive: '#4ab8ff', emissiveIntensity: 0.9, transparent: true, opacity: 0.7, roughness: 0.05 }));
   // chassis: ceramic upper shell, dark lower frame, chamfered rear cap
   P(g, rb(0.044, 0.046, 0.2, 0.014), ceramic, 0, 0.004, -0.07);
   P(g, rb(0.036, 0.026, 0.19, 0.006), m.gunDark, 0, -0.026, -0.065);
@@ -355,7 +355,7 @@ function buildRay(m) {
   for (let i = 0; i < 3; i++) P(g, new THREE.TorusGeometry(0.024 - i * 0.002, 0.0045, 10, 24), i === 1 ? energy : chrome, 0, 0, -0.175 - i * 0.022);
   for (const a of [Math.PI / 2, Math.PI / 2 + 2.094, Math.PI / 2 + 4.189]) P(g, rb(0.006, 0.006, 0.045, 0.002), chrome, Math.cos(a) * 0.02, Math.sin(a) * 0.02, -0.255, Math.sin(a) * 0.25, -Math.cos(a) * 0.25, 0);
   P(g, new THREE.SphereGeometry(0.009, 14, 10), energy, 0, 0, -0.25);
-  const bloom = m.rayBloom || (m.rayBloom = new THREE.MeshBasicMaterial({ color: '#5aff6a', transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  const bloom = m.rayBloom || (m.rayBloom = new THREE.MeshBasicMaterial({ color: '#4ab8ff', transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   P(g, new THREE.SphereGeometry(0.02, 14, 10), bloom, 0, 0, -0.25); // soft halo around the emitter tip
   // small swept fins near the emitter (rear fins filled the first-person view) and a chrome spine
   for (const s2 of [-1, 1]) P(g, rb(0.003, 0.022, 0.03, 0.001), ceramic, s2 * 0.022, 0.012, -0.15, 0.4, 0, s2 * 0.3);
