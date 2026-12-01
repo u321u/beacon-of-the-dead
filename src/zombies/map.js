@@ -23,7 +23,7 @@ export const PERKS = {
   deadeye: { name: 'STEADY EYE', cost: 1500, color: '#e8e0c8', desc: 'Tighter aim, +50% headshot damage' },
   longstride: { name: 'LONGSTRIDE', cost: 2000, color: '#ffd23a', desc: '+14% move and sprint speed' },
   blastproof: { name: 'BLASTPROOF', cost: 2000, color: '#a050e8', desc: 'Your own explosions can\'t hurt you' },
-  packmule: { name: 'PACK MULE', cost: 4000, color: '#3fbf9a', desc: 'Carry a third weapon' },
+  packmule: { name: 'LOADBEARER', cost: 4000, color: '#3fbf9a', desc: 'Carry a third weapon' },
 };
 
 function label(text, sub, color = '#f4ece4', bg = 'rgba(20,14,12,0.92)', w = 512, h = 160) {

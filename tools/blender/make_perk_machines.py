@@ -58,7 +58,7 @@ class NT:
     def smooth(s, x, a, b):   # 0..1 ramp of x between a and b
         return s.math('MULTIPLY', s.math('SUBTRACT', x, a), 1.0 / (b - a), clamp=True)
 
-def pmat(name, base, rough, metal, wear=0.0, bare=(0.5, 0.5, 0.52), grime=0.45, bump='peel', bstr=1.0, pattern=None, role='surface'):
+def pmat(name, base, rough, metal, wear=0.0, bare=(0.5, 0.5, 0.52), grime=0.45, bump='peel', bstr=1.0, pattern=None, role='surface', dust=0.55, rust=None):
     """painted / bare surface: chipped edges (to `bare` metal), crevice grime + drip streaks, mottling, micro bump"""
     m = bpy.data.materials.new(name); m.use_nodes = True; m['role'] = role
     g = NT(m); bsdf = g.n['Principled BSDF']
@@ -81,9 +81,13 @@ def pmat(name, base, rough, metal, wear=0.0, bare=(0.5, 0.5, 0.52), grime=0.45, 
     col = g.mixc(1.0, col, g.math('ADD', 0.9, g.math('MULTIPLY', n_big, 0.2)), 'MULTIPLY')
     col = g.mixc(chips, col, bare)
     col = g.mixc(g.math('MULTIPLY', grimeF, 0.7), col, (0.045, 0.04, 0.035))
+    rust = wear * 0.5 if rust is None else rust
+    dustF = g.math('MULTIPLY', g.math('MULTIPLY', g.smooth(g.xyz(geo)[2], 0.55, 0.92), g.math('ADD', 0.4, g.noise(co, 7, 3))), dust, clamp=True)
+    rustF = g.math('MULTIPLY', g.math('MULTIPLY', g.smooth(streak, 0.6, 0.78), g.smooth(g.noise(co, 3, 2), 0.45, 0.6)), rust, clamp=True)
+    col = g.mixc(rustF, col, (0.2, 0.075, 0.025)); col = g.mixc(g.math('MULTIPLY', dustF, 0.6), col, (0.3, 0.27, 0.23))
     rgh = g.math('ADD', rough, g.math('MULTIPLY', g.math('SUBTRACT', n_big, 0.5), 0.16))
-    rgh = g.mixf(chips, rgh, 0.32); rgh = g.math('ADD', rgh, g.math('MULTIPLY', grimeF, 0.25), clamp=True)
-    mtl = g.mixf(chips, metal, 1.0); mtl = g.math('MULTIPLY', mtl, g.math('SUBTRACT', 1.0, g.math('MULTIPLY', grimeF, 0.4)), clamp=True)
+    rgh = g.mixf(chips, rgh, 0.32); rgh = g.math('ADD', g.math('ADD', rgh, g.math('MULTIPLY', grimeF, 0.25)), g.math('MULTIPLY', g.math('ADD', dustF, rustF), 0.35), clamp=True)
+    mtl = g.mixf(chips, metal, 1.0); mtl = g.math('MULTIPLY', mtl, g.math('SUBTRACT', 1.0, g.math('ADD', g.math('MULTIPLY', grimeF, 0.4), g.math('ADD', dustF, rustF))), clamp=True)
     # micro surface
     if bump == 'peel': h = g.math('MULTIPLY', g.noise(co, 260, 2, 0.5), 0.35)
     elif bump == 'brushed': h = g.math('MULTIPLY', g.noise(g.vmul(co, (2, 2, 700)), 1.0, 2, 0.5), 0.5)
@@ -268,8 +272,37 @@ def sign(cx, cz, w, y, frame=None, tilt=0.0):
     for l, t in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))): l[uv].uv = t
     if f.normal.y > 0: f.normal_flip()
     o = _fin(bm, SIGN, 0, 0, (cx, y, cz), (tilt, 0, 0), ''); o['keepuv'] = 1
-    if frame: box(w + 0.05, 0.03, h + 0.05, (cx, y + 0.016, cz), frame, bev=0.008, rot=(tilt, 0, 0))
+    if frame:
+        box(w + 0.05, 0.03, h + 0.05, (cx, y + 0.016, cz), frame, bev=0.008, rot=(tilt, 0, 0))
+        if not tilt:
+            for sx in (-1, 1):
+                for sz in (-1, 1): screw((cx + sx * (w / 2 + 0.012), y - 0.001, cz + sz * (h / 2 + 0.012)), STEEL, 0.006)
     return o
+
+STENCIL = pmat('stencil', (0.018, 0.017, 0.016), 0.7, 0.0, wear=0.6, bare=(0.3, 0.3, 0.3), grime=0.3, bump=None, dust=0.2)
+STENCIL_W = pmat('stencil_w', (0.75, 0.73, 0.68), 0.65, 0.0, wear=0.6, bare=(0.2, 0.2, 0.2), grime=0.3, bump=None, dust=0.2)
+DECAL_Y = pmat('decal_yellow', (0.75, 0.52, 0.03), 0.5, 0.0, wear=0.5, grime=0.4, bump=None)
+def text(s_, loc, size, mat, face='F', depth=0.0025):
+    """stencilled / raised lettering as real geometry (Blender's built-in font), lying on a face"""
+    cu = bpy.data.curves.new('t', 'FONT'); cu.body = s_; cu.size = size; cu.extrude = depth / 2; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'
+    tmp = bpy.data.objects.new('t', cu); sc.collection.objects.link(tmp); dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg)); bpy.data.objects.remove(tmp); bpy.data.curves.remove(cu)
+    me.materials.clear(); o = _obj(me, mat)
+    rot = {'F': Euler((R(90), 0, 0)), 'X': Euler((R(90), 0, R(90))), '-X': Euler((R(90), 0, R(-90))), 'B': Euler((R(90), 0, R(180)))}[face]
+    o.data.transform(rot.to_matrix().to_4x4()); o.data.transform(Matrix.Translation(loc)); return o
+def warn(loc, size, face='F'):
+    """yellow warning triangle with a black border and exclamation mark"""
+    n = {'F': Vector((0, -1, 0)), 'X': Vector((1, 0, 0)), '-X': Vector((-1, 0, 0))}[face]; L = Vector(loc)
+    tri = [(-size / 2, -size * 0.43), (size / 2, -size * 0.43), (0, size * 0.43)]
+    for k, (mat, sc_) in enumerate(((STENCIL, 1.0), (DECAL_Y, 0.8))):
+        o = prism([(u * sc_, v * sc_) for u, v in tri], 0.003, (0, 0, 0), mat)
+        if face != 'F': o.data.transform(Matrix.Rotation(R(90 if face == 'X' else -90), 4, 'Z'))
+        o.data.transform(Matrix.Translation(L + n * (0.0015 + k * 0.002)))
+    text('!', L + n * 0.0055 - Vector((0, 0, size * 0.06)), size * 0.55, STENCIL, face, 0.002)
+def cable(pts, r=0.011, clamps=()):
+    """rubber cable with steel P-clips at the given points"""
+    tube(pts, r, RUBBER)
+    for c in clamps: box(r * 3.2, r * 3.2, r * 2.4, c, STEEL, bev=0.002)
 
 def vial(x, y, z, h, r, cap=None, style=0):
     """glass vial (glow) with a cap; style 1 = round flask, 2 = cartridge/shell"""
@@ -303,6 +336,8 @@ def display(cx, cz, w, h, yf, depth, body, rows, cols, frame, shelf, vr=0.03, vh
     else:
         for (fw, fh, x, z) in ((w + 0.08, 0.04, cx, cz + h / 2 + 0.02), (w + 0.08, 0.04, cx, cz - h / 2 - 0.02), (0.04, h, cx - w / 2 - 0.02, cz), (0.04, h, cx + w / 2 + 0.02, cz)):
             box(fw, 0.03, fh, (x, yf - 0.012, z), frame, bev=0.006)
+        for sx in (-1, 1):
+            for sz in (-1, 1): screw((cx + sx * (w / 2 + 0.02), yf - 0.028, cz + sz * (h / 2 + 0.02)), STEEL, 0.007)
     if round_: cyl(w / 2, 0.004, (cx, yf - 0.006, cz), PANE, 40, 'F')
     else: box(w, 0.004, h, (cx, yf - 0.006, cz), PANE)
 
@@ -317,6 +352,7 @@ def tray(x, z, yf, w, mat):
     box(w, 0.06, 0.2, (x, yf - 0.02, z), mat, bev=0.012)
     box(w - 0.08, 0.06, 0.12, (x, yf - 0.04, z - 0.01), VOID)
     box(w - 0.06, 0.012, 0.05, (x, yf - 0.06, z + 0.04), mat, bev=0.003, rot=(-25, 0, 0))   # flap
+    for sx in (-1, 1): screw((x + sx * (w / 2 - 0.022), yf - 0.051, z - 0.07), STEEL, 0.006)
 
 def gauge(c, r, face, bezel, needle_a=40):
     ax = {'F': 'F', 'X': 'X', '-X': '-X'}[face]
@@ -712,7 +748,52 @@ def packmule():
 
 BUILD = {'ironhide': ironhide, 'quickhands': quickhands, 'hammerfall': hammerfall, 'secondwind': secondwind,
          'deadeye': deadeye, 'longstride': longstride, 'blastproof': blastproof, 'packmule': packmule}
+def x_ironhide():
+    for sx in (-1, 1):
+        text('IH-01  BULWARK', (sx * 0.562, 0, 2.36), 0.055, STENCIL_W, 'X' if sx > 0 else '-X')
+        warn((sx * 0.572, 0.0, 1.42), 0.16, 'X' if sx > 0 else '-X')
+    cable([(0.42, 0.42, 2.3), (0.5, 0.45, 1.6), (0.52, 0.46, 0.5), (0.62, 0.62, 0.02)], 0.014, [(0.5, 0.45, 1.6), (0.515, 0.46, 0.9)])
+    for z in (1.0, 1.4, 1.8): screw((-0.47, -0.381, z), STEEL, 0.007)
+def x_quickhands():
+    for p in ring_pts((0, -0.372, 1.2), 0.355, 12, 'F', R(15)): screw(tuple(p), CHROME, 0.007)
+    for sx in (-1, 1): text('QH-6', (sx * 0.421, 0, 2.29), 0.07, CHROME, 'X' if sx > 0 else '-X')
+    text('SPEED  LOADER', (0, -0.372, 0.47), 0.04, CHROME)
+    cable([(-0.35, 0.37, 1.9), (-0.42, 0.42, 1.2), (-0.45, 0.45, 0.3), (-0.55, 0.6, 0.02)], 0.012, [(-0.42, 0.42, 1.2)])
+def x_hammerfall():
+    for sx in (-1, 1):
+        text('HF-50', (sx * 0.43, -0.302, 1.25), 0.06, STENCIL)
+        warn((sx * 0.43, -0.301, 1.55), 0.14)
+        tube([(sx * 0.545, -0.36, 1.98), (sx * 0.45, -0.33, 2.15), (sx * 0.36, -0.24, 2.25)], 0.012, RUBBER)
+    text('KEEP HANDS CLEAR', (0, -0.215, 0.82), 0.032, DECAL_Y)
+def x_secondwind():
+    for sx in (-1, 1): text('O2', (sx * 0.5, -0.051, 0.85), 0.07, STENCIL_W if sx > 0 else STENCIL)
+    text('FIELD  RESUSCITATOR', (0, -0.367, 0.95), 0.05, STENCIL_W)
+    for sx in (-1, 1): text('DEFIB', (sx * 0.5, -0.268, 1.47), 0.03, STENCIL_W)
+    cable([(0.3, 0.37, 1.6), (0.38, 0.42, 0.9), (0.4, 0.45, 0.24)], 0.012, [(0.38, 0.42, 0.9)])
+def x_deadeye():
+    for sx in (-1, 1): text('SE-3  RANGEFINDER', (sx * 0.451, 0, 2.0), 0.045, BRASS, 'X' if sx > 0 else '-X')
+    box(0.3, 0.006, 0.06, (0, -0.393, 0.66), BRASS, bev=0.002); text('CALIBRATED', (0, -0.397, 0.66), 0.028, STENCIL)
+    for sx in (-1, 1): screw((sx * 0.135, -0.397, 0.66), BRASS, 0.005)
+    cable([(-0.3, 0.37, 1.7), (-0.4, 0.42, 1.0), (-0.42, 0.45, 0.12)], 0.011, [(-0.4, 0.42, 1.0)])
+def x_longstride():
+    for sx in (-1, 1): text('LS-88', (sx * 0.502, 0.12, 1.72), 0.09, CHROME, 'X' if sx > 0 else '-X')
+    for x in (-0.36, 0.36):
+        for z in (0.32, 1.05): screw((x, -0.402, z), CHROME, 0.007)
+    cable([(0.3, 0.4, 1.4), (0.35, 0.45, 0.6), (0.4, 0.5, 0.12)], 0.012, [(0.35, 0.45, 0.6)])
+def x_blastproof():
+    for sx in (-1, 1):
+        warn((sx * 0.597, 0.0, 1.02), 0.16, 'X' if sx > 0 else '-X')
+        text('PRESSURE', (sx * 0.597, 0.0, 0.84), 0.04, STENCIL_W, 'X' if sx > 0 else '-X')
+    text('BP-9  CONTAINMENT', (0, -0.422, 1.53), 0.038, STENCIL_W)
+    cable([(0.35, 0.43, 1.6), (0.45, 0.47, 0.9), (0.5, 0.5, 0.14)], 0.016, [(0.45, 0.47, 0.9)])
+def x_packmule():
+    text('SUPPLY  CRATE  07', (0, -0.442, 0.21), 0.07, STENCIL)
+    for sx in (-1, 1): text('LB-3', (sx * 0.602, 0.25, 0.2), 0.07, STENCIL, 'X' if sx > 0 else '-X')
+    for x in (-0.47, 0.47):
+        for z in (1.0, 2.1): screw((x, -0.362, z), STEEL, 0.007)
 BUILD[PID]()
+globals()['x_' + PID]()
+print('FONT', [f.name + ':' + f.filepath for f in bpy.data.fonts])
 
 # =====================================================================================================================
 # finish: apply modifiers, normals, join per role, atlas UVs, bake, export
