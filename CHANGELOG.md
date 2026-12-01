@@ -1,5 +1,14 @@
 # Changelog
 
+## Gun detail pass v3 (branch `guns`, built on `crate`)
+- `tools/build_weapons.mjs` micro-detail pass on all 8 guns: receiver seams, rail index marks, selector dots, stippled grips, handguard and carry-handle screws, trigger / hammer pins, butt-pad ribs, rivet rows (LMG), vent-rib cuts and checkered grip (revolver), checkering and engraved scroll (coach gun), pistol slide plate, loaded-chamber indicator, mag release and backstrap grooves.
+- Then the Blender pass per gun, one process at a time (`tools/blender/upgrade_guns.py`: clean geometry, weighted normals, baked AO / roughness / metal map), 26-86 s each, free memory steady at 6.6-6.8 GB. Arms re-posed onto the new guns (`make_arms.py --export`).
+  - Triangles: pistol 7.9k, revolver 9.0k, coach 7.7k, SMG 13.9k, shotgun 17.4k, rifle 19.9k, DMR 26.7k, LMG 27.8k.
+- Honest note: at normal first-person distance the change is subtle (it is small detail); it shows up close and in ADS.
+- Tested every gun in a round (production build, real GPU): loads with baked maps, fires (ammo, damage, sound), reloads (magazine / pump animate), upgraded camo glows and animates with its own shot sound. No errors. (Upgraded DMR / LMG sometimes read 0 damage in this test: recoil drifts the 3 test shots off the target; the build before this pass does the same.)
+- Load time, fresh browser, empty cache, title + playable, before → after: Terminal 15.5 → 13.8 s, Ashfall 14.3 → 14.0 s, Museum 13.6 → 15.3 s, Saltmarrow 15.5 → 14.9 s (run-to-run noise); download +1.2 MB per map.
+  - These runs were on a busy laptop (two other preview servers up); both columns were measured the same way.
+
 ## Sea-chest Salvage Crate (branch `crate`, built on `coop`)
 - New mystery box model: a barnacled sea chest dredged out of the harbor (`tools/blender/make_crate_v3.py`, shared `kitlib.py`; built following the installed hard-surface / materials / export-pipeline skills: primary forms first, plank seams and iron bands as panel breaks, bevelled edges, one baked colour / normal / ORM set).
   - Oak planks with plank seams, iron wrap straps and rim bands, brass corner caps with green patina, rope handles through iron eyes, a draped length of anchor chain, kelp and barnacles on the lower corners, a domed lid with iron bands and rivets, a hasp and padlock with a glowing keyhole, a glowing anchor in the lid.

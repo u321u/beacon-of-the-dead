@@ -311,12 +311,78 @@ function finish(P) {
   return { grp, tris };
 }
 
-const GUNS = { ar: (P, M) => gAR(P, M), dmr: (P, M) => gAR(P, M, true), pistol: gPistol, smg: gSMG, sg: gSG, lmg: gLMG, revolver: gRevolver, coach: gCoach };
+// ---- v3 detail pass: the small things the eye lands on in first person (seams, index marks, texture, fasteners) ----
+const mark = (P, x, y, z, w, h, d, rot = [0, 0, 0]) => put(P, 'bore', box(w, h, d, false), [x, y, z], rot);
+function stipple(P, mat, x, y0, z0, n, slope, w = 0.0018) { // stippled / grooved panel on a grip side
+  for (const s of [-1, 1]) for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) put(P, mat, box(w, 0.0035, 0.0035, false), [s * x, y0 - i * 0.011, z0 + i * 0.011 * slope + (k - 1) * 0.0065], [0.78, 0, 0]);
+}
+function grooves(P, y0, y1, z, w, n) { for (let i = 0; i < n; i++) mark(P, 0, y0 + (y1 - y0) * (i + 0.5) / n, z, w, 0.0014, 0.0014); } // butt pad ribs
+function rivetRow(P, x, y, z0, z1, n) { for (let i = 0; i < n; i++) for (const s of [-1, 1]) put(P, 'gun', cyl(0.0024, 0.0016, 10), [s * x, y, z0 + (z1 - z0) * i / (n - 1)], [0, PI / 2, 0]); }
+function checker(P, x, yc, zc, sz, n) { // wood checkering: two sets of crossing fine grooves on both grip sides
+  for (const s of [-1, 1]) for (const a of [0.62, -0.62]) for (let i = 0; i < n; i++) { const o = (i / (n - 1) - 0.5) * sz; mark(P, s * x, yc + o * cos(a), zc + o * sin(a), 0.0008, 0.0007, sz * 0.9, [a, 0, 0]); }
+}
+const DETAIL = {
+  ar(P, M, dmr = false) {
+    for (const s of [-1, 1]) mark(P, s * 0.0222, -0.0242, -0.06, 0.0006, 0.0008, 0.24);          // upper / lower receiver seam
+    for (let z = 0.054; z > -0.5; z -= 0.02) mark(P, 0.0107, 0.0345, z, 0.0005, 0.0018, 0.0012);   // rail slot index marks
+    mark(P, -0.0203, -0.026, 0.037, 0.0006, 0.0018, 0.0018); mark(P, -0.0203, -0.041, 0.022, 0.0006, 0.0018, 0.0018); // selector SAFE / FIRE dots
+    stipple(P, 'gunDark', 0.0158, -0.066, 0.05, 4, 0.35);
+    for (const s of [-1, 1]) { screw(P, s * 0.0285, 0.003, -0.205, 0.003); screw(P, s * 0.0285, 0.003, -0.19 - (dmr ? 0.31 : 0.29), 0.003); } // handguard screws
+    grooves(P, -0.088, 0.012, 0.3598, 0.04, 7);
+    put(P, 'gun', box(0.0024, 0.004, 0.006), [0.0236, 0.002, -0.05]);                           // dust cover lock lug
+    for (const z of [0.006, 0.02]) pin(P, 'gun', -0.046, z, 0.04, 0.0022);                       // trigger / hammer pins
+    if (!dmr) { put(M, 'polymer', box(0.03, 0.004, 0.02), [0, -0.233, -0.122], [0.2, 0, 0]); put(P, 'gun', box(0.004, 0.006, 0.03), [0.0135, 0.05, -0.1]); } // mag floorplate tab, red-dot mount lever
+    else for (let i = 0; i < 12; i++) { const a = i * PI / 6; put(P, 'gunDark', box(0.0012, 0.013, 0.0015), [cos(a) * 0.0084, 0.1 + 0.025, -0.1 + sin(a) * 0.0084]); } // turret knurl
+  },
+  dmr(P, M) { DETAIL.ar(P, M, true); },
+  pistol(P) {
+    put(P, 'gunDark', box(0.018, 0.016, 0.0012), [0, 0.0025, 0.0166]); put(P, 'bore', cyl(0.0018, 0.0015, 10, 0.0018, false), [0, 0.0005, 0.0175]); // slide plate + firing pin hole
+    put(P, 'gun', box(0.004, 0.0015, 0.008), [0, 0.0176, -0.036]);                              // loaded-chamber indicator
+    mark(P, 0, -0.0142, -0.078, 0.0304, 0.0006, 0.19);                                          // slide / frame seam
+    put(P, 'gun', box(0.004, 0.009, 0.008), [-0.0148, -0.036, -0.004]);                         // mag release
+    put(P, 'gunDark', box(0.0015, 0.011, 0.002), [0, -0.041, -0.0262]);                         // trigger safety blade
+    for (let i = 0; i < 6; i++) { const y = -0.05 - i * 0.013; mark(P, 0, y, 0.04 + (-0.038 - y) / 0.09 * 0.014 + 0.0004, 0.026, 0.0012, 0.0012); } // backstrap grooves
+  },
+  smg(P) {
+    for (const s of [-1, 1]) mark(P, s * 0.0222, -0.012, -0.07, 0.0006, 0.0008, 0.25);
+    for (let z = 0.044; z > -0.3; z -= 0.02) mark(P, 0.0107, 0.0345, z, 0.0005, 0.0018, 0.0012);
+    mark(P, -0.0237, -0.009, 0.036, 0.0006, 0.0018, 0.0018); mark(P, -0.0237, -0.022, 0.025, 0.0006, 0.0018, 0.0018);
+    stipple(P, 'gunDark', 0.0153, -0.046, 0.04, 4, 0.35);
+    for (const s of [-1, 1]) screw(P, s * 0.0235, 0.0, -0.215, 0.0028);
+    grooves(P, -0.082, 0.012, 0.2755, 0.046, 7);
+    for (const z of [0.002, 0.016]) pin(P, 'gun', -0.026, z, 0.044, 0.0022);
+  },
+  sg(P) {
+    for (const s of [-1, 1]) { screw(P, s * 0.0252, 0.01, 0.02, 0.003); screw(P, s * 0.0252, 0.01, -0.12, 0.003); mark(P, s * 0.0252, -0.034, -0.04, 0.0006, 0.0008, 0.2); }
+    stipple(P, 'gunDark', 0.0163, -0.056, 0.06, 4, 0.35);
+    grooves(P, -0.105, 0.0, 0.3965, 0.042, 8);
+    put(P, 'gun', cyl(0.003, 0.012, 10), [0, -0.04, -0.6], [PI / 2, 0, 0]);                      // sling stud on the mag-tube cap
+    put(P, 'gunDark', cyl(0.0022, 0.003, 10), [0.009, 0.052, 0.06], [0, PI / 2, 0]);             // ghost ring windage screw
+  },
+  lmg(P) {
+    rivetRow(P, 0.0302, 0.034, -0.19, 0.1, 9); rivetRow(P, 0.0302, -0.03, -0.12, 0.03, 5);
+    stipple(P, 'gunDark', 0.0163, -0.066, 0.05, 4, 0.35);
+    grooves(P, -0.088, 0.022, 0.3515, 0.046, 7);
+    for (const s of [-1, 1]) screw(P, s * 0.0102, 0.075, -0.25, 0.0024);                         // carry handle screws
+    put(P, 'gun', box(0.012, 0.006, 0.012), [0, 0.07, 0.085]);                                  // feed cover latch
+  },
+  revolver(P) {
+    for (let z = -0.1; z > -0.245; z -= 0.02) mark(P, 0, 0.0282, z, 0.008, 0.0012, 0.006);       // vent-rib cuts
+    checker(P, 0.0162, -0.075, 0.03, 0.03, 7);
+    for (let i = 0; i < 4; i++) mark(P, 0, 0.044 - i * 0.0018, 0.035 - i * 0.002, 0.0084, 0.0006, 0.0012); // hammer spur checkering
+  },
+  coach(P) {
+    checker(P, 0.0232, -0.05, 0.07, 0.04, 8);                                                    // wrist
+    for (const s of [-1, 1]) for (let i = 0; i < 12; i++) { const a = i / 11 * PI * 1.6; mark(P, s * 0.0252, 0.001 + sin(a) * 0.011, -0.065 + cos(a) * 0.016, 0.0006, 0.0008, 0.005, [a, 0, 0]); } // engraved scroll
+    for (let i = 0; i < 10; i++) for (const s of [-1, 1]) mark(P, s * 0.0232, -0.017, -0.16 - i * 0.017, 0.0007, 0.0012, 0.012, [0.5 * s, 0, 0]); // forend checkering
+  },
+};
+const GUNS = { ar: (P, M) => gAR(P, M),dmr: (P, M) => gAR(P, M, true), pistol: gPistol, smg: gSMG, sg: gSG, lmg: gLMG, revolver: gRevolver, coach: gCoach };
 const PIVOT = { ar: [0, -0.08, -0.08], dmr: [0, -0.08, -0.08], smg: [0, -0.07, -0.13], lmg: [0, -0.08, -0.08], sg: [0, -0.022, -0.32] };
 fs.mkdirSync(OUT, { recursive: true });
 for (const id of process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(GUNS)) {
   let parts;
-  { const P = new Part('body'), M = new Part(id === 'sg' ? 'pump' : 'mag', PIVOT[id] || [0, 0, 0]); GUNS[id](P, M); parts = [P, M].filter((q) => Object.keys(q.geos).length); }
+  { const P = new Part('body'), M = new Part(id === 'sg' ? 'pump' : 'mag', PIVOT[id] || [0, 0, 0]); GUNS[id](P, M); if (DETAIL[id] && !process.env.NO_DETAIL) DETAIL[id](P, M); parts = [P, M].filter((q) => Object.keys(q.geos).length); }
   const scene = new THREE.Scene(); let tris = 0;
   for (const q of parts) { const r = finish(q); scene.add(r.grp); tris += r.tris; }
   const glb = await new GLTFExporter().parseAsync(scene, { binary: true });
