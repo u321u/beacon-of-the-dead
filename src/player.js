@@ -23,6 +23,7 @@ export class Player {
     if (full) {
       this.inv = ['pistol']; this.up = new Set(); this.charges = {}; this.perks = new Set(); this.ammo = { pistol: { mag: 8, reserve: 80 } };
       this.cur = 'pistol'; this.last = 'pistol'; this.grenades = 2; this.sirens = 0; this.od = 0; this.kills = 0; this.deaths = 0; this.downed = 0;
+      this.coopDown = false; this.coopDead = false;
     }
     this.fireCD = 0; this.reloadT = 0; this.reloadDur = 1; this.swapT = 0; this.swapDur = 0.2; this.swapKillWindow = 0; this.meleeCD = 0; this.nadeCD = 0;
     this.odActive = 0; this.stepT = 0; this.wasAir = false; this.fallV = 0;
@@ -230,9 +231,9 @@ export class Player {
     const moving = Math.hypot(this.vel.x, this.vel.z);
     let spread = ads ? w.ads : w.hip; if (!ads) spread *= 1 + moving * 0.06 + (this.airborne ? 0.8 : 0) - (this.crouched ? 0.3 : 0);
     if (this.perks.has('deadeye')) spread *= 0.6;
-    const muzzle = vm.muzzleWorld(g.camera, new THREE.Vector3());
+    const muzzle = vm.muzzleWorld(g.camera, new THREE.Vector3()); let shotEnd = null;   // co-op: where the shot went, for teammates' tracers
     if (w.projectile) {
-      const r = this.aimRay(spread); const hit = g.traceShot(r.o, r.d, 200, true); const aim = r.o.clone().addScaledVector(r.d, hit ? hit.t : 200);
+      const r = this.aimRay(spread); const hit = g.traceShot(r.o, r.d, 200, true); const aim = r.o.clone().addScaledVector(r.d, hit ? hit.t : 200); shotEnd = aim.clone();
       const dir = aim.sub(muzzle).normalize();
       if (w.potato) { // lobbed: slight upward loft so it arcs into the crowd
         const v = dir.clone().multiplyScalar(38); v.y += 2.5; g.spawnProjectile('potato', muzzle.clone().addScaledVector(dir, 0.3), v, this); g.projectiles[g.projectiles.length - 1].w = w;
@@ -243,7 +244,7 @@ export class Player {
     } else if (w.chain) {
       // Tidecaller: a bolt that arcs from zombie to zombie
       const r = this.aimRay(0); const res = g.traceShot(r.o, r.d, 120); const end = res ? r.o.clone().addScaledVector(r.d, res.t) : r.o.clone().addScaledVector(r.d, 60);
-      g.fx.tracer(muzzle, end, 'b'); g.fx.flash(end, 8, 8, 0.15, '#6fe0ff');
+      g.fx.tracer(muzzle, end, 'b'); g.fx.flash(end, 8, 8, 0.15, '#6fe0ff'); shotEnd = end;
       if (res && res.bot) {
         const hit = new Set(); let cur = res.bot; let dmg = w.dmg; let from = end;
         for (let n = 0; n <= w.chain && cur; n++) {
@@ -260,7 +261,7 @@ export class Player {
       for (let p = 0; p < w.pellets; p++) {
         const r = this.aimRay(spread); const res = g.traceShot(r.o, r.d, 220);
         const end = res ? r.o.clone().addScaledVector(r.d, res.t) : r.o.clone().addScaledVector(r.d, 120);
-        if (p < (w.pellets > 1 ? 4 : 1)) g.fx.tracer(muzzle, end, w.up ? 'b' : 'p');
+        if (p < (w.pellets > 1 ? 4 : 1)) g.fx.tracer(muzzle, end, w.up ? 'b' : 'p'); if (p === 0) shotEnd = end;
         if (res && res.bot) {
           let dmg = w.dmg * res.mult * (1 + 0.12 * (aug.dmg || 0));
           if (this.perks.has('deadeye') && res.part === 'head') dmg *= 1.5;
@@ -295,6 +296,7 @@ export class Player {
     const kick = w.recoil * (ads ? 0.6 : 1) * (this.crouched ? 0.75 : 1);
     this.pitch += kick; this.yaw += (Math.random() - 0.5) * w.yaw * 2; this.recoilP += kick;
     g.shake(w.id === 'ar' ? 0.025 : 0.09); g.hud.shotFired(w.id); g.input.rumble(w.id === 'ar' ? 0.2 : 0.6, 0.4, 60);
+    if (g.net && shotEnd) g.net.shot(w, shotEnd);
   }
   _melee() {
     const g = this.game; g.vm.state.melee = 1; g.after(MELEE_T * 0.18, () => g.audio.play('whoosh', { vol: 0.8, rev: 0 }));   // whoosh with the slash, after the wind-up

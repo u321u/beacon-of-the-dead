@@ -10,6 +10,12 @@ const MELEE_POSE = {
   wind: { p: [-0.36, -0.03, -0.25], r: [-0.45, 0.6, 0.95] },    // cocked back, up and to the side (yaw kept low: at 1.25 the forearm swept across the lens and covered half the screen)
   follow: { p: [0.17, -0.18, -0.36], r: [0.05, -1.2, -0.5] },   // across the body after the cut
 };
+// co-op slap revive: the free hand opens out wide to the left, then whips flat across the frame and drops away
+const SLAP_POSE = {
+  hidden: { p: [-0.24, -0.42, -0.26], r: [-0.5, 0.5, 0.3] },
+  wind: { p: [-0.42, -0.06, -0.3], r: [-0.15, 0.95, 1.35] },     // palm open, cocked out to the side
+  hit: { p: [0.16, -0.1, -0.42], r: [0.05, -0.55, 1.2] },       // the flat of the hand through the middle
+};
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -639,7 +645,7 @@ export class Viewmodel {
       spud: { r: [0.005, -0.1, 0.06, 0.35, 0.55, 0.15], l: [-0.02, -0.04, -0.32, 0.3, -0.7, -0.4] },
     };
     this.cur = null; this.hip = new THREE.Vector3(0.13, -0.135, -0.3);
-    this.state = { inject: 0, ads: 0, kick: 0, kickRot: 0, swap: 0, reload: 0, reloadDur: 1, sprint: 0, bobT: 0, swayX: 0, swayY: 0, melee: 0, throw: 0, pump: 0, slide: 0, land: 0, inspect: 0 };
+    this.state = { inject: 0, ads: 0, kick: 0, kickRot: 0, swap: 0, reload: 0, reloadDur: 1, sprint: 0, bobT: 0, swayX: 0, swayY: 0, melee: 0, throw: 0, pump: 0, slide: 0, land: 0, inspect: 0, slap: 0 };
     this.root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; } });
   }
   // (re)build every gun and the arms; preloadWeapons() calls it again once the GLB models have loaded
@@ -759,6 +765,16 @@ export class Viewmodel {
       const stab = k < 0.4 ? k / 0.4 : k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
       fh.position.set(-0.12 + stab * 0.14, -0.16 + stab * 0.03, -0.32 + stab * 0.08); fh.rotation.set(0.2, 0.9 - stab * 0.5, 0.3);
       this.injector.position.set(0, 0.02, -0.08); this.weaponPivot.position.y -= 0.25 * Math.sin(Math.min(1, k * 1.3) * Math.PI);
+    } else if (s.slap > 0) {
+      s.slap = Math.max(0, s.slap - dt / 0.62); const k = 1 - s.slap, P = SLAP_POSE; let a, b, e;
+      fh.visible = true; this.freeArm.visible = true; this.knife.visible = false; this.nade.visible = false; this.injector.visible = false;
+      if (k < 0.3) { a = P.hidden; b = P.wind; e = easeOutCubic(k / 0.3); }                    // wind out wide
+      else if (k < 0.42) { a = P.wind; b = P.hit; e = easeInOutQuint((k - 0.3) / 0.12); }       // the slap: fast and flat
+      else if (k < 0.56) { a = P.hit; b = P.hit; e = 0; }                                       // follow-through
+      else { a = P.hit; b = P.hidden; e = easeInOutCubic((k - 0.56) / 0.44); }                  // drop away
+      fh.position.set(lerp(a.p[0], b.p[0], e), lerp(a.p[1], b.p[1], e), lerp(a.p[2], b.p[2], e)); fh.rotation.set(lerp(a.r[0], b.r[0], e), lerp(a.r[1], b.r[1], e), lerp(a.r[2], b.r[2], e));
+      const dip = Math.sin(Math.min(1, k / 0.56) * Math.PI * 0.5) * (k < 0.56 ? 1 : 1 - easeInOutCubic((k - 0.56) / 0.44));   // gun tucks down and right
+      this.weaponPivot.position.x += 0.08 * dip; this.weaponPivot.position.y -= 0.16 * dip; this.weaponPivot.rotation.z -= 0.2 * dip;
     } else { fh.visible = false; this.injector.visible = false; }
     this.camera.fov = 64 * (1 - s.ads * 0.15);
     this.camera.updateProjectionMatrix();

@@ -87,8 +87,8 @@ export const CHALLENGES = [
 ];
 
 // XP for one-off events; kills and rounds are computed in kill() / round()
-const EVENT_XP = { gate: [100, 'buys'], perk: [75, 'buys'], crate: [25, 'buys'], reforge: [250, 'reforge'], power: [150, 'quest'], beacon: [50, 'quest'], beaconDone: [150, 'quest'], reactor: [300, 'quest'], song: [500, 'quest'], boss: [2500, 'boss'] };
-const CAT_NAMES = { kills: 'Kills', bonus: 'Headshot / melee / special bonus', rounds: 'Rounds survived', buys: 'Gates, perks & crate pulls', reforge: 'Reforging', quest: 'Power & objectives', boss: 'Final enemy', challenges: 'Challenges' };
+const EVENT_XP = { gate: [100, 'buys'], perk: [75, 'buys'], crate: [25, 'buys'], reforge: [250, 'reforge'], power: [150, 'quest'], beacon: [50, 'quest'], beaconDone: [150, 'quest'], reactor: [300, 'quest'], song: [500, 'quest'], boss: [2500, 'boss'], revive: [100, 'team'] };
+const CAT_NAMES = { kills: 'Kills', bonus: 'Headshot / melee / special bonus', rounds: 'Rounds survived', buys: 'Gates, perks & crate pulls', reforge: 'Reforging', quest: 'Power & objectives', boss: 'Final enemy', team: 'Teammates revived', challenges: 'Challenges' };
 
 // ---------- profile storage ----------
 function fresh() {

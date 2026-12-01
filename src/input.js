@@ -26,9 +26,9 @@ export function normalizePad(gp) {
 }
 // ---- key bindings (Settings > Key bindings): action -> KeyboardEvent.code, saved in localStorage ----
 export const BIND_DEFAULTS = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', crouch: 'KeyC', jump: 'Space',
-  reload: 'KeyR', use: 'KeyE', swap: 'KeyQ', grenade: 'KeyG', tactical: 'KeyT', melee: 'KeyV', overdrive: 'KeyF', scoreboard: 'Tab' };
+  reload: 'KeyR', use: 'KeyE', swap: 'KeyQ', grenade: 'KeyG', tactical: 'KeyT', melee: 'KeyV', overdrive: 'KeyF', scoreboard: 'Tab', talk: 'KeyB' };
 export const BIND_LABELS = { forward: 'Move forward', back: 'Move back', left: 'Strafe left', right: 'Strafe right', sprint: 'Sprint', crouch: 'Crouch / slide',
-  jump: 'Jump', reload: 'Reload', use: 'Use / buy', swap: 'Swap weapon', grenade: 'Grenade', tactical: 'Siren can', melee: 'Melee', overdrive: 'Overdrive', scoreboard: 'Scoreboard' };
+  jump: 'Jump', reload: 'Reload', use: 'Use / buy / revive', swap: 'Swap weapon', grenade: 'Grenade', tactical: 'Siren can', melee: 'Melee', overdrive: 'Overdrive', scoreboard: 'Scoreboard', talk: 'Push to talk (co-op)' };
 const BIND_KEY = 'beacon.keys';
 export const BIND = { ...BIND_DEFAULTS, ...(() => { try { return JSON.parse(localStorage.getItem(BIND_KEY) || '{}'); } catch { return {}; } })() };
 export function setBind(action, code) {
@@ -145,6 +145,7 @@ export class Input {
     A.slot = P.has('Digit1') ? 0 : P.has('Digit2') ? 1 : P.has('Digit3') ? 2 : -1;
     A.cycle = (this.wheel > 0 ? 1 : this.wheel < 0 ? -1 : 0) + (pp(15) ? 1 : 0) - (pp(14) ? 1 : 0); this.wheel = 0;
     A.scoreboard = k.has(BIND.scoreboard) || pb(8);
+    A.talk = k.has(BIND.talk);
     // menu navigation (gamepad / keyboard)
     A.navUp = pp(12) || P.has('ArrowUp'); A.navDown = pp(13) || P.has('ArrowDown'); A.navLeft = pp(14) || P.has('ArrowLeft'); A.navRight = pp(15) || P.has('ArrowRight');
     A.navOk = pp(0) || P.has('Enter'); A.navBack = pp(1);

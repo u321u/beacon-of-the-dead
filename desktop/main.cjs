@@ -47,10 +47,11 @@ function serveDist() {
 function start() {
   Menu.setApplicationMenu(null);
   if (!DEV_URL) serveDist();
-  // Only what a game needs; deny camera, mic, notifications, etc.
+  // Only what a game needs: the microphone (audio only, for co-op voice chat); deny camera, notifications, etc.
   const allowed = new Set(['pointerLock', 'fullscreen']);
-  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(allowed.has(perm)));
-  session.defaultSession.setPermissionCheckHandler((_wc, perm) => allowed.has(perm));
+  const audioOnly = (d) => !!d && Array.isArray(d.mediaTypes) && d.mediaTypes.length > 0 && d.mediaTypes.every((t) => t === 'audio');
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb, details) => cb(allowed.has(perm) || (perm === 'media' && audioOnly(details))));
+  session.defaultSession.setPermissionCheckHandler((_wc, perm, _origin, details) => allowed.has(perm) || (perm === 'media' && (!details || !details.mediaType || details.mediaType === 'audio')));
 
   ipcMain.on('steam:is', (e) => { e.returnValue = steam.isSteam(); });
   ipcMain.handle('steam:achieve', (_e, id) => steam.unlockAchievement(id));

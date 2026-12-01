@@ -38,12 +38,19 @@ import { buildZombie, animateZombie, loadZombieModels } from './zombies/undead.j
 import { loadHoundModels } from './zombies/hound.js';
 import { LAYOUT, MAP_ID, selectMap } from './maps/layouts.js';
 import { preloadProps } from './maps/props.js';
+import { Keeper } from './keeper.js';
+import { CoopSession, cleanCode, cleanName } from './net/coop.js';
+import { CoopSync } from './net/sync.js';
+import { VoiceChat } from './net/voice.js';
+import { renderLobby, TeamHud } from './net/ui.js';
 
 const $ = (id) => document.getElementById(id);
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+// no buttons held: co-op keeps the world running under the pause menu and in a hidden tab
+const neutral = () => ({ moveX: 0, moveY: 0, lookX: 0, lookY: 0, rawDX: 0, rawDY: 0, slot: -1, cycle: 0 });
 
 function loadSettings() {
-  const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, sfx: 1, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false };
+  const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, sfx: 1, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false, keeper: true, voice: 'ptt', voiceVol: 1, coopName: '' };
   try { return { ...def, ...JSON.parse(localStorage.getItem('duskline.settings') || '{}') }; } catch { return def; }
 }
 
@@ -60,7 +67,7 @@ export class Game {
     this.audio = new AudioEngine(); this.audio.setVolumes(this.settings.master, this.settings.music, this.settings.sfx);
     this.input = new Input(this.canvas); this.vm = new Viewmodel(); this.hud = new HUD(this);
     this.world = new World(this.scene, this.renderer, this.settings.quality);
-    this.loader = new Loader(this); this.augs = {};
+    this.loader = new Loader(this); this.augs = {}; this.keeper = new Keeper(this); this.net = null; this.voice = null; this.team = new TeamHud(this); this.team.show(false);
     this.state = 'loading'; this.bots = []; this.entities = []; this.projectiles = []; this.pickups = []; this.hazards = []; this.timers = [];
     this.fields = new Map(); this.frame = 0; this.gameTime = 0; this.trauma = 0; this.stopT = 0; this.lastKillT = -9; this.multi = 0;
     this.applyQuality(); this.resize(); addEventListener('resize', () => this.resize());
@@ -69,7 +76,7 @@ export class Game {
     this.input.holdSprint = !!this.settings.holdSprint;
     this.input.onPad = (on) => this._padToast(on);
     document.addEventListener('pointerlockerror', () => { if (this.state === 'resuming' || this.state === 'starting') this._show('clicktoplay'); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); this._bgTick(); });
     const unlockAudio = () => { this.audio.init(); if (this.state === 'title') this.audio.playMusic('ztitle'); };
     addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio); addEventListener('touchstart', unlockAudio);
     $('clicktoplay').addEventListener('click', () => { this.audio.ui('ui_click'); this.input.lock(); });
@@ -125,7 +132,7 @@ export class Game {
   }
 
   // ---------- menus ----------
-  _show(id) { for (const s of ['title', 'pause', 'settings', 'controls', 'augments', 'gameover', 'clicktoplay', 'padtest', 'barracks']) $(s).classList.toggle('hidden', s !== id); this.menuFocus = 0; this._focusables(); }
+  _show(id) { for (const s of ['title', 'pause', 'settings', 'controls', 'augments', 'gameover', 'clicktoplay', 'padtest', 'barracks', 'coop']) $(s).classList.toggle('hidden', s !== id); this.menuFocus = 0; this._focusables(); }
   _hideMenus() { this._show(null); }
   _focusables() { const vis = [...document.querySelectorAll('.screen:not(.hidden) .mbtn, .screen:not(.hidden) .aug, .screen:not(.hidden) .srow input, .screen:not(.hidden) .srow select')]; vis.forEach((b, i) => b.classList.toggle('focus', i === this.menuFocus && this.input.lastDevice === 'pad')); if (this.input.lastDevice === 'pad' && vis[this.menuFocus]) vis[this.menuFocus].scrollIntoView({ block: 'nearest' }); return vis; }
   _bindMenus() {
@@ -135,8 +142,10 @@ export class Game {
     document.body.addEventListener('mouseover', (e) => { if (e.target.closest('.mbtn, .aug')) this.audio.ui('ui_hover', 0.7); });
   }
   _action(a) {
-    if (a === 'zombies' || a === 'survival') this.startMode('zombies');
-    else if (a.startsWith('map:')) { const id = a.slice(4); if (id !== MAP_ID) selectMap(id); }
+    if (a === 'zombies' || a === 'survival') { this.leaveCoop(); this.startMode('zombies'); }
+    else if (a === 'coop') { this.menuReturn = 'title'; this._coopScreen(); }
+    else if (a.startsWith('coop:')) this._coopAction(a.slice(5));
+    else if (a.startsWith('map:')) { const id = a.slice(4); if (id !== MAP_ID) { this.leaveCoop(); selectMap(id); } }
     else if (a === 'padtest') { this.menuReturn = this.state === 'paused' ? 'pause' : 'title'; this._show('padtest'); }
     else if (a === 'controls') { this.menuReturn = this.state === 'paused' ? 'pause' : 'title'; this._show('controls'); }
     else if (a === 'settings') { this.menuReturn = this.state === 'paused' ? 'pause' : 'title'; this._syncSettingsUI(); this._show('settings'); }
@@ -148,12 +157,76 @@ export class Game {
     }
     else if (a === 'back') { this._show(this.menuReturn || 'title'); if (this.state === 'title') renderTitleCard($('pcard')); }
     else if (a === 'resume' || a === 'continue') this.resume();
-    else if (a === 'restart') this.startMode('zombies');
-    else if (a === 'quit') this.toTitle();
+    else if (a === 'restart') { if (!this.net) this.startMode('zombies'); else if (this.net.isHost) this.net.startMatch(); }
+    else if (a === 'quit') { this.leaveCoop(); this.toTitle(); }
+  }
+
+  // ---------- co-op ----------
+  _coopScreen(status) {
+    const nm = $('coop-name'); if (!nm.value) nm.value = this.settings.coopName || '';
+    renderLobby(this, status ?? ''); this._show('coop');
+  }
+  async _coopAction(a) {
+    const status = (t) => renderLobby(this, t);
+    const name = cleanName($('coop-name').value) || this.settings.coopName || ''; if (name !== this.settings.coopName) { this.settings.coopName = name; this._applySettings('coopName'); }
+    if (a === 'leave') { this.leaveCoop(); this._show('title'); return; }
+    if (a === 'copy') { try { await navigator.clipboard.writeText(this.net.s.code); status('Code copied.'); } catch { status('Copy failed: read the code out to your friends.'); } return; }
+    if (a === 'go') { if (this.net && this.net.isHost) this.net.startMatch(); return; }
+    if (a.startsWith('kick:')) { if (this.net && this.net.isHost) this.net.s.kick(+a.slice(5)); return; }
+    if (this.net || this._coopBusy) return; this._coopBusy = true;
+    const s = new CoopSession();
+    try {
+      if (a === 'host') { status('Opening a game…'); await s.hostGame(name || 'Host', MAP_ID); }
+      else if (a === 'join') {
+        const code = cleanCode($('coop-code').value); $('coop-code').value = code; status(`Looking for game ${code}…`);
+        const w = await s.joinGame(code, name);
+        if (w.map !== MAP_ID) { // the host is on another map: reload onto it and rejoin automatically
+          status('Loading the host\'s map…'); s.leave(); const u = new URL(location.href); u.searchParams.set('map', w.map); u.searchParams.set('join', code);
+          try { localStorage.setItem('deadtide.map', w.map); } catch {} setTimeout(() => { location.href = u.toString(); }, 350); return;
+        }
+      } else return;
+      this._attachSession(s); status(a === 'host' ? 'Share the code. Friends pick CO-OP, type it and press JOIN.' : undefined);
+    } catch (e) { s.leave(); status(`<span class="bad">${(e && e.message) || 'Could not connect.'}</span>`); }
+    finally { this._coopBusy = false; }
+  }
+  _attachSession(s) {
+    this.net = new CoopSync(this, s);
+    s.onRoster = () => { this.lobbyRefresh(); if (this.voice) this.voice.connectAll(); };
+    this.voice = new VoiceChat(this, s); this.voice.start(this.settings.voice);
+    this.lobbyRefresh();
+  }
+  lobbyRefresh() { if (!$('coop').classList.contains('hidden')) renderLobby(this); }
+  leaveCoop() {
+    if (this.voice) { this.voice.stop(); this.voice = null; }
+    if (this.net) { const n = this.net; this.net = null; n.leave(); }
+    this.team.show(false); this.specTarget = null;
+  }
+  // the session ended from the other side (host left, connection lost, removed)
+  coopEnded(why) {
+    const playing = this.state !== 'title'; this.leaveCoop();
+    if (playing) this.toTitle();
+    this.menuReturn = 'title'; this._coopScreen(`<span class="bad">${why}</span>`);
+  }
+  // nearest player standing (not down, not out) for a zombie to chase; solo: always the player
+  targetFor(z) {
+    const P = this.player; if (!this.net) return P;
+    let best = null, bd = 1e9; const cur = z.tgt;
+    const look = (p) => { if (!p.alive || p.downed > 0 || p.dead) return; let d = (p.pos.x - z.pos.x) ** 2 + (p.pos.z - z.pos.z) ** 2; if (p === cur) d *= 0.6; if (d < bd) { bd = d; best = p; } };
+    look(P); for (const r of this.net.remotes.values()) if (r.got) look(r);
+    return best || P;
+  }
+  get live() { return this.state === 'playing' || (!!this.net && (this.state === 'paused' || this.state === 'resuming')); }
+  // a hidden tab gets no animation frames: in co-op the world must keep running for the others
+  _bgTick() {
+    clearInterval(this._bgT); this._bgT = null;
+    if (!document.hidden || !this.net) return;
+    let last = performance.now();
+    this._bgT = setInterval(() => { if (!this.net || !document.hidden) { clearInterval(this._bgT); this._bgT = null; return; } const now = performance.now(); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (this.live) this._play(dt, dt, neutral()); else if (this.net) this.net.s.checkTimeouts(); }, 33);
   }
   _bindSettings() {
     const bind = (id, key, fmt = (v) => v) => { const el = $(id); const out = el.parentElement.querySelector('output'); el.addEventListener('input', () => { const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value); this.settings[key] = v; if (out) out.textContent = fmt(v); this._applySettings(key); }); };
     bind('s-sens', 'sens', (v) => v.toFixed(2)); bind('s-adssens', 'adssens', (v) => v.toFixed(2)); bind('s-master', 'master', (v) => Math.round(v * 100)); bind('s-music', 'music', (v) => Math.round(v * 100)); bind('s-sfx', 'sfx', (v) => Math.round(v * 100)); bind('s-fov', 'fov'); bind('s-quality', 'quality'); bind('s-invert', 'invert'); bind('s-assist', 'aimAssist'); bind('s-holdsprint', 'holdSprint');
+    bind('s-keeper', 'keeper'); bind('s-voice', 'voice'); bind('s-voicevol', 'voiceVol', (v) => Math.round(v * 100));
   }
   // Settings > Key bindings: click an action, press the new key (Escape cancels); a key already in use swaps places
   _keyBindingsUI() {
@@ -173,12 +246,19 @@ export class Game {
     this._keyBindingsUI();
     const s = this.settings; const set = (id, v, f) => { const el = $(id); if (el.type === 'checkbox') el.checked = v; else el.value = v; const o = el.parentElement.querySelector('output'); if (o) o.textContent = f ? f(v) : v; };
     set('s-sens', s.sens, (v) => (+v).toFixed(2)); set('s-adssens', s.adssens, (v) => (+v).toFixed(2)); set('s-master', s.master, (v) => Math.round(v * 100)); set('s-music', s.music, (v) => Math.round(v * 100)); set('s-sfx', s.sfx, (v) => Math.round(v * 100)); set('s-fov', s.fov); set('s-quality', s.quality); set('s-invert', s.invert); set('s-assist', s.aimAssist); set('s-holdsprint', s.holdSprint);
+    set('s-keeper', s.keeper !== false); set('s-voice', s.voice || 'ptt'); set('s-voicevol', s.voiceVol ?? 1, (v) => Math.round(v * 100));
   }
   _applySettings(key) {
     try { localStorage.setItem('duskline.settings', JSON.stringify(this.settings)); } catch {}
     if (key === 'master' || key === 'music' || key === 'sfx') this.audio.setVolumes(this.settings.master, this.settings.music, this.settings.sfx);
     if (key === 'quality') this.applyQuality();
     if (key === 'holdSprint') this.input.holdSprint = this.settings.holdSprint;
+    if (key === 'keeper' && !this.settings.keeper) this.keeper.clear();
+    if (key === 'voiceVol' && this.voice) this.voice.setVolume(this.settings.voiceVol);
+    if (key === 'voice' && this.net) {
+      const v = this.settings.voice; if (this.voice && this.voice.mode !== 'off' && v !== 'off') { this.voice.mode = v; this.voice._setTx(v === 'open'); return; }   // push-to-talk <-> open mic: same calls
+      if (this.voice) this.voice.stop(); this.voice = new VoiceChat(this, this.net.s); this.voice.start(v);
+    }
   }
   _bgStatus() { const el = $('bgstage'); if (el) el.textContent = this.loader.status(); }
 
@@ -202,7 +282,10 @@ export class Game {
     if (hard.length) $('best').innerHTML += `<br><span style="color:#ffd56a">Controller: ${hard[0]}</span>`;
     if (/[?&]padtest\b/.test(location.search) && !this._ptShown) { this._ptShown = true; this.menuReturn = 'title'; this._show('padtest'); }
     if (!this.showcase || !this.showcase.length) this._setupTitleScene();
-    this._bgStatus();
+    this._bgStatus(); this.keeper.clear(); this.team.show(false);
+    // joined a host on another map: the page reloaded onto it, carry on joining
+    const q = new URLSearchParams(location.search), jc = cleanCode(q.get('join'));
+    if (jc && !this._autoJoined) { this._autoJoined = true; q.delete('join'); history.replaceState(null, '', `${location.pathname}?${q}`); this._coopScreen(); $('coop-code').value = jc; this._coopAction('join'); }
   }
   _cleanupRound() {
     for (const b of this.bots) b.remove(); this.bots = []; this.entities = []; this.boss = null;
@@ -216,13 +299,18 @@ export class Game {
     this.augs = {}; this.hud.reset(); this.mode = new ZombiesMode(this); this.prog = prog; // debug handle: __game.prog
     const P = this.player; P.reset(true); P.pos.set(LAYOUT.start[0], 0, LAYOUT.start[1]); P.yaw = 0; P.pitch = 0; P.shadowBody.visible = true; this.hud.perks(P);
     this.entities = [P]; this.gameTime = 0; this.stats = { shots: 0, kills: 0, heads: 0, maxRank: 0, start: 0 };
+    if (this.net) { const o = this.net.spawnOffset(this.net.pid); P.pos.x += o[0]; P.pos.z += o[1]; this.net.begin(); this.keeper.clear(); }
+    this.team.show(!!this.net); $('pause-restart').classList.toggle('hidden', !!this.net); $('pause-coop').classList.toggle('hidden', !this.net);
+    $('pause-quit').textContent = this.net ? 'LEAVE GAME' : 'QUIT TO TITLE';
     this.hud.show(true); this.hud.weapon(P); this._hideMenus();
     $('touch').classList.toggle('hidden', !this.input.isTouch);
     this.audio.restoreWorld(); for (const [id, v] of LAYOUT.loops) this.audio.loop(id, v);
     this.mode.start();
-    this.state = 'playing'; this.input.lock();
+    // a joiner's match starts from a network message, not a click: the browser may refuse the pointer lock, so ask for a click
+    if (this.net && !this.net.isHost && this.input.lastDevice === 'kbm') { this.state = 'resuming'; this.input.lock(); setTimeout(() => { if (this.state === 'resuming' && !this.input.locked) this._show('clicktoplay'); }, 600); }
+    else { this.state = 'playing'; this.input.lock(); }
   }
-  addBot(b) { this.bots.push(b); this.entities.push(b); }
+  addBot(b) { this.bots.push(b); this.entities.push(b); if (this.net && this.net.isHost) this.net.botAdded(b); }
   replaceBot(old, nb) { const i = this.bots.indexOf(old); if (i >= 0) this.bots[i] = nb; else this.bots.push(nb); const j = this.entities.indexOf(old); if (j >= 0) this.entities[j] = nb; else this.entities.push(nb); }
   respawnPlayer(p) { const P = this.player; P.reset(false); P.pos.copy(p); P.alive = true; P.refillAll(); }
   pickSpawn(minDist) {
@@ -243,7 +331,7 @@ export class Game {
     if (locked && (this.state === 'resuming' || this.state === 'paused')) this._resumeNow();
   }
   pause() {
-    if (this.state !== 'playing') return; this.state = 'paused'; this.audio.pauseWorld(); this._show('pause'); this.input.unlock(); this.audio.ui('ui_click');
+    if (this.state !== 'playing') return; this.state = 'paused'; if (!this.net) this.audio.pauseWorld(); this._show('pause'); this.input.unlock(); this.audio.ui('ui_click');
     this.hud.scoreboard(false);
   }
   resume() {
@@ -282,13 +370,18 @@ export class Game {
     this.audio.hardStopWorld(); // music, ambience and world SFX stop immediately
     this.audio.ui('sting_death', 1);
     $('go-title').textContent = LAYOUT.lossTitle; prog.endRun();
-    this._zstats(`You survived <b>${this.mode.round}</b> round${this.mode.round === 1 ? '' : 's'}`);
+    this._zstats(`${this.net ? 'Your crew' : 'You'} survived <b>${this.mode.round}</b> round${this.mode.round === 1 ? '' : 's'}`);
     $('go-continue').classList.add('hidden'); this._show('gameover'); $('touch').classList.add('hidden');
+    // co-op: the host can start another run with the same crew; joiners wait for it or leave
+    $('go-retry').classList.toggle('hidden', !!this.net && !this.net.isHost); $('go-retry').textContent = this.net ? 'PLAY AGAIN (EVERYONE)' : 'RETRY';
+    $('go-quit').textContent = this.net ? 'LEAVE GAME' : 'QUIT TO TITLE';
+    this.team.show(false); this.keeper.say('gameover', null, true);
   }
   victory() {
-    // zombies: a win pauses (not ends) the run, so CONTINUE can pick up exactly where it was
+    // zombies: a win pauses (not ends) the run, so CONTINUE can pick up exactly where it was (co-op: the world keeps going meanwhile)
     const keep = !!(this.mode && this.mode.won); $('go-continue').classList.toggle('hidden', !keep);
-    if (keep) { this.state = 'paused'; this.audio.pauseWorld(); } else { this.state = 'gameover'; this.audio.hardStopWorld(); }
+    if (keep) { this.state = 'paused'; if (!this.net) this.audio.pauseWorld(); } else { this.state = 'gameover'; this.audio.hardStopWorld(); }
+    $('go-retry').classList.toggle('hidden', !!this.net); $('go-quit').textContent = this.net ? 'LEAVE GAME' : 'QUIT TO TITLE';
     this.input.unlock(); this.audio.ui('sting_victory', 1);
     $('go-title').textContent = LAYOUT.boss.win; this._zstats(`${LAYOUT.boss.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())} destroyed on round <b>${this.mode.round}</b>`); this._show('gameover'); $('touch').classList.add('hidden');
   }
@@ -319,7 +412,7 @@ export class Game {
   heavyCombat() { if (this.state !== 'playing') return false; let n = 0; for (const b of this.bots) if (b.alive && b.team === 'enemy') n++; return n >= 3 || (this.player && this.player.sinceDamage < 3); }
 
   fieldFor(T) {
-    const key = T.isPlayer ? 'P' : T.id; let f = this.fields.get(key);
+    const key = T.fieldKey || (T.isPlayer ? 'P' : T.id); let f = this.fields.get(key);
     const [ci, cj] = this.world.cellOf(T.pos.x, T.pos.z);
     if (!f) { f = { dist: null, ci: -1, cj: -1, t: -9 }; this.fields.set(key, f); }
     if ((f.ci !== ci || f.cj !== cj) && this.gameTime - f.t > 0.3) { f.dist = this.world.flowField(T.pos.x, T.pos.z, f.dist || undefined); f.ci = ci; f.cj = cj; f.t = this.gameTime; }
@@ -345,12 +438,15 @@ export class Game {
   }
   damage(target, amount, info) {
     if (!target.alive || amount <= 0) return;
-    const P = this.player; const fromPlayer = info.source === P;
+    const P = this.player, N = this.net; const fromPlayer = info.source === P, anyPlayer = !!(info.source && info.source.isPlayer);
+    // co-op: a teammate is hurt on their own machine (no friendly fire); a joiner's hit on a host-owned enemy goes to the host
+    if (target.isRemote) { if (!anyPlayer && N && N.isHost) N.hurt(target, amount, info); return; }
+    if (N && !N.isHost && target.net) return this._netHit(target, amount, info);
     // Player attacks deal 1.25x; enemy damage and self-inflicted explosive damage are untouched.
-    if (fromPlayer && target !== P) amount *= PLAYER_DAMAGE_MULT;
+    if (anyPlayer && target !== P) amount *= PLAYER_DAMAGE_MULT;
     if (target === P) return this._damagePlayer(amount, info);
     if (target.type === 'boss' && target.boss.trans > 0) amount *= 0.15;
-    if (fromPlayer && this.mode.instaKill && target.type === 'zombie') amount = target.hp + 1;
+    if (anyPlayer && this.mode.instaKill && target.type === 'zombie') amount = target.hp + 1;
     target.hp -= amount; if (this.mode.onHit) this.mode.onHit(target, amount, info); target.lastHitBy = info.source; target.onHit(amount, info);
     // Tide Charge on a reforged gun: a chance per hit to shock / burn / drag down the target
     const ch = fromPlayer && info.weapon && P.up.has(info.weapon) && P.charges[info.weapon];
@@ -364,10 +460,24 @@ export class Game {
     }
     if (target.hp <= 0) this._kill(target, info);
   }
+  // co-op joiner: our own shot on an enemy the host simulates. Send it, and show the hit here right away
+  // (predicted health, flinch, hit marker, sound); the host's kill message does the rest.
+  _netHit(target, amount, info) {
+    const P = this.player; if (info.source !== P) return;   // traps, firestorm, burns: the host already counts those
+    const cid = info.weapon && P.up.has(info.weapon) && P.charges[info.weapon];
+    this.net.hit(target, amount, info, cid && Math.random() < CHARGES[cid].chance ? cid : null);
+    let a = amount * PLAYER_DAMAGE_MULT; if (this.mode.instaKill && target.type === 'zombie') a = target.hp + 1; if (target.type === 'boss' && target.boss.trans > 0) a *= 0.15;
+    target.hp -= a; target.predT = performance.now(); target.onHit(a, info);
+    const head = info.part === 'head' || info.part === 'weak', kill = target.hp <= 0;
+    this.hud.hit(head, kill); this.stats.hits = (this.stats.hits || 0) + 1;
+    this.audio.play(head ? (info.part === 'weak' ? 'weakpoint' : 'headshot') : 'hit_metal', { bus: 'ui', vol: head ? 0.7 : 0.45, max: 4 });
+    if (!kill) this.hud.addStyle(head ? 10 : 2, null); if (head && !kill) this.hitStop(0.025);
+  }
   _damagePlayer(amount, info) {
-    const P = this.player; const g = this; if (this.state !== 'playing') return;
+    const P = this.player; const g = this; if (!this.live) return;
     // Blastproof: your own explosions (rockets, grenades, Spudbuster) can't hurt you
     if (P.perks && P.perks.has('blastproof') && info.kind === 'explosion' && (info.source === P || !info.source)) return;
+    if (info.selfBlast && amount >= 12 && Math.random() < 0.5) this.keeper.say('selfblast');
     let a = amount; const hadArmor = P.armor > 0;
     if (P.armor > 0) { const take = Math.min(P.armor, a); P.armor -= take; a -= take; if (hadArmor && P.armor <= 0) { P.armorBroken = true; this.audio.play('armor_break', { bus: 'ui', vol: 1 }); this.hud.armorBreak(); this.shake(0.3); this.input.rumble(0.8, 0.8, 200); } else this.audio.play('armor_hit', { bus: 'ui', vol: 0.5, max: 3 }); }
     if (a > 0) { P.hp -= a; this.audio.play('flesh_hurt', { bus: 'ui', vol: 0.7, max: 3 }); this.hud.dmgPulse = Math.min(1, this.hud.dmgPulse + a / 30); }
@@ -387,6 +497,7 @@ export class Game {
   }
   _kill(bot, info) {
     const P = this.player; bot.die(info); const killer = info.source; const Z = this.mode.kind === 'zombies';
+    if (this.net && this.net.isHost) this.net.killed(bot, info);
     if (this.mode.onKill) this.mode.onKill(bot, info);
     if (this.boss === bot) this.boss = null;
     if (this.mode.kind === 'ffa') { bot.deaths++; if (killer && killer !== bot) killer.kills++; this.mode.onDeath(bot, killer); }
@@ -438,7 +549,11 @@ export class Game {
     this.hud.pickup(p.kind); return true;
   }
 
-  spawnProjectile(type, pos, vel, owner) {
+  // cosmetic: someone else's projectile shown here (a teammate's grenade, an enemy rocket on a joiner): it flies and
+  // bursts but deals no damage, because the machine that owns it already applied that
+  spawnProjectile(type, pos, vel, owner, cosmetic = false) {
+    if (this.net && !cosmetic && type !== 'spudlet') this.net.projectile(type, pos, vel, owner);
+    if (this.net && !this.net.isHost && owner === this.player && type === 'siren') cosmetic = true;   // the host runs our Siren Can: its zombies live there
     let mesh;
     if (type === 'grenade') mesh = grenadeMesh();
     else if (type === 'siren') { // tin can with a wind-up siren horn and a red beacon light
@@ -458,7 +573,7 @@ export class Game {
     else if (type === 'potato' || type === 'spudlet') { mesh = new THREE.Mesh(potatoGeo(), potatoMat()); mesh.scale.setScalar(type === 'spudlet' ? 0.7 : 1.15); mesh.castShadow = true; }
     else { mesh = rocketMesh(); if (type === 'erocket') mesh.scale.setScalar(0.85); }
     mesh.position.copy(pos); this.scene.add(mesh);
-    this.projectiles.push({ type, pos: pos.clone(), vel: vel.clone(), owner, mesh, life: type === 'grenade' ? 2.2 : type === 'siren' ? 7.5 : 6, bounces: 0, trailT: 0 });
+    this.projectiles.push({ type, pos: pos.clone(), vel: vel.clone(), owner, mesh, life: type === 'grenade' ? 2.2 : type === 'siren' ? 7.5 : 6, bounces: 0, trailT: 0, cosmetic });
   }
   _updateProjectiles(dt) {
     const P = this.player;
@@ -476,11 +591,11 @@ export class Game {
           this.lure = { id: 'lure', pos: p.pos, isPlayer: false, until: this.gameTime + p.life }; p.beepT = (p.beepT || 0) - dt;
           if (p.beepT <= 0) { p.beepT = Math.max(0.12, p.life / 14); this.audio.play('beacon', { pos: p.pos, vol: 0.9, ref: 14, max: 3, rate: 1.8 + (7.5 - p.life) * 0.08 }); this.fx.flash(p.pos.clone().setY(p.pos.y + 0.3), 4, 6, 0.12, '#ff3a2a'); }
           p.mesh.userData.lamp.material.emissiveIntensity = Math.sin(this.gameTime * 18) > 0 ? 4 : 0.3;
-          if (p.life <= 0) { this.lure = null; this.explode(p.pos, 900, 8 * (1 + 0.2 * (this.augs.blast || 0)), p.owner); this._removeProj(i); }
+          if (p.life <= 0) { this.lure = null; this.explode(p.pos, p.cosmetic ? 0 : 900, 8 * (1 + 0.2 * (this.augs.blast || 0)), p.owner); this._removeProj(i); }
           continue;
         }
         p.mesh.rotation.x += dt * 8;
-        if (p.life <= 0) { this.explode(p.pos, 160, 7 * (1 + 0.2 * (this.augs.blast || 0)), p.owner); this._removeProj(i); }
+        if (p.life <= 0) { this.explode(p.pos, p.cosmetic ? 0 : 160, 7 * (1 + 0.2 * (this.augs.blast || 0)), p.owner); this._removeProj(i); }
         continue;
       }
       if (p.type === 'potato' || p.type === 'spudlet') { this._updatePotato(p, i, prev, dt); continue; }
@@ -497,15 +612,15 @@ export class Game {
       if (hitEnt || wh || p.life <= 0) {
         const at = prev.clone().addScaledVector(seg, hitT);
         if (p.type === 'bolt') {
-          if (hitEnt) this.damage(hitEnt, 13, { source: p.owner, kind: 'bullet', dir: seg.clone(), from: p.owner.pos });
+          if (hitEnt && !p.cosmetic) this.damage(hitEnt, 13, { source: p.owner, kind: 'bullet', dir: seg.clone(), from: p.owner.pos });
           this.fx.impact(at, wh && !hitEnt ? { x: wh.nx, y: wh.ny, z: wh.nz } : { x: -seg.x, y: -seg.y, z: -seg.z }, 'robot'); this.fx.flash(at, 3, 4, 0.1, '#6fe0ff');
         } else {
           const own = p.owner; const isP = own === P;
-          const RW = p.w || WEAPONS.rl; if (hitEnt && hitEnt !== P) this.damage(hitEnt, isP ? RW.dmg : 20, { source: own, kind: 'explosion', part, dir: seg.clone() });
-          else if (hitEnt === P) this.damage(P, 20, { source: own, kind: 'explosion', dir: seg.clone() });
+          const RW = p.w || WEAPONS.rl; if (hitEnt && hitEnt !== P && !p.cosmetic) this.damage(hitEnt, isP ? RW.dmg : 20, { source: own, kind: 'explosion', part, dir: seg.clone() });
+          else if (hitEnt === P && !p.cosmetic) this.damage(P, 20, { source: own, kind: 'explosion', dir: seg.clone() });
           const back = at.clone().addScaledVector(seg, -0.25);
           if (isP) this.explode(back, RW.splash, RW.radius * (1 + 0.2 * (this.augs.blast || 0)), own, hitEnt, RW.energy);
-          else this.explode(back, 45, 4.5, own, hitEnt);
+          else this.explode(back, p.cosmetic ? 0 : 45, 4.5, own, hitEnt, p.type === 'ray' ? '#4ab8ff' : undefined);
         }
         this._removeProj(i);
       }
@@ -520,12 +635,12 @@ export class Game {
     if (!hitEnt && !wh && p.pos.y > 0.05 && p.life > 0) return;
     const at = prev.clone().addScaledVector(seg, Math.min(hitT, L)); at.y = Math.max(0.15, at.y);
     const W = p.w || WEAPONS.spud; const small = p.type === 'spudlet'; const own = p.owner;
-    if (hitEnt) this.damage(hitEnt, small ? W.dmg * 0.4 : W.dmg, { source: own, kind: 'explosion', part, dir: seg.clone() });
+    if (hitEnt && !p.cosmetic) this.damage(hitEnt, small ? W.dmg * 0.4 : W.dmg, { source: own, kind: 'explosion', part, dir: seg.clone() });
     // starchy burst: chunks of potato and a puff of steam on top of the regular blast
     for (let k = 0; k < (small ? 10 : 22); k++) this.fx.add.spawn(at.x, at.y + 0.2, at.z, (Math.random() - 0.5) * 9, 2 + Math.random() * 6, (Math.random() - 0.5) * 9, 0.6, 0.08, 0.85, 0.75, 0.45, 0.6, { grav: 14 });
     this.fx.smoke.spawn(at.x, at.y + 0.3, at.z, 0, 1.2, 0, 1.6, 0.6, 0.9, 0.86, 0.78, 0.7, { grow: 5, drag: 1.5 });
-    this.explode(at, small ? W.splash * 0.35 : W.splash, (small ? 3 : W.radius) * (1 + 0.2 * (this.augs.blast || 0)), own, hitEnt);
-    if (!small && W.cluster) for (let k = 0; k < W.cluster; k++) { const a = (k / W.cluster) * Math.PI * 2 + Math.random(); this.spawnProjectile('spudlet', at.clone().setY(at.y + 0.6), new THREE.Vector3(Math.cos(a) * 6, 7 + Math.random() * 2, Math.sin(a) * 6), own); this.projectiles[this.projectiles.length - 1].w = W; }
+    this.explode(at, p.cosmetic ? 0 : small ? W.splash * 0.35 : W.splash, (small ? 3 : W.radius) * (1 + 0.2 * (this.augs.blast || 0)), own, hitEnt);
+    if (!small && W.cluster) for (let k = 0; k < W.cluster; k++) { const a = (k / W.cluster) * Math.PI * 2 + Math.random(); this.spawnProjectile('spudlet', at.clone().setY(at.y + 0.6), new THREE.Vector3(Math.cos(a) * 6, 7 + Math.random() * 2, Math.sin(a) * 6), own, p.cosmetic); this.projectiles[this.projectiles.length - 1].w = W; }
     this._removeProj(this.projectiles.indexOf(p));
   }
   _removeProj(i) { this.scene.remove(this.projectiles[i].mesh); this.projectiles.splice(i, 1); }
@@ -547,13 +662,14 @@ export class Game {
       if (e === P) {
         // self-inflicted explosive damage is never multiplied (half splash, base values)
         const self = source === P ? 0.5 : 1;
-        this.damage(P, dmg * fall * self, { source: source === P ? null : source, from: pos, kind: 'explosion', dir, knock: 9 * fall });
+        this.damage(P, dmg * fall * self, { source: source === P ? null : source, from: pos, kind: 'explosion', dir, knock: 9 * fall, selfBlast: source === P });
         if (source === P) { P.vel.addScaledVector(dir, 7 * fall); P.vel.y += 5 * fall; P.grounded = false; } // rocket-jump
       } else this.damage(e, dmg * fall, { source, kind: 'explosion', part: 'body', dir });
     }
     if (source === P && this.stats && this.stats.kills - killsBefore >= 2) this.hud.addStyle(80, `SPLASH ×${this.stats.kills - killsBefore}`);
   }
   addHazardRing(center, maxR, speed, dmg, source) {
+    if (this.net && this.net.isHost) this.net.ring(center, maxR, speed, dmg);   // each player dodges (or eats) the shockwave on their own machine
     const mesh = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64), this.pickupMats.ring.clone()); mesh.rotation.x = -Math.PI / 2; mesh.position.set(center.x, 0.12, center.z); this.scene.add(mesh);
     this.hazards.push({ c: center, r: 0.5, maxR, speed, dmg, source, mesh, hit: false });
   }
@@ -594,11 +710,16 @@ export class Game {
     if (this.state === 'playing' && (A.pause || A.padPause)) this.pause();
     else if (this.state === 'paused' && A.pause && this.input.lastDevice === 'kbm') this.resume();
     if (this.state === 'playing') {
-      let dt = rawDt; if (this.stopT > 0) { this.stopT -= rawDt; dt = rawDt * 0.06; }
+      let dt = rawDt; if (this.stopT > 0) { this.stopT -= rawDt; dt = rawDt * (this.net ? 0.35 : 0.06); }   // co-op: no near-freeze hit-stop, the others keep moving
       this._play(dt, rawDt, A);
+    } else if (this.live) {
+      this._play(rawDt, rawDt, neutral());   // co-op: the menu is open but the world (and the others) keep going
     } else if (this.state === 'paused' || this.state === 'resuming' || this.state === 'augment' || this.state === 'gameover') {
       // world frozen; keep rendering
     }
+    this.keeper.update(rawDt);
+    if (this.voice) this.voice.update(this.state === 'playing' ? A : null, this.net ? this.net.remotes : null);
+    if (this.net && !this.live) this.net.idle(rawDt);   // lobby / game over: heartbeat and drop-outs
     // background streaming (small budget, paused during heavy combat)
     if (this.frame % 2 === 0) { this.loader.tick(this.state === 'title' ? 10 : 4); if (this.frame % 30 === 0) this._bgStatus(); }
     const sm = $('streammsg'); if (sm) sm.classList.toggle('hidden', !(this.state === 'playing' && this.loader.iters && Object.keys(this.loader.iters).length && !this.loader.paused));
@@ -673,11 +794,13 @@ export class Game {
     for (let i = this.bots.length - 1; i >= 0; i--) if (this.bots[i].gone) { const b = this.bots[i]; this.bots.splice(i, 1); const j = this.entities.indexOf(b); if (j >= 0) this.entities.splice(j, 1); }
     this._updateProjectiles(dt); this._updateHazards(dt); this._updatePickups(dt);
     this.mode.update(dt);
+    if (this.net) { this.net.update(dt); this.team.update(rawDt); }
     this.fx.update(dt, this.world); this.hud.update(rawDt);
     if (this.mode.kind === 'ffa') this.hud.scoreboard(A.scoreboard, this.mode.standings());
     // camera
     const cam = this.camera; this.trauma = Math.max(0, this.trauma - rawDt * 1.6); const sh = this.trauma * this.trauma; const tt = performance.now() * 0.001;
     cam.position.set(P.pos.x, P.pos.y + P.eye, P.pos.z);
+    if (P.coopDead && this.net) return this._spectate(rawDt);
     const bob = P.grounded && !P.sliding ? Math.sin(this.vm.state.bobT) * 0.025 * Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 6) * (1 - this.vm.state.ads * 0.8) : 0;
     cam.position.y += bob - P.landT * 0.06; P.landT *= Math.exp(-rawDt * 8);
     cam.rotation.set(P.pitch + sh * 0.05 * Math.sin(tt * 37), P.yaw + sh * 0.05 * Math.sin(tt * 41 + 1), sh * 0.06 * Math.sin(tt * 29 + 2) + (P.sliding > 0 ? 0.06 : 0));
@@ -686,6 +809,20 @@ export class Game {
     cam.fov += (target - cam.fov) * Math.min(1, rawDt * 14); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     this.vm.update(rawDt, { ads: A.aim && P.alive && P.sliding <= 0 && this.vm.state.sprint < 0.5, moving: Math.hypot(P.vel.x, P.vel.z) > 0.5, speed: Math.hypot(P.vel.x, P.vel.z) / 6, sprint: A.sprint && A.moveY < -0.3 && !A.aim && P.grounded && !P.sliding && P.crouchAmt < 0.5, lookDX: A.rawDX, lookDY: A.rawDY, grounded: P.grounded, sliding: P.sliding > 0, reloadT: P.reloadT, reloadDur: P.reloadDur, swapT: P.swapT, swapDur: P.swapDur, loaded: !P.ammo.rl || P.ammo.rl.mag > 0 });
     this.world.followShadow(P.pos); this.audio.setListener(cam.position, P.yaw);
+  }
+  // Bled out in co-op: watch a teammate who is still standing, from just behind their shoulder, until the next round.
+  _spectate(dt) {
+    const cam = this.camera, R0 = this.specTarget, ok = (r) => r && r.got && !r.dead;
+    let R = ok(R0) ? R0 : [...this.net.remotes.values()].find(ok) || null;
+    if (this.lastA && this.lastA.firePressed) { const list = [...this.net.remotes.values()].filter(ok); if (list.length) R = list[(list.indexOf(R) + 1) % list.length]; }
+    this.specTarget = R; if (!R) return;
+    const yaw = R.visYaw, back = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(2.6);
+    const want = R.vis.clone().add(back).add(new THREE.Vector3(Math.cos(yaw) * 0.6, R.downed ? 1.4 : 2.1, -Math.sin(yaw) * 0.6));
+    const eye = R.eyePos(new THREE.Vector3()); const h = this.world.raycast(eye, want.clone().sub(eye).normalize(), want.distanceTo(eye));
+    if (h) want.copy(eye).addScaledVector(want.clone().sub(eye).normalize(), Math.max(0.3, h.t - 0.25));   // keep the camera out of walls
+    cam.position.lerp(want, Math.min(1, dt * 8)); cam.lookAt(eye.x - Math.sin(yaw) * 6, eye.y - 0.4 + Math.sin(R.pitch) * 3, eye.z - Math.cos(yaw) * 6);
+    cam.fov += (this.settings.fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    this.world.followShadow(R.vis); this.audio.setListener(cam.position, yaw);
   }
   // Dynamic resolution: drop render scale when frames run long, recover when there's headroom.
   // Only steps every ~1.5 s so it never pumps; never goes below 55% of the quality cap.

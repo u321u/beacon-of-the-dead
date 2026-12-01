@@ -35,7 +35,7 @@ export class Loader {
       yield* compile(['bloater', 'runt', 'diver'].map((kind) => new Zombie(g, { hp: 100, gait: 'walk', kind }).rig));
       yield { vm: true, label: 'Viewmodel' };
     })();
-    if (stage === 'sfx') return (function* () { for (const grp of ['core', 'undead']) for (const n of g.audio.synthGroup(grp)) yield `Audio: ${n}`; })();
+    if (stage === 'sfx') return (function* () { for (const grp of ['core', 'undead', 'coop']) for (const n of g.audio.synthGroup(grp)) yield `Audio: ${n}`; })();
     if (stage === 'robots') return (function* () { for (const n of g.audio.synthGroup('robots')) yield n; yield* compile([buildHumanoid('robot')]); })();
     if (stage === 'dogs') return (function* () { for (const n of g.audio.synthGroup('dogs')) yield n; yield* compile(houndReady() ? [buildFleshHound(0), buildFleshHound(1)] : [buildRobotDog()]); })();
     if (stage === 'exo') return (function* () { for (const n of g.audio.synthGroup('exo')) yield n; yield* compile([buildHumanoid('exo'), buildHumanoid('boss')]); })();

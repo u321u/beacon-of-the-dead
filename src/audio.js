@@ -203,6 +203,18 @@ const RECIPES = {
     boss_roar: () => { let ph = 0, ph2 = 0; return new Buf(2.4).add((t) => { ph += 2 * Math.PI * (55 + 20 * Math.sin(t * 7)) / SR; ph2 += 2 * Math.PI * (880 + 300 * Math.sin(t * 3)) / SR; return Math.tanh(Math.sin(ph) * 4) * 0.7 + Math.sin(ph2) * 0.15; }).mix(noiseBuf(2.4, 123, () => 0.5).lp(900), 0.6).add((t) => 0, 0).norm(0.8).fade(0.4); },
     stomp: () => new Buf(1.5).mix(sweep(1.5, 70, 20, 0.5, 4), 1.5).mix(noiseBuf(1.5, 124, (t) => env(t, 0.002, 0.3)).lp(500), 1).mix(noiseBuf(1.5, 125, (t) => env(t, 0.001, 0.04)).hp(1000), 0.5).drive(2).norm(1).fade(0.3),
   },
+  // co-op and the Keeper: an open-hand slap, the radio squelch, and eight grumbled syllables the Keeper talks in
+  coop: {
+    slap: () => new Buf(0.32).mix(noiseBuf(0.32, 301, (t) => env(t, 0.0004, 0.012)).hp(1400), 1.4).mix(bandpass(noiseBuf(0.32, 302, (t) => env(t, 0.001, 0.035)), 1900, 2.2), 2.2)
+      .mix(sweep(0.32, 180, 70, 0.05, 25), 0.7).drive(2.2).norm(0.95).fade(0.05),
+    radio_on: () => new Buf(0.14).mix(bandpass(noiseBuf(0.14, 303, (t) => env(t, 0.002, 0.04)), 2200, 1.5), 1.5).add((t) => Math.sin(2 * Math.PI * 1150 * t) * env(t, 0.002, 0.03) * 0.25).hp(400).drive(1.8).norm(0.5),
+    ...Object.fromEntries([[730, 1090, 2440], [570, 840, 2410], [300, 870, 2240], [530, 1840, 2480], [640, 1190, 2390], [450, 1030, 2380], [390, 1990, 2550], [600, 950, 2300]].map((F, i) => [`kp${i}`, () => {
+      const d = 0.13 + (i % 3) * 0.025; const f0 = 96 - (i % 4) * 5;
+      const v = voice(d, 310 + i, f0, f0 - 12, [[F[0], 5, 1], [F[1], 7, 0.7], [F[2], 9, 0.25]], (t) => env(t, 0.012, d * 0.55) * Math.min(1, (d - t) / 0.02), 0.55);
+      if (i % 2) v.mix(noiseBuf(d, 330 + i, (t) => env(t, 0.001, 0.012)).hp(2500), 0.35);   // a consonant click on some syllables
+      return v.hp(320).lp(3100).drive(2.6).norm(0.62);
+    }])),
+  },
 };
 
 // ---------- Music ----------
