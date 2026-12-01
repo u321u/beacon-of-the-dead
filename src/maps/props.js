@@ -8,7 +8,7 @@ import { standardizeScene } from '../matnorm.js';
 // Missing files are skipped, so a map still builds with its primitive stand-ins.
 // ---------------------------------------------------------------------------
 const CACHE = {};
-export async function preloadProps(names = [...(LAYOUT.props || []), 'crate_body', 'crate_lid', 'press_body', 'press_head', 'perk_kiosk', ...(LAYOUT.kiosks || []).map(([id]) => 'perk_' + id)]) { // + the Salvage Crate, Reforge Press and perk machines (each perk's own, the shared v2 as fallback), on every map
+export async function preloadProps(names = [...(LAYOUT.props || []), 'crate_v3', 'press_body', 'press_head', 'perk_kiosk', ...(LAYOUT.kiosks || []).map(([id]) => 'perk_' + id)]) { // + the Salvage Crate (sea chest), Reforge Press and perk machines
   if (!names.length) return;
   const L = (await import('../gltf.js')).gltfLoader();   // KTX2 + meshopt aware
   await Promise.all(names.map(async (n) => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## Sea-chest Salvage Crate (branch `crate`, built on `coop`)
+- New mystery box model: a barnacled sea chest dredged out of the harbor (`tools/blender/make_crate_v3.py`, shared `kitlib.py`; built following the installed hard-surface / materials / export-pipeline skills: primary forms first, plank seams and iron bands as panel breaks, bevelled edges, one baked colour / normal / ORM set).
+  - Oak planks with plank seams, iron wrap straps and rim bands, brass corner caps with green patina, rope handles through iron eyes, a draped length of anchor chain, kelp and barnacles on the lower corners, a domed lid with iron bands and rivets, a hasp and padlock with a glowing keyhole, a glowing anchor in the lid.
+  - 19,580 triangles, `public/models/props/crate_v3.glb` 1.1 MB (one Blender process, 1 min 48 s, 6.8 GB free).
+- Hookup: the lid parts are modelled about the hinge, so the existing open / roll / reveal / sink animations run unchanged. The SALVAGE label sits on the chest's front nameboard. The old code-built crate stays as the fallback if the model is missing.
+  - The green locator beam now starts above the lid (it swallowed the chest up close), and the inner glow sits just under the rim so the open chest glows from inside.
+- Tested in a round (production build, real GPU), 3 pulls each on The Terminal, Ashfall Depot, Blackwood Museum and Saltmarrow Lighthouse: pays 950, lid opens, 13 guns roll through, reveal, take, fire; legendary pull turns gold. No errors.
+- Shipped download: 37.7 → 38.4 MB total.
+
 ## Co-op, 2 to 4 players (branch `coop`)
 - **Menu:** the title has SOLO (offline, unchanged) and CO-OP. CO-OP: type a name, then HOST A GAME (gives a 5-letter join code) or type a code and JOIN. Lobby shows up to 4 players; the host can remove someone and presses START GAME.
   - A friend on a different map is reloaded onto the host's map and rejoins by itself.

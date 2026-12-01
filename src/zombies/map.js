@@ -243,8 +243,21 @@ export class ZombieMap {
     const glowMat = this.M.glowG.clone(); // own material: turns gold on a legendary pull, with the beam
     // Blender model (tools/blender/build_crate.py): riveted steel-framed plank trunk + hinged armoured lid; the old
     // code-built cache below stays as the fallback when the GLBs are missing
-    const cb = propClone('crate_body'), cl = propClone('crate_lid');
-    if (cb && cl) {
+    const cb = propClone('crate_body'), cl = propClone('crate_lid'), v3 = propClone('crate_v3');
+    let stenZ = 0.49;
+    if (v3) {
+      // v3 (tools/blender/make_crate_v3.py): barnacled sea chest, one baked material; its lid nodes (anim_lid__*) are
+      // modelled about the hinge, so they move into the lid pivot and the open / roll / reveal code runs unchanged
+      this.crateLid = new THREE.Group(); this.crateLid.position.set(0, 0.75, -0.475); grp.add(this.crateLid);
+      const lid = [];
+      v3.traverse((o) => {
+        if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.name === 'kiosk_glow') o.material = glowMat;
+          else if (o.material.name === 'kiosk_surface' && !o.material.aoMap) { o.material.aoMap = o.material.metalnessMap; o.material.aoMapIntensity = 1; } }
+        if (/^anim_lid__/.test(o.name)) lid.push(o);
+      });
+      for (const o of lid) { o.parent.remove(o); o.position.set(0, 0, 0); this.crateLid.add(o); }
+      grp.add(v3); stenZ = 0.528;   // label sits on the chest's front nameboard
+    } else if (cb && cl) {
       const vc = { vertexColors: true };
       const CM = { steel: pbr('metal_plate', 0.8, { ...vc, color: '#7a7c80', metalness: 0.7 }), rust: pbr('rusty_metal_02', 1.2, { ...vc, metalness: 0.5 }),
         wood: pbr('brown_planks_04', 1.4, vc), woodDark: pbr('brown_planks_04', 1.4, { ...vc, color: '#5a4a3c' }),
@@ -269,9 +282,10 @@ export class ZombieMap {
     put(this.crateLid, rbox(1.2, 0.03, 0.6, 0.01, F.panel), 0, 0.11, 0.475);
     put(this.crateLid, box(1.0, 0.035, 0.035, mint), 0, 0.11, 0.475); put(this.crateLid, box(0.035, 0.035, 0.45, mint), 0, 0.11, 0.475);
     }
-    const sten = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.38), new THREE.MeshBasicMaterial({ map: label('SALVAGE', '950', '#5affc0', 'rgba(0,0,0,0)'), transparent: true, toneMapped: false })); sten.position.set(0, 0.42, 0.49); grp.add(sten);
-    this.crateGlow = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, 0.8), glowMat); this.crateGlow.position.y = 0.76; grp.add(this.crateGlow); // own materials: they turn gold on a legendary pull
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 60, 16, 1, true), this.M.beam.clone()); beam.position.y = 30; grp.add(beam); this.crateBeam = beam;
+    const sten = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.38), new THREE.MeshBasicMaterial({ map: label('SALVAGE', '950', '#5affc0', 'rgba(0,0,0,0)'), transparent: true, toneMapped: false })); sten.position.set(0, 0.4, stenZ); grp.add(sten);
+    this.crateGlow = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, 0.8), glowMat); this.crateGlow.position.y = 0.76; grp.add(this.crateGlow);
+    if (v3) { this.crateGlow.position.y = 0.735; this.crateGlow.scale.set(1.08, 0.4, 1.12); }   // sea chest: a glowing floor just under the rim, seen when the lid opens // own materials: they turn gold on a legendary pull
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 60, 16, 1, true), this.M.beam.clone()); beam.position.y = v3 ? 31.4 : 30; grp.add(beam); this.crateBeam = beam;   // sea chest: the beam starts above the lid so it never hides the chest
     this.crateCol = { glow: this.crateGlow.material.emissive ? this.crateGlow.material.emissive.clone() : null, beam: this.crateBeam.material.color.clone() };
     this.crateModels = {}; for (const id of new Set(CRATE_POOL)) { const m = worldWeaponModel(id); m.visible = false; m.rotation.y = Math.PI / 2; m.position.y = 1.05; grp.add(m); this.crateModels[id] = m; }
     const anchor = new THREE.Group(); const ac = new THREE.MeshStandardMaterial({ color: '#4a4a46', metalness: 0.8, roughness: 0.5 });
