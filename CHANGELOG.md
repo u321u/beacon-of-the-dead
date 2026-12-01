@@ -1,5 +1,25 @@
 # Changelog
 
+## Release candidate (branch `release-candidate`, 2026-12-01)
+
+Built from `master` (which already contains `game-fixes`), with these finished branches merged in:
+
+| Branch | What it brings |
+|---|---|
+| `legal-audit` | LICENSES.md, original names and look |
+| `gun-upgrade` | Blender gun pass, upgrade glow and upgraded shot sounds |
+| `perk-detail` | Includes `perk-machines`: eight separate, detailed perk machines |
+| `load-time` | Faster loading and compressed shipped assets |
+
+- **Conflicts:** one, in the weapon loader. It now uses the shared meshopt/KTX2-aware loader and keeps the gun-upgrade per-gun maps.
+- **Not merged yet:** `gun-detail` and `crate-rebuild` are still work in progress.
+- **Tested on the compressed production build, real GPU:**
+  - A full round 1 to round 2 on all 4 maps: 6 kills each, no errors.
+  - All 8 perks buy and apply.
+  - The crate opens and gives working weapons.
+  - The frame rate matches `master`: Blackwood Museum 48–49 vs 48–53 FPS, The Terminal 47 vs 46.
+
+
 ## Load time (branch `load-time`, 2026-12-01)
 
 Goal: title screen and any map playable in about 10 s on the test laptop (AMD Radeon integrated graphics, Windows 11),
