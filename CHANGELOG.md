@@ -1,6 +1,29 @@
 # Changelog
 
-## Stopped here (branch `coop`, 2026-12-01)
+## Co-op, 2 to 4 players (branch `coop`)
+- **Menu:** the title has SOLO (offline, unchanged) and CO-OP. CO-OP: type a name, then HOST A GAME (gives a 5-letter join code) or type a code and JOIN. Lobby shows up to 4 players; the host can remove someone and presses START GAME.
+  - A friend on a different map is reloaded onto the host's map and rejoins by itself.
+  - Free: PeerJS's public matchmaking server only introduces the players; play is peer to peer (PeerJS's free relay if a direct path is blocked).
+- **How it runs:** the host runs the world (zombies, hounds, boss, rounds, power-ups) and sends snapshots 15 times a second. Joiners show copies and send their hits to the host, which pays the points.
+  - Shared: doors, power, traps, beacons, reactor, barriers, the crate (the opener's roll is shown to everyone; only the opener can take the gun), the hidden song, power-ups (any player grabs; everyone gets the effect).
+  - Personal: perks, wall guns, ammo lockers, the reforge press.
+  - Gas, traps and the boss shockwave hurt whoever stands in them.
+- **Scaling (co-op only):** zombies +50% count and +20% health per extra player, up to +25% more on the field at once per extra player; boss +50% health per extra player. Solo numbers unchanged.
+- **Downed:** in co-op you are not out at 0 health. You go down with your sidearm and a 30-second bleed-out bar. A teammate holds Use next to you for 1.5 s: a **slap revive** (open-hand swing in first person, the teammate's arm swings in third person, a slap sound, your camera jolts) gets you up with 60% health and your perks. Bleed out: watch a teammate (fire switches who) and come back next round, perks lost, guns kept. Everyone down = game over for everyone. Second Wind still works and can also be slapped.
+- **The Keeper:** subtitled roast lines over a crackly radio (synthesized grumble voice, no recordings) when you or a teammate go down, get slapped up, bleed out, blow yourself up, every 5th round and at game over. Solo too. Settings > Keeper roasts turns him off.
+- **Proximity voice chat:** free WebRTC calls between every pair of players. Full volume within 4 m, fading out by 30 m, panned left/right; the lobby and bled-out players sound like a radio. Settings: Push to talk (B, rebindable), Open mic, Off; voice volume. Talking teammates get a speaker icon by their name.
+- **HUD:** teammate panel (name, health, points, DOWN timer, OUT), name tags over teammates, a DOWN · REVIVE marker, revive progress bar.
+- **Pause in co-op** opens the menu but the game keeps running; QUIT becomes LEAVE GAME. After game over the host can PLAY AGAIN with the same crew. A host leaving sends everyone back to the co-op screen with the reason. Co-op best scores are kept apart from solo.
+- **Desktop (Steam) build:** microphone allowed (audio only) for voice chat.
+- **Tests (production build, real GPU):**
+  - Solo round 1 → 2 on all 4 maps: 6 kills each as before, no errors.
+  - 2-player test, 30 checks each, all pass on The Terminal, Ashfall Depot, Blackwood Museum and Saltmarrow Lighthouse: join code, lobby, round sync, joiner kills and points, voice call, down + slap revive, power-up grab, shared gate, power, crate roll/take, 30 s bleed-out, respawn next round, game over for both.
+  - 4-player test, 12 checks each, all pass on all 4 maps: joiner on another map auto-switches and rejoins, scaling (15 zombies at 160 health vs solo 6 at 100), hound round seen by all, boss bar and victory for all, a player dropping out, the host leaving.
+  - Desktop build hosting a browser player and the reverse: both reach round 2 with kills, points and voice.
+  - Fixed during testing: name tags were too small to read; a player whose machine froze compiling hound models was dropped (now the timeout is 20 s and a machine that froze itself does not drop the others).
+- **Noticed, not changed:** on The Terminal a plain white box and white scraps lie by the Checkpoint 3 sign (also in solo; a map prop).
+
+## Co-op plan (written 2026-12-01, before the build)
 - Work was stopped on request at a safe point.
 - **Done on this branch so far:** PeerJS 1.5.5 (MIT) added as the peer-to-peer library. Its free public signaling server answered from here. No game code has changed yet.
 - **Next: co-op milestone 1.**

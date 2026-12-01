@@ -203,6 +203,7 @@ export class Game {
   }
   // the session ended from the other side (host left, connection lost, removed)
   coopEnded(why) {
+    console.warn('[coop] session ended:', why, 'state', this.state);
     const playing = this.state !== 'title'; this.leaveCoop();
     if (playing) this.toTitle();
     this.menuReturn = 'title'; this._coopScreen(`<span class="bad">${why}</span>`);

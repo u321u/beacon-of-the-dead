@@ -72,7 +72,7 @@ export class CoopSession {
   }
   _dropClient(pid) {
     if (pid === undefined || !this.conns.has(pid)) return;
-    const c = this.conns.get(pid); this.conns.delete(pid); this.lastHeard.delete(pid); try { c.close(); } catch {}
+    console.warn('[coop] dropping player', pid); const c = this.conns.get(pid); this.conns.delete(pid); this.lastHeard.delete(pid); try { c.close(); } catch {}
     const r = this.roster.find((x) => x.pid === pid); this.roster = this.roster.filter((x) => x.pid !== pid);
     this.broadcast({ t: 'left', pid }); this._rosterChanged();
     this.onLeave && this.onLeave(pid, r ? r.name : 'A player');
@@ -114,8 +114,11 @@ export class CoopSession {
   sendTo(pid, m) { const c = this.conns.get(pid); if (c && c.open) try { c.send(m); } catch (e) { console.warn('[coop] send failed', e); } }
   broadcast(m, except = -1) { if (!this.isHost) return; for (const [pid, c] of this.conns) if (pid !== except && c.open) try { c.send(m); } catch (e) { console.warn('[coop] send failed', e); } }
   // silence check: a peer that went quiet for this long is treated as gone (state messages flow 20 times a second)
-  checkTimeouts(ms = 10000) {
+  checkTimeouts(ms = 20000) {
     const now = performance.now();
+    // this machine just froze (a shader compile, a hidden tab): the others' messages are queued, not missing
+    if (this._lastCheck && now - this._lastCheck > 2500) for (const k of this.lastHeard.keys()) this.lastHeard.set(k, now);
+    this._lastCheck = now;
     if (this.isHost) { for (const [pid, t] of [...this.lastHeard]) if (now - t > ms) this._dropClient(pid); }
     else if (this.lastHeard.has(0) && now - this.lastHeard.get(0) > ms) this._ended('Lost the connection to the host.');
   }
