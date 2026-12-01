@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { fabricTexture, metalTexture, redDotReticle } from './textures.js';
+import { fabricTexture, metalTexture, redDotReticle, gunDetailNormals } from './textures.js';
 import { camoFor } from './progression.js';
 // knife swing timing and key poses for the free hand (position, rotation in the view-model's space)
 export const MELEE_T = 0.42, MELEE_HIT = 0.11;   // whole swing; when the blade connects (mid-slash)
@@ -107,6 +107,13 @@ function vmMats() {
     brass: new THREE.MeshStandardMaterial({ color: '#b8893a', roughness: 0.3, metalness: 0.9 }),
     shell: new THREE.MeshStandardMaterial({ color: '#8a1e18', roughness: 0.5 }),
   };
+  // fine surface detail (tiling normal maps on the box-projected UVs): brushed metal, polymer stippling, grain
+  const dn = gunDetailNormals();
+  VM.gun.normalMap = dn.brushed; VM.gun.normalScale.set(0.35, 0.35);
+  VM.gunDark.normalMap = dn.brushed; VM.gunDark.normalScale.set(0.22, 0.22);
+  VM.polymer.normalMap = dn.stipple; VM.polymer.normalScale.set(0.38, 0.38);
+  VM.fde.normalMap = dn.grain; VM.fde.normalScale.set(0.35, 0.35);
+  for (const k in VM) VM[k].userData.key = k;   // per-gun copies (baked maps) keep the key, so camo / finish swaps find them
   return VM;
 }
 
@@ -532,13 +539,27 @@ const GLB = {};
 const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms'];
 export async function preloadWeapons(vm) {
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); const L = new GLTFLoader();
-  await Promise.all(MODELLED.map(async (n) => { try { GLB[n] = (await L.loadAsync(`/models/weapons/${n}.glb`)).scene; } catch (e) { console.warn(`weapon model ${n} unavailable`, e); } }));
+  const T = new THREE.TextureLoader();
+  await Promise.all(MODELLED.map(async (n) => {
+    try { GLB[n] = (await L.loadAsync(`/models/weapons/${n}.glb`)).scene; } catch (e) { console.warn(`weapon model ${n} unavailable`, e); }
+    // per-gun baked map (tools/blender/upgrade_guns.py): R ambient occlusion, G roughness, B metalness, on the 2nd UV set
+    if (n !== 'arms' && GLB[n]) try { const t = await T.loadAsync(`/models/weapons/${n}_maps.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 4; GUNMAPS[n] = t; } catch { /* no map: shared materials */ }
+  }));
   vm?.buildGuns(); // the viewmodel was built before boot: rebuild it with the models
 }
-function useMats(o, m) { o.traverse((c) => { if (c.isMesh && m[c.material.name]) c.material = m[c.material.name]; }); return o; }
+const GUNMAPS = {}, GUNMATS = {};
+// the shared material, or (when the gun has a baked map and the mesh carries its UVs) that gun's copy of it with the map
+function gunMat(id, base, mesh) {
+  const map = GUNMAPS[id]; if (!map || !mesh.geometry.attributes.uv1 || base.transparent) return base;
+  const k = id + ':' + base.userData.key; if (GUNMATS[k]) return GUNMATS[k];
+  const c = base.clone(); c.aoMap = map; c.aoMapIntensity = 1; c.roughnessMap = map; c.metalnessMap = map;
+  c.roughness = Math.min(1, base.roughness / 0.85);   // the map's G averages ~0.85: keep the overall finish where it was
+  return (GUNMATS[k] = c);
+}
+function useMats(o, m, id) { o.traverse((c) => { if (c.isMesh && m[c.material.name]) c.material = gunMat(id, m[c.material.name], c); }); return o; }
 function gunModel(id, m) {
   const g = BUILDERS[id](m); if (!GLB[id]) return bakeGun(g);
-  const out = useMats(GLB[id].clone(), m); g.updateMatrixWorld(true);
+  const out = useMats(GLB[id].clone(), m, id); g.updateMatrixWorld(true);
   // the see-through optic glass and reticle stay procedural (transparent, on the exact sight axis)
   const keep = []; g.traverse((o) => { if (o.isMesh && (o.material === m.lens || o.material === m.dot)) keep.push(o); });
   for (const o of keep) { o.matrixWorld.decompose(o.position, o.quaternion, o.scale); out.add(o); }
@@ -547,13 +568,38 @@ function gunModel(id, m) {
 }
 export function worldWeaponModel(id) { const g = gunModel(id, vmMats()); g.scale.setScalar(1.5); g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return g; }
 let CAMO;
+// Upgraded ("reforged") guns: dark metal with a glowing hex circuit that breathes, a rim glow on the silhouette and
+// an energy wave that runs stock -> muzzle. One shared material (one shader); emissive peaks pass the bloom threshold
+// on high quality. No lights are added (a new light recompiles every lit material: that was the power-up freeze).
+const CAMO_KEYS = new Set(['gun', 'polymer', 'rocketTube', 'fde']);
+const CAMO_U = { uTime: { value: 0 }, uGlow: { value: new THREE.Color('#3fe8e0') } };
 function camoMat() {
   if (CAMO) return CAMO;
-  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 128, 128);
-  x.strokeStyle = '#3ff'; x.lineWidth = 2; const r = 12;
-  for (let row = -1; row < 8; row++) for (let col = -1; col < 8; col++) { const cx = col * r * 1.75 + (row % 2) * r * 0.87, cy2 = row * r * 1.5; x.beginPath(); for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI * 2 + Math.PI / 6; if (k) x.lineTo(cx + Math.cos(a) * r, cy2 + Math.sin(a) * r); else x.moveTo(cx + Math.cos(a) * r, cy2 + Math.sin(a) * r); } if (Math.random() < 0.6) x.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
-  CAMO = new THREE.MeshStandardMaterial({ color: '#1b2a30', metalness: 0.7, roughness: 0.3, emissive: '#3fe8e0', emissiveMap: t, emissiveIntensity: 0.55, envMapIntensity: 0.7 });
+  // seamless hex lattice: period 6 columns x 4 rows, every cell drawn with its wrapped copies; ~60% of edges lit
+  const r = 12, W = Math.round(6 * r * 1.75), H = Math.round(4 * r * 1.5);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#fff'; x.lineWidth = 2; x.shadowColor = '#fff'; x.shadowBlur = 3; let s = 9;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 6; col++) {
+    const cx = col * r * 1.75 + (row % 2) * r * 0.87, cy = row * r * 1.5;
+    for (let k = 0; k < 6; k++) { if (rnd() > 0.6) continue; const a0 = k / 6 * Math.PI * 2 + Math.PI / 6, a1 = a0 + Math.PI / 3;
+      for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) { x.beginPath(); x.moveTo(cx + ox + Math.cos(a0) * r, cy + oy + Math.sin(a0) * r); x.lineTo(cx + ox + Math.cos(a1) * r, cy + oy + Math.sin(a1) * r); x.stroke(); } }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3 * W / H); t.colorSpace = THREE.SRGBColorSpace;
+  CAMO = new THREE.MeshStandardMaterial({ color: '#141c22', metalness: 0.75, roughness: 0.28, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1, envMapIntensity: 0.7 });
+  CAMO.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, CAMO_U);
+    sh.vertexShader = 'varying vec3 vCamoPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCamoPos = position;');
+    sh.fragmentShader = 'varying vec3 vCamoPos;\nuniform float uTime;\nuniform vec3 uGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float camoPulse = 0.72 + 0.28 * sin( uTime * 3.6 );
+      float camoRim = pow( 1.0 - clamp( abs( dot( normal, normalize( vViewPosition ) ) ), 0.0, 1.0 ), 2.4 );
+      float camoHead = fract( uTime * 0.55 ) * 1.4 - 0.45;                                  // the wave, stock (+z) -> muzzle (-z)
+      float camoWave = exp( -pow( ( -vCamoPos.z - camoHead ) * 11.0, 2.0 ) );
+      float camoFlick = 0.88 + 0.12 * sin( uTime * 21.0 + vCamoPos.z * 37.0 );
+      totalEmissiveRadiance *= uGlow * ( 1.1 + 0.9 * camoPulse ) * ( 1.0 + camoWave * 1.5 );   // circuit lines breathe, flare as the wave passes
+      totalEmissiveRadiance += uGlow * ( camoRim * 1.3 * camoPulse + camoWave * 0.9 ) * camoFlick;`);
+  };
+  CAMO.customProgramCacheKey = () => 'camoGlow2';
   return CAMO;
 }
 
@@ -616,10 +662,10 @@ export class Viewmodel {
   }
   setWeapon(id, up = false) {
     for (const k in this.models) this.models[k].visible = k === id; this.cur = id; this.curUp = up;
-    const camo = camoMat(); const MM = vmMats(); const fin = !up && camoFor(id); // earned finish (progression); reforged guns keep the reforge camo
+    const camo = camoMat(); const fin = !up && camoFor(id); // earned finish (progression); reforged guns keep the reforge camo
     this.models[id].traverse((o) => {
       if (!o.isMesh) return; if (o.userData.base === undefined) o.userData.base = o.material; const b = o.userData.base;
-      if (up && (b === MM.gun || b === MM.polymer || b === MM.rocketTube || b === MM.fde)) o.material = camo;
+      if (up && CAMO_KEYS.has(b.userData.key)) o.material = camo;   // by key: per-gun copies (baked maps) count too
       else if (fin && b.color && !b.transparent && !(b.emissiveIntensity > 1)) o.material = o.userData['fin_' + fin.id] || (o.userData['fin_' + fin.id] = finishMat(b, fin)); // one tinted copy per part per finish, reused on every swap
       else o.material = b;
     });
@@ -676,7 +722,7 @@ export class Viewmodel {
     if (ud.pump) { s.pump = Math.max(0, s.pump - dt * 5.5); const k = s.pump > 0 ? Math.sin((1 - s.pump) * Math.PI) : 0; ud.pump.position.z = -0.32 + k * 0.07; this.lArm.position.z = this.gp.l[2] + k * 0.07 + (p.reloadT > 0 ? 0.1 : 0); }
     if (ud.warhead) ud.warhead.visible = p.loaded;
     if (ud.core) ud.core.material.emissiveIntensity = 0.9 + Math.sin(performance.now() * 0.012) * 0.4;
-    if (CAMO) CAMO.emissiveMap.offset.y = (performance.now() * 0.00008) % 1;
+    if (CAMO) { const t = performance.now() * 0.001; CAMO.emissiveMap.offset.y = (t * 0.08) % 1; CAMO_U.uTime.value = t; CAMO_U.uGlow.value.setHSL(0.5 + 0.06 * Math.sin(t * 0.6), 0.85, 0.55); }   // cyan drifting toward blue and back
     // free-hand actions (melee / grenade)
     const fh = this.lHandFree;
     if (s.melee > 0) {

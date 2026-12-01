@@ -49,6 +49,17 @@ function metal(dur, base, seed, decay) {
   const r = rnd(seed); const parts = [1, 2.76, 5.4, 8.93, 13.3].map((m) => [base * m * (0.97 + r() * 0.06), r() * 6]);
   return new Buf(dur).add((t) => { let s = 0; for (let k = 0; k < parts.length; k++) s += Math.sin(2 * Math.PI * parts[k][0] * t + parts[k][1]) / (k + 1); return s * env(t, 0.001, decay); });
 }
+function upShot(dur, seed, o) {
+  const [z0, z1] = o.zing, [t0, t1] = o.thump; let ph = 0, ph2 = 0;
+  const zing = new Buf(dur).add((t) => { const f = z1 + (z0 - z1) * Math.exp(-t * 22); ph += 2 * Math.PI * f * (1 + 0.035 * Math.sin(t * 2 * Math.PI * 38)) / SR; ph2 += 2 * Math.PI * f * 1.503 / SR;
+    return (Math.sin(ph) + 0.45 * Math.sign(Math.sin(ph2)) * 0.5) * env(t, 0.0015, 0.09); });
+  const r = rnd(seed * 97 + 5); let hold = 0, k = 0;   // crackle: sample-and-hold bursts, like arcing electricity
+  const crackle = new Buf(dur).add((t, i) => { if (i % Math.floor(SR / 2600) === 0) { hold = r() * 2 - 1; k = r() < 0.35 ? 1 : 0.15; } return hold * k * env(t, 0.002, 0.05); }).hp(900);
+  const snap = noiseBuf(dur, seed + 40, (t) => env(t, 0.0004, 0.01)).hp(2400);
+  return new Buf(dur).mix(sweep(dur, t0, t1, 0.11, 24), 1.3).mix(zing, 0.75).mix(bandpass(crackle, 3200, 1.2), o.crackle).mix(snap, 0.6)
+    .mix(metal(dur, 1730, seed + 50, 0.16), 0.22).mix(noiseBuf(dur, seed + 60, (t) => env(t, 0.03, 0.2) * 0.25).lp(900), 0.6)
+    .drive(1.8).norm(0.95).fade(0.06);
+}
 
 // ---------- SFX recipes, grouped by loading stage ----------
 const RECIPES = {
@@ -109,6 +120,11 @@ const RECIPES = {
     shell_in: () => new Buf(0.18).mix(metal(0.18, 950, 70, 0.03), 0.6).mix(noiseBuf(0.18, 71, (t) => env(t, 0.001, 0.012)).lp(2000), 0.8).norm(0.45),
     swap: () => new Buf(0.3).mix(noiseBuf(0.3, 72, (t) => env(t, 0.03, 0.06)).lp(1800), 0.6).mix(metal(0.3, 1200, 73, 0.03), 0.4, 0.12).norm(0.4),
     dry: () => metal(0.12, 2100, 74, 0.015).norm(0.4),
+    // upgraded ("reforged") rounds: their own shot, an energy weapon rather than a louder gun. A deep pressure thump,
+    // a falling plasma zing with a vibrato wobble, an electric crackle, a metallic shimmer and a short ringing tail.
+    up_shot: () => upShot(0.55, 1, { zing: [2600, 320], thump: [150, 42], crackle: 0.7 }),
+    up_shot_light: () => upShot(0.42, 2, { zing: [3400, 520], thump: [190, 60], crackle: 0.5 }),
+    up_shot_heavy: () => upShot(0.85, 3, { zing: [1900, 180], thump: [120, 32], crackle: 1 }),
     step0: () => new Buf(0.25).mix(noiseBuf(0.25, 75, (t) => env(t, 0.004, 0.04)).lp(1600).hp(150), 1).mix(noiseBuf(0.25, 76, (t) => env(t, 0.03, 0.05) * 0.4).hp(2500), 1).norm(0.35),
     step1: () => new Buf(0.25).mix(noiseBuf(0.25, 77, (t) => env(t, 0.004, 0.045)).lp(1400).hp(150), 1).mix(noiseBuf(0.25, 78, (t) => env(t, 0.025, 0.05) * 0.4).hp(2500), 1).norm(0.35),
     land: () => new Buf(0.4).mix(sweep(0.4, 120, 45, 0.08, 15), 1).mix(noiseBuf(0.4, 79, (t) => env(t, 0.003, 0.08)).lp(1200), 0.9).norm(0.6),

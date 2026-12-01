@@ -1,4 +1,5 @@
-// Hard-surface first-person guns -> public/models/weapons/<id>.glb (original models, built from code).
+// Hard-surface first-person guns -> tools/assets_src/weapons_raw/<id>.glb (original models, built from code). Then
+// tools/blender/upgrade_guns.py cleans + bakes each one into public/models/weapons/<id>.glb (+ <id>_maps.png).
 // Run: node tools/build_weapons.mjs [ids...]   (ids: ar dmr pistol smg sg lmg revolver coach; default all)
 // The gloved arms (arms.glb) are posed onto these guns by tools/blender/make_arms.py: re-run it after changing a gun.
 // Everything is authored in the game's viewmodel frame (metres, +Y up, -Z toward the muzzle, origin = the procedural
@@ -14,7 +15,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath }
 
 // GLTFExporter reads its Blobs through FileReader, which Node lacks
 globalThis.FileReader ??= class { readAsArrayBuffer(b) { b.arrayBuffer().then((r) => { this.result = r; this.onloadend?.(); }); } };
-const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public/models/weapons');
+const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets_src/weapons_raw');
 const { PI, sin, cos, atan2, hypot, min } = Math;
 const B = 0.0012; // edge bevel: catches a highlight on every hard edge, the main tell of a "real" gun vs boxes
 
@@ -35,19 +36,24 @@ function put(P, mat, geo, pos = [0, 0, 0], rot = [0, 0, 0]) {
 }
 
 // ---- primitives (centred; cylinders run along z with r at the -z/front end, r2 at the back) ----
-const box = (w, h, d, bev = true) => bev ? new RoundedBoxGeometry(w, h, d, 1, min(B, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4)) : new THREE.BoxGeometry(w, h, d);
+// v2 (sharper in first person): edges are rounded in two steps instead of one flat chamfer, so each one catches a soft
+// highlight, and round parts get ~1.75x the sides. Pass a negative side count to keep a deliberately faceted part.
+const box = (w, h, d, bev = true) => bev ? new RoundedBoxGeometry(w, h, d, 2, min(B, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4)) : new THREE.BoxGeometry(w, h, d);
 const V2 = (x, y) => new THREE.Vector2(x, y);
-function lathe(pts, n) { const g = new THREE.LatheGeometry(pts.map(([r, y]) => V2(r, y)), n); g.rotateX(PI / 2); return g; } // lathe y -> game z
+const sides = (n) => (n < 0 ? -n : Math.round(n * 1.75));
+function lathe(pts, n) { const g = new THREE.LatheGeometry(pts.map(([r, y]) => V2(r, y)), sides(n)); g.rotateX(PI / 2); return g; } // lathe y -> game z
+// a rounded corner in the lathe profile: quarter circle of radius c from (r - c, y0) around to (r, y0 + c * dir)
+const rc = (r, y0, c, dir) => [0.38, 0.92].map((a) => [r - c + c * sin(a * PI / 2), y0 + dir * (c - c * cos(a * PI / 2))]);
 function cyl(r, L, n = 16, r2 = r, bev = true) {
   const c = bev ? min(B, r * 0.3, L * 0.3) : 0, h = L / 2;
-  return lathe(c ? [[0, -h], [r - c, -h], [r, -h + c], [r2, h - c], [r2 - c, h], [0, h]] : [[0, -h], [r, -h], [r2, h], [0, h]], n);
+  return lathe(c ? [[0, -h], [r - c, -h], ...rc(r, -h, c, 1), [r, -h + c], [r2, h - c], ...rc(r2, h, c, -1).reverse(), [r2 - c, h], [0, h]] : [[0, -h], [r, -h], [r2, h], [0, h]], n);
 }
 function tube(ro, ri, L, n = 24, ro2 = ro, ri2 = ri) {
   const c = min(B * 0.8, (ro - ri) * 0.3), h = L / 2;
-  return lathe([[ri + c, -h], [ro - c, -h], [ro, -h + c], [ro2, h - c], [ro2 - c, h], [ri2 + c, h], [ri2, h - c], [ri, -h + c], [ri + c, -h]], n);
+  return lathe([[ri + c, -h], [ro - c, -h], ...rc(ro, -h, c, 1), [ro, -h + c], [ro2, h - c], ...rc(ro2, h, c, -1).reverse(), [ro2 - c, h], [ri2 + c, h], [ri2, h - c], [ri, -h + c], [ri + c, -h]], n);
 }
 function prof(pts, w) { // side profile [[z, y]...] extruded across x, bevelled inside its outline
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([z, y]) => V2(z, y))), { depth: w - 2 * B, steps: 1, bevelEnabled: true, bevelThickness: B, bevelSize: B, bevelOffset: -B, bevelSegments: 1 });
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([z, y]) => V2(z, y))), { depth: w - 2 * B, steps: 1, bevelEnabled: true, bevelThickness: B, bevelSize: B, bevelOffset: -B, bevelSegments: 2 });
   g.rotateY(-PI / 2); g.translate((w - 2 * B) / 2, 0, 0); return g;
 }
 function bars(P, mat, pts, w, t) { // polyline of flat bars in the side plane (trigger guards)
@@ -58,7 +64,14 @@ function bars(P, mat, pts, w, t) { // polyline of flat bars in the side plane (t
 }
 function rail(P, z0, z1, y, w = 0.021) { // picatinny: base + plain teeth
   put(P, 'gunDark', box(w, 0.006, z0 - z1), [0, y + 0.003, (z0 + z1) / 2]);
-  for (let z = z0 - 0.006; z > z1 + 0.004; z -= 0.01) put(P, 'gunDark', box(w, 0.0035, 0.0052, false), [0, y + 0.0075, z]);
+  // teeth: chamfered tops like a real picatinny, so each one throws its own highlight
+  for (let z = z0 - 0.006; z > z1 + 0.004; z -= 0.01) put(P, 'gunDark', prof([[z + 0.0028, y + 0.0058], [z - 0.0028, y + 0.0058], [z - 0.0018, y + 0.0095], [z + 0.0018, y + 0.0095]], w));
+}
+// cross pin through a receiver of width w (shows on both sides), and a slotted screw head on a side face at x
+const pin = (P, mat, y, z, w, r = 0.0032) => put(P, mat, cyl(r, w + 0.002, 12), [0, y, z], [0, PI / 2, 0]);
+function screw(P, x, y, z, r = 0.0035) {
+  const s = Math.sign(x) || 1; put(P, 'gun', cyl(r, 0.0018, 14), [x, y, z], [0, PI / 2, 0]);
+  put(P, 'bore', box(0.0008, r * 1.5, 0.0008, false), [x + s * 0.0009, y, z], [0.6, 0, 0]);
 }
 function grip(P, mat, z, y, w = 0.031) { // pistol grip with finger groove, top-front corner at (z, y)
   put(P, mat, prof([[z, y], [z + 0.035, y], [z + 0.039, y - 0.01], [z + 0.07, y - 0.11], [z + 0.063, y - 0.122], [z + 0.025, y - 0.122],
@@ -83,6 +96,15 @@ function gAR(P, M, dmr = false) {
   put(P, 'gunDark', box(0.002, 0.018, 0.05), [0.0225, 0.008, -0.03]);               // ejection port door
   put(P, 'gun', box(0.034, 0.006, 0.012), [0, 0.026, 0.07]); put(P, 'gun', box(0.008, 0.008, 0.02), [0, 0.028, 0.06]); // charging handle
   put(P, 'gun', box(0.004, 0.012, 0.016), [-0.022, -0.035, -0.135]);                // mag release
+  for (const [y, z] of [[-0.033, 0.046], [-0.036, -0.112]]) pin(P, 'gun', y, z, 0.04); // takedown + pivot pins
+  put(P, 'gunDark', prof([[0.03, -0.03], [0.013, -0.031], [0.009, -0.037], [0.03, -0.039]], 0.003), [-0.0215, 0, 0]); // safety selector (left)
+  put(P, 'gun', box(0.003, 0.016, 0.01), [-0.0215, -0.017, 0.024]);                 // bolt catch paddle
+  put(P, 'gun', box(0.008, 0.012, 0.012), [0.024, 0.014, 0.012]);                   // brass deflector
+  put(P, 'gunDark', cyl(0.0012, 0.05, 8), [0.0235, -0.003, -0.03]);                 // dust cover hinge rod
+  put(P, 'gunDark', cyl(0.019, 0.008, 16), [0, -0.006, 0.072]); put(P, 'gunDark', box(0.044, 0.032, 0.003), [0, -0.008, 0.066]); // castle nut + end plate
+  put(P, 'gun', cyl(0.0058, 0.004, 14), [-0.023, -0.024, 0.285], [0, PI / 2, 0]);   // QD sling cup
+  for (const s of [-1, 1]) for (const y of dmr ? [-0.1, -0.14] : [-0.12, -0.165]) // mag ribs (AR mag curves forward, DMR mag is straight)
+    put(M, 'polymer', box(0.0022, 0.004, dmr ? 0.05 : 0.046), [s * (dmr ? 0.0165 : 0.0135), y, dmr ? -0.083 : -0.09 - (y + 0.12) * 0.25], [dmr ? 0 : 0.25, 0, 0]);
   bars(P, 'gunDark', [[-0.038, -0.056], [-0.034, -0.08], [0.028, -0.08], [0.036, -0.06]], 0.012, 0.005); trigger(P, -0.003, -0.054);
   grip(P, 'polymer', 0.035, -0.05);
   put(P, 'gunDark', cyl(0.015, 0.2, 16), [0, -0.006, 0.16]);                         // buffer tube
@@ -90,12 +112,13 @@ function gAR(P, M, dmr = false) {
   put(P, 'gunDark', box(0.046, 0.112, 0.015), [0, -0.035, 0.352]);                    // butt pad
   if (dmr) put(P, 'polymer', box(0.03, 0.022, 0.1), [0, 0.03, 0.23]);                // cheek riser
   const L = dmr ? 0.33 : 0.31, zc = -0.19 - L / 2;
-  put(P, hg, cyl(0.03, L, 8), [0, 0.003, zc], [0, 0, PI / 8]);                       // octagonal free-float handguard
-  for (let i = 0; i < (dmr ? 7 : 6); i++) for (const s of [-1, 1]) put(P, 'gun', box(0.002, 0.008, 0.028, false), [s * 0.028, 0.003, -0.225 - i * 0.044]); // M-LOK slots
+  put(P, hg, cyl(0.03, L, -8), [0, 0.003, zc], [0, 0, PI / 8]);                       // octagonal free-float handguard
+  for (let i = 0; i < (dmr ? 7 : 6); i++) for (const s of [-1, 1]) put(P, 'bore', box(0.002, 0.008, 0.028, false), [s * 0.0277, 0.003, -0.225 - i * 0.044]); // M-LOK slots (dark recesses)
   put(P, 'gunDark', cyl(0.026, 0.012, 16), [0, 0.003, -0.19 - L]);
   rail(P, 0.06, -0.19 - L, 0.032);
   if (dmr) {
     put(P, 'gunDark', cyl(0.0095, 0.3, 14), [0, 0.005, -0.66]); put(P, 'gun', cyl(0.013, 0.06, 14), [0, 0.005, -0.83]);
+    for (let i = 0; i < 6; i++) { const a = i * PI / 3; put(P, 'bore', box(0.0016, 0.0026, 0.25, false), [cos(a) * 0.0093, 0.005 + sin(a) * 0.0093, -0.66], [0, 0, a]); } // fluted barrel
     for (let i = 0; i < 3; i++) put(P, 'bore', box(0.028, 0.004, 0.009, false), [0, 0.016, -0.81 - i * 0.016]); // brake ports
     muzzleBore(P, -0.86, 0.005, 0.005);
     put(M, 'polymer', prof([[0.028, 0.02], [-0.028, 0.02], [-0.032, -0.09], [0.024, -0.09]], 0.032), [0, -0.08, -0.08]);
@@ -132,6 +155,11 @@ function gPistol(P) {
   put(P, 'gunDark', box(0.032, 0.012, 0.048), [0, -0.142, 0.028], [-0.15, 0, 0]);    // mag baseplate
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) put(P, 'gunDark', box(0.002, 0.012, 0.028, false), [s * 0.0152, -0.06 - i * 0.018, 0.016 + i * 0.004], [-0.2, 0, 0]); // stippling
   put(P, 'gun', box(0.004, 0.006, 0.02), [-0.0155, -0.008, -0.03]);                 // slide stop
+  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) put(P, 'gunDark', box(0.002, 0.016, 0.0025, false), [s * 0.015, 0.004, -0.136 - i * 0.0055]); // front serrations
+  put(P, 'gun', box(0.0025, 0.004, 0.024), [0.0152, 0.009, -0.047]);                // extractor
+  put(P, 'gunDark', cyl(0.0034, 0.006, 14), [0, -0.0085, -0.176]);                  // guide rod
+  put(P, 'gun', box(0.003, 0.005, 0.012), [-0.0148, -0.019, -0.072]);               // takedown lever
+  screw(P, 0.0152, -0.122, 0.03, 0.0028); screw(P, -0.0152, -0.122, 0.03, 0.0028);  // grip panel screws (below the stippling)
   put(P, 'gunDark', box(0.01, 0.014, 0.008), [0, 0.012, 0.02], [0.5, 0, 0]);        // hammer
   for (const s of [-1, 1]) put(P, 'gunDark', box(0.007, 0.013, 0.008), [s * 0.0075, SH - 0.0065, 0.004]); // rear notch, tops on SH
   put(P, 'gunDark', box(0.004, 0.013, 0.006), [0, SH - 0.0065, -0.168]);            // front post
@@ -153,6 +181,11 @@ function gSMG(P, M) {
   bars(P, 'gunDark', [[-0.03, -0.032], [-0.026, -0.06], [0.026, -0.06], [0.03, -0.04]], 0.012, 0.005); trigger(P, -0.004, -0.032);
   put(P, 'gunDark', box(0.002, 0.016, 0.05), [0.0225, 0.01, -0.05]);                // ejection port
   put(P, 'gun', cyl(0.005, 0.03, 10), [-0.03, 0.018, -0.17], [0, PI / 2, 0]);       // side charging handle
+  put(P, 'gun', cyl(0.0072, 0.008, 14), [-0.047, 0.018, -0.17], [0, PI / 2, 0]);    // its knob
+  put(P, 'gunDark', prof([[0.034, -0.012], [0.018, -0.013], [0.014, -0.02], [0.034, -0.021]], 0.003), [-0.0235, 0, 0]); // selector (left)
+  for (const [y, z] of [[-0.02, 0.03], [-0.022, -0.13]]) pin(P, 'gun', y, z, 0.044);
+  for (const s of [-1, 1]) for (const y of [-0.1, -0.15]) put(M, 'gunDark', box(0.002, 0.004, 0.03), [s * 0.0125, y, -0.131 + (y + 0.1) * 0.05]); // mag ribs
+  for (const s of [-1, 1]) put(P, 'gunDark', cyl(0.0075, 0.008, 14), [s * 0.018, -0.012, 0.262]); // stock rod end caps
   put(P, 'gunDark', box(0.046, 0.03, 0.02), [0, -0.012, 0.07]);                     // stock hinge
   for (const s of [-1, 1]) put(P, 'gunDark', cyl(0.006, 0.2, 10), [s * 0.018, -0.012, 0.165]); // folding stock rods
   put(P, 'polymer', prof([[0.255, 0.02], [0.275, 0.02], [0.275, -0.09], [0.255, -0.08]], 0.05));
@@ -170,6 +203,11 @@ function gSG(P, M) {
   put(P, 'gunDark', cyl(0.012, 0.5, 18), [0, 0.018, -0.42]); put(P, 'gun', cyl(0.013, 0.012, 18), [0, 0.018, -0.664]); muzzleBore(P, -0.6705, 0.018, 0.009);
   put(P, 'gun', cyl(0.012, 0.44, 14), [0, -0.022, -0.39]); put(P, 'gunDark', cyl(0.014, 0.025, 14), [0, -0.022, -0.6]);
   put(P, 'gunDark', box(0.014, 0.05, 0.012), [0, -0.002, -0.58]);                   // barrel clamp
+  put(P, 'gun', box(0.006, 0.003, 0.45), [0, 0.034, -0.395]);                         // vent rib along the barrel top
+  for (let i = 0; i < 11; i++) put(P, 'gunDark', box(0.004, 0.0028, 0.004), [0, 0.031, -0.18 - i * 0.043]); // its posts
+  for (const zz of [-0.592, -0.608]) put(P, 'bore', cyl(0.0142, 0.0016, 18, 0.0142, false), [0, -0.022, zz]); // mag-tube cap grip rings
+  for (const [y, z] of [[-0.028, 0.03], [-0.03, -0.12]]) pin(P, 'gun', y, z, 0.05);  // receiver pins
+  put(P, 'gun', cyl(0.0042, 0.054, 12), [0, -0.037, 0.05], [0, PI / 2, 0]);         // cross-bolt safety
   put(M, 'polymer', prof([[0.08, 0.016], [-0.08, 0.016], [-0.086, 0.006], [-0.086, -0.024], [-0.08, -0.03], [0.08, -0.03], [0.086, -0.024], [0.086, 0.006]], 0.052), [0, -0.022, -0.32]);
   for (let i = 0; i < 6; i++) put(M, 'gunDark', box(0.0535, 0.005, 0.006, false), [0, -0.032, -0.38 + i * 0.024]);
   grip(P, 'polymer', 0.045, -0.04, 0.032);
@@ -194,12 +232,15 @@ function gLMG(P, M) {
   put(P, 'gun', cyl(0.004, 0.066, 8), [0, 0.064, 0.1], [0, PI / 2, 0]);
   rail(P, 0.06, -0.12, 0.068);
   redDot(P, -0.06, SH, 0.024, 0.0205, 0.06, 0.072);
-  put(P, 'gunDark', cyl(0.03, 0.3, 12), [0, 0.0, -0.36], [0, 0, PI / 12]);          // heat shield
+  put(P, 'gunDark', cyl(0.03, 0.3, -12), [0, 0.0, -0.36], [0, 0, PI / 12]);          // heat shield
   for (let i = 0; i < 8; i++) for (const s of [-1, 1]) put(P, 'bore', cyl(0.0065, 0.003, 10, 0.0065, false), [s * 0.0293, 0.0, -0.245 - i * 0.03], [0, PI / 2, 0]);
   put(P, 'gunDark', cyl(0.013, 0.33, 14), [0, 0.005, -0.66]); put(P, 'gun', cyl(0.02, 0.07, 14, 0.016), [0, 0.005, -0.805]); muzzleBore(P, -0.8405, 0.005, 0.009);
   put(P, 'gunDark', cyl(0.007, 0.25, 10), [0, -0.034, -0.6]);                       // gas tube
   put(P, 'gun', box(0.02, 0.012, 0.16), [0, 0.075, -0.32]);                         // carry handle
   for (const zz of [-0.25, -0.39]) put(P, 'gun', box(0.012, 0.042, 0.012), [0, 0.05, zz]);
+  for (let i = 0; i < 6; i++) put(P, 'gunDark', box(0.022, 0.0025, 0.005), [0, 0.0815, -0.385 + i * 0.026]); // carry handle grip ribs
+  put(P, 'gun', box(0.016, 0.01, 0.014), [0.036, 0.012, -0.1]);                      // cocking handle (right)
+  for (const [y, z] of [[-0.03, 0.08], [-0.034, -0.18]]) pin(P, 'gun', y, z, 0.06);   // receiver pins
   for (const s of [-1, 1]) { put(P, 'gunDark', cyl(0.006, 0.22, 10), [s * 0.016, -0.045, -0.57]); put(P, 'polymer', box(0.016, 0.008, 0.024), [s * 0.016, -0.045, -0.69]); } // folded bipod
   grip(P, 'polymer', 0.035, -0.05, 0.032);
   bars(P, 'gunDark', [[-0.04, -0.05], [-0.036, -0.078], [0.03, -0.078], [0.036, -0.056]], 0.012, 0.005); trigger(P, -0.004, -0.05);
@@ -209,6 +250,9 @@ function gLMG(P, M) {
   put(M, 'gun', box(0.012, 0.02, 0.006), [-0.03, -0.075, -0.137]);
   for (const s of [-1, 1]) put(M, 'polymer', box(0.102, 0.06, 0.006), [-0.03, -0.12, -0.08 + s * 0.03]);
   for (let i = 0; i < 5; i++) put(M, 'brass', cyl(0.005, 0.04, 8), [-0.045, -0.054, -0.12 + i * 0.02], [0, PI / 2, 0]); // belt into the feed
+  for (let i = 0; i < 4; i++) put(M, 'gunDark', box(0.034, 0.007, 0.004), [-0.045, -0.054, -0.11 + i * 0.02]); // belt links between rounds
+  put(M, 'gunDark', box(0.004, 0.012, 0.05), [-0.082, -0.1, -0.08]);                 // ammo box carry handle (left)
+  put(M, 'gun', box(0.004, 0.016, 0.01), [0.022, -0.075, -0.08]);                    // ammo box latch (right)
 }
 function gRevolver(P) {
   const SH = 0.036;
@@ -228,6 +272,9 @@ function gRevolver(P) {
   put(P, 'fde', prof([[0.008, -0.026], [0.03, -0.022], [0.044, -0.04], [0.064, -0.11], [0.06, -0.125], [0.026, -0.125], [0.018, -0.11], [0.006, -0.06], [0.0, -0.035]], 0.032)); // wood grip
   put(P, 'brass', cyl(0.004, 0.034, 10), [0, -0.07, 0.032], [0, PI / 2, 0]);
   put(P, 'gun', box(0.004, 0.006, 0.012), [-0.016, 0.012, -0.02]);                  // cylinder latch
+  for (const s of [-1, 1]) { screw(P, s * 0.0153, 0.016, 0.006, 0.0026); screw(P, s * 0.0153, -0.016, 0.014, 0.0026); } // side-plate screws
+  for (let i = 0; i < 6; i++) { const a = i * PI / 3; put(P, 'bore', box(0.0012, 0.003, 0.006, false), [cos(a) * 0.0249, 0.004 + sin(a) * 0.0249, -0.04], [0, 0, a]); } // cylinder stop notches
+  for (const s of [-1, 1]) put(P, 'gun', cyl(0.0062, 0.002, 18), [s * 0.0163, -0.096, 0.043], [0, PI / 2, 0]); // grip medallions
 }
 function gCoach(P) {
   const SH = 0.03;
@@ -243,6 +290,8 @@ function gCoach(P) {
   put(P, 'gun', cyl(0.007, 0.052, 12), [0, -0.012, -0.11], [0, PI / 2, 0]); put(P, 'gun', box(0.008, 0.006, 0.03), [0.006, 0.03, 0.0], [0, 0.3, 0]);
   bars(P, 'gunDark', [[-0.05, -0.03], [-0.046, -0.052], [-0.005, -0.056], [0.03, -0.045]], 0.012, 0.004);
   for (const zz of [-0.03, -0.012]) trigger(P, zz, -0.03);
+  for (const s of [-1, 1]) { screw(P, s * 0.0252, 0.004, -0.07); screw(P, s * 0.0252, -0.014, -0.03); } // receiver screws
+  put(P, 'gun', box(0.012, 0.004, 0.02), [0, -0.035, -0.322]);                      // forend latch
 }
 
 function finish(P) {

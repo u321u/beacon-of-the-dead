@@ -27,6 +27,29 @@ function heightToNormal(hc, strength = 2) {
   x.putImageData(img, 0, 0); return c;
 }
 
+// Fine surface detail for the first-person guns, as tiling normal maps on the guns' box-projected UVs (1 UV unit =
+// 12.5 cm): polymer stippling, brushed / bead-blasted metal, wood grain. Read up close, invisible at a distance.
+let GUN_DN;
+export function gunDetailNormals() {
+  if (GUN_DN) return GUN_DN;
+  const S = 256, N = makeNoise(31), r = rand(77);
+  const make = (fn, strength) => { const [c, x] = canvas(S, S); const img = x.createImageData(S, S);
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const v = Math.max(0, Math.min(1, fn(i, j))) * 255, k = (j * S + i) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = v; img.data[k + 3] = 255; }
+    x.putImageData(img, 0, 0); const t = tex(heightToNormal(c, strength), { srgb: false }); return t; };
+  // stippling: dense round bumps (~1 mm) laid on a jittered grid so it reads like moulded texture, not noise
+  const bumps = new Float32Array(S * S);
+  for (let gy = 0; gy < S; gy += 5) for (let gx = 0; gx < S; gx += 5) {
+    const cx = gx + r() * 4, cy = gy + r() * 4, rad = 1.6 + r() * 0.9;
+    for (let y = Math.floor(cy - 3); y <= cy + 3; y++) for (let x = Math.floor(cx - 3); x <= cx + 3; x++) { const d = Math.hypot(x - cx, y - cy) / rad; if (d < 1) { const k = ((y + S) % S) * S + ((x + S) % S); bumps[k] = Math.max(bumps[k], Math.sqrt(1 - d * d)); } }
+  }
+  GUN_DN = {
+    stipple: make((i, j) => 0.3 + bumps[j * S + i] * 0.6, 2.2),
+    brushed: make((i, j) => 0.5 + (N(i * 0.02, j * 1.2, 3) - 0.5) * 0.5 + (N(i * 0.5, j * 0.5, 2) - 0.5) * 0.12, 1.4),   // long streaks along u
+    grain: make((i, j) => 0.5 + Math.sin(i * 0.09 + N(i * 0.01, j * 0.06, 4) * 9) * 0.25 + (N(i * 0.2, j * 0.02, 2) - 0.5) * 0.3, 1.6),
+  };
+  return GUN_DN;
+}
+
 export function concreteTextures(quality) {
   const S = quality === 'low' ? 512 : 1024; const N = makeNoise(7);
   const [ca, a] = canvas(S, S); const [cr, r] = canvas(S, S); const [ch, hh] = canvas(S, S);
