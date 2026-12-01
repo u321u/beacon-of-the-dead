@@ -29,6 +29,7 @@ Per-file detail lives in `docs/credits/` (audio.md, environment.md, fonts.md, we
 | Electron 45 (desktop only) | npm | MIT; Chromium licenses shipped by electron-builder | Yes |
 | Vite, electron-builder, Playwright | npm | MIT / Apache-2.0 | Build and test tools only, not shipped |
 | Blender 5.3 | blender.org | GPL (tool only; output files are ours) | Yes |
+| Blender skills pack (`.claude/skills/`, 94 skills) | github.com/arjun988/blender-skills (commit 904f095) | MIT (text in `.claude/skills/BLENDER_SKILLS_LICENSE.txt`) | Dev guidance only, not shipped |
 
 Not shipped: `tools/assets_src/` (raw downloads), `concept/` (key art draft), `docs/`, `scripts/`, `tools/`.
 
