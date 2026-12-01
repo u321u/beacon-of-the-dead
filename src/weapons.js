@@ -531,7 +531,7 @@ const BUILDERS = { revolver: buildRevolver, dmr: buildDMR, coach: buildCoach, fi
 const GLB = {};
 const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms'];
 export async function preloadWeapons(vm) {
-  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); const L = new GLTFLoader();
+  const L = (await import('./gltf.js')).gltfLoader();
   await Promise.all(MODELLED.map(async (n) => { try { GLB[n] = (await L.loadAsync(`/models/weapons/${n}.glb`)).scene; } catch (e) { console.warn(`weapon model ${n} unavailable`, e); } }));
   vm?.buildGuns(); // the viewmodel was built before boot: rebuild it with the models
 }
@@ -608,6 +608,13 @@ export class Viewmodel {
     if (this.cur) this.setWeapon(this.cur, this.curUp);
   }
   // compile every gun's shaders (and the upgrade camo) up front: invisible models are skipped by renderer.compile
+  async precompileAsync(game) {
+    (await import('./matnorm.js')).unifyScene(this.scene);
+    for (const k in this.models) this.models[k].visible = true;
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), camoMat()); this.root.add(c);
+    await game.warmShaders(this.scene, this.camera); this.root.remove(c); c.geometry.dispose();
+    for (const k in this.models) this.models[k].visible = k === this.cur;
+  }
   precompile(renderer) {
     for (const k in this.models) this.models[k].visible = true;
     const c = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), camoMat()); this.root.add(c);

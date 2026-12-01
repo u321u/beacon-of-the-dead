@@ -116,8 +116,9 @@ const MIX_BONES = { hips: ['Hips', 'Spine'], spine: ['Spine', 'Spine2'], chest: 
   lUpper: ['LeftArm', 'LeftForeArm'], lFore: ['LeftForeArm', 'LeftHand'], lHand: ['LeftHand'], rUpper: ['RightArm', 'RightForeArm'], rFore: ['RightForeArm', 'RightHand'], rHand: ['RightHand'],
   lThigh: ['LeftUpLeg', 'LeftLeg'], lShin: ['LeftLeg', 'LeftFoot'], lFoot: ['LeftFoot'], rThigh: ['RightUpLeg', 'RightLeg'], rShin: ['RightLeg', 'RightFoot'], rFoot: ['RightFoot'] };
 async function loadMixamo(base) {
-  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); const L = new GLTFLoader();
+  const L = (await import('../gltf.js')).gltfLoader();
   const [chars, clips] = await Promise.all([Promise.all([0, 1, 2, 3].map((v) => L.loadAsync(`${base}zombie${v}.glb`))), Promise.all(MIX_CLIPS.map((n) => L.loadAsync(`${base}clip_${n}.glb`)))]);
+  const { standardizeScene } = await import('../matnorm.js'); for (const c of chars) standardizeScene(c.scene); // cheaper shaders
   return chars.map(({ scene }) => {
     scene.updateMatrixWorld(true); const cRest = scene.getObjectByName('mixamorigHips').position.toArray();
     const box = new THREE.Box3().setFromObject(scene); const norm = 1.8 / (box.max.y - box.min.y);
@@ -186,8 +187,7 @@ export async function loadZombieModels(url = '/models/zombies.glb') {
   try { MIX = await loadMixamo(url.slice(0, url.lastIndexOf('/') + 1) + 'mixamo/'); return true; }
   catch (e) { MIX = null; console.warn('mixamo zombies unavailable, using the baked ones', e); }
   try {
-    const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-    const L = new GLTFLoader(), M = [[], [], [], []], mats = [];
+    const L = (await import('../gltf.js')).gltfLoader(), M = [[], [], [], []], mats = [];
     // one file per outfit (zombies0..3.glb, baked as separate jobs) or a single combined zombies.glb
     const parts = (await Promise.all([0, 1, 2, 3].map((v) => L.loadAsync(url.replace('.glb', `${v}.glb`)).catch(() => null)))).filter(Boolean);
     for (const gl of parts.length ? parts : [await L.loadAsync(url)]) { gl.scene.updateMatrixWorld(true); gl.scene.traverse((o) => {
