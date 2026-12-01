@@ -153,9 +153,11 @@ const RECIPES = {
     buy: () => new Buf(0.6).mix(metal(0.6, 1568, 218, 0.12), 0.5).mix(metal(0.6, 2093, 219, 0.15), 0.5, 0.08).mix(noiseBuf(0.1, 220, (t) => env(t, 0.001, 0.01)).hp(3000), 0.4).norm(0.45),
     denied: () => { let ph = 0; return new Buf(0.35).add((t) => { ph += (t < 0.15 ? 220 : 180) / SR; return ((ph % 1) < 0.5 ? 0.5 : -0.5) * (t < 0.15 || t > 0.18 ? 1 : 0) * env(t, 0.005, 0.25); }).lp(1600).norm(0.35); },
     door_open: () => new Buf(2).mix(noiseBuf(2, 221, (t) => Math.sin(Math.PI * Math.min(1, t / 1.6)) * 0.6).lp(700), 1).mix(metal(2, 140, 222, 0.6), 0.5).mix(sweep(2, 90, 35, 0.4, 3), 0.8, 1.2).norm(0.8).fade(0.2),
-    crate_jingle: () => { // original music-box motif (ascending/descending minor figure)
-      const notes = [69, 72, 76, 74, 72, 76, 79, 77, 76, 72, 74, 69, 72, 76, 81, 79]; const b = new Buf(4.4);
-      notes.forEach((n, i) => b.mix(metal(0.9, 440 * Math.pow(2, (n - 69) / 12), 230 + i, 0.25), 0.35, i * 0.26));
+    crate_jingle: () => { // original salvage-winch motif: ratchet clicks under a low wooden marimba figure (no music box)
+      const b = new Buf(4.4); const rc = rnd(233);
+      for (let t = 0.05; t < 4.1; t += 0.11 + 0.02 * Math.sin(t * 3)) b.mix(noiseBuf(0.03, 234 + Math.floor(t * 100), (u) => env(u, 0.001, 0.02)).hp(1800), 0.25 + 0.1 * rc(), t);
+      const mar = (f) => { let p1 = 0, p4 = 0; return new Buf(0.7).add((t) => { p1 += f / SR; p4 += f * 3.98 / SR; return (Math.sin(p1 * 6.283) + 0.35 * Math.sin(p4 * 6.283) * Math.exp(-t * 30)) * Math.exp(-t * 7); }); };
+      [45, 52, 50, 57, 55, 52, 50, 45, 48, 50, 52, 57].forEach((n, i) => b.mix(mar(NOTE(n)), 0.5, 0.1 + i * 0.33));
       return b.mix(sweep(4.4, 60, 40, 3, 0.2), 0.1).norm(0.55).fade(0.3); },
     crate_move: () => { let p1 = 0; return new Buf(3).add((t) => { p1 += (60 - t * 8) / SR; return Math.tanh(Math.sin(p1 * 6.28) * 3) * Math.min(1, t * 2) * Math.min(1, (3 - t)); }).lp(500).mix(metal(3, 220, 231, 1.2), 0.3).norm(0.7); },
     perk_inject: () => new Buf(1.6).mix(noiseBuf(0.3, 232, (t) => env(t, 0.005, 0.05)).hp(2500), 0.6, 0.55).mix(metal(0.3, 2600, 233, 0.05), 0.5, 0.6).mix(sweep(1.0, 80, 160, 0.5, -2), 0.5, 0.7).mix(metal(1.6, 784, 234, 0.4), 0.3, 0.9).mix(metal(1.6, 1175, 235, 0.4), 0.3, 1.0).norm(0.6).fade(0.2),

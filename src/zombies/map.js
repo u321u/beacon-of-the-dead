@@ -23,7 +23,7 @@ export const PERKS = {
   deadeye: { name: 'STEADY EYE', cost: 1500, color: '#e8e0c8', desc: 'Tighter aim, +50% headshot damage' },
   longstride: { name: 'LONGSTRIDE', cost: 2000, color: '#ffd23a', desc: '+14% move and sprint speed' },
   blastproof: { name: 'BLASTPROOF', cost: 2000, color: '#a050e8', desc: 'Your own explosions can\'t hurt you' },
-  packmule: { name: 'PACK MULE', cost: 4000, color: '#3fbf9a', desc: 'Carry a third weapon' },
+  packmule: { name: 'LOADBEARER', cost: 4000, color: '#3fbf9a', desc: 'Carry a third weapon' },
 };
 
 function label(text, sub, color = '#f4ece4', bg = 'rgba(20,14,12,0.92)', w = 512, h = 160) {
@@ -582,7 +582,11 @@ export class ZombieMap {
   }
   // ---------- power-ups ----------
   spawnPowerup(kind, p) {
-    const grp = new THREE.Group(); const m = this.M.glowG;
+    // original look: each drop is its own colour, set inside a spinning ring token (not one shared green glow)
+    const PUC = { resupply: '#ffb04a', payday: '#ffe066', deadline: '#ff5a4a', firestorm: '#ff8a2a', rebuild: '#6fd0ff' }[kind] || '#ffb04a';
+    const grp = new THREE.Group(); const m = (this.M.pu || (this.M.pu = {}))[kind] || (this.M.pu[kind] = new THREE.MeshStandardMaterial({ color: '#1a1410', emissive: PUC, emissiveIntensity: 1.3, transparent: true, opacity: 0.9 }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.025, 8, 40), m); grp.add(ring);
+    for (let i = 0; i < 4; i++) { const t = box(0.05, 0.05, 0.05, m); const a = i * Math.PI / 2 + Math.PI / 4; t.position.set(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0); t.rotation.z = a; grp.add(t); }
     if (kind === 'resupply') { const b = box(0.5, 0.32, 0.26, m); grp.add(b); const h = box(0.2, 0.06, 0.06, m); h.position.y = 0.2; grp.add(h); }
     else if (kind === 'payday') { for (let i = 0; i < 2; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 20), m); c.rotation.x = Math.PI / 2; c.position.set(i * 0.14 - 0.07, i * 0.1, 0); grp.add(c); } }
     else if (kind === 'deadline') { const s = new THREE.Shape(); s.moveTo(0.05, 0.35); s.lineTo(-0.15, 0); s.lineTo(0, 0); s.lineTo(-0.08, -0.35); s.lineTo(0.17, 0.06); s.lineTo(0.02, 0.06); s.lineTo(0.12, 0.35); grp.add(new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false }), m)); }
@@ -590,7 +594,7 @@ export class ZombieMap {
     else { const h = box(0.06, 0.45, 0.06, m); grp.add(h); const hd = box(0.28, 0.1, 0.1, m); hd.position.y = 0.22; grp.add(hd); }
     grp.position.set(p.x, 1.1, p.z); this.root.add(grp);
     const L = this.puLights.find((l) => l.userData.free) || null;   // borrow a pooled light (none free: the drop just glows less)
-    if (L) { L.userData.free = false; L.intensity = 4; L.position.set(p.x, 1.3, p.z); }
+    if (L) { L.userData.free = false; L.intensity = 4; L.color.set(PUC); L.position.set(p.x, 1.3, p.z); }
     this.powerups.push({ kind, grp, t: 0, light: L }); this.g.audio.play('powerup_spawn', { pos: grp.position, vol: 0.9, ref: 10 });
   }
   _puRemove(u) { this.root.remove(u.grp); if (u.light) { u.light.intensity = 0; u.light.position.set(0, -50, 0); u.light.userData.free = true; } }
