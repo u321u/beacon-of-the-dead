@@ -1,5 +1,18 @@
 # Changelog
 
+## Lighting, piece 1: Blackwood Museum readable (branch `lighting`, 2026-12-01)
+- The museum was close to pitch black. Its spawn view averaged 32/255 brightness against 63–73 on the other maps, and 73% of the perk machine view was near-black.
+- Real-time lighting raised, keeping the moonlit night look; no Blender bake needed:
+
+  | Light | Before | After |
+  |---|---|---|
+  | Moonlight | 1.7 | 2.6 |
+  | Sky / ambient fill | 0.85 | 2.7, slightly warmer |
+  | Warm lamp fill | 0.35 | 1.0 |
+  | Reflections | 0.35 | 0.55 |
+- Same-spot screenshots afterwards: average brightness 56–68 (spawn, title, perk machine, crate). Near-black area is down to 8–33%.
+
+
 ## Release candidate (branch `release-candidate`, 2026-12-01)
 
 Built from `master` (which already contains `game-fixes`), with these finished branches merged in:

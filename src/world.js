@@ -20,7 +20,7 @@ const THEMES = {
     sun: ['#9fb4e8', 2.6], hemi: ['#6a7aa0', '#3a2c22', 1.9], fill: ['#ff9a50', 0.55], env: 0.3, weather: { color: '#c8c0b8', speed: 1.8, drift: 0.6, len: 0.06, alpha: 0.55 } },
   // museum: moonlight through the skylight, warm lamps inside, dust hanging in the air
   museum: { sunDir: [0.25, 0.55, -1], top: '#06080f', mid: '#161a2a', hor: '#2c2838', fog: '#191714', fogD: 0.007, glow: [0.6, 0.66, 0.85], disc: [0.95, 0.97, 1.0], cloudLo: [0.05, 0.05, 0.08], cloudHi: [0.35, 0.37, 0.45], below: [0.1, 0.09, 0.1],
-    sun: ['#b0c4f0', 1.7], hemi: ['#8a8070', '#2e2620', 0.85], fill: ['#ffb070', 0.35], env: 0.35, weather: { color: '#f0dcb0', speed: 0.22, drift: 0.12, len: 0.012, alpha: 0.28 } },
+    sun: ['#b0c4f0', 2.6], hemi: ['#9a8c78', '#3a3026', 2.7], fill: ['#ffb070', 1.0], env: 0.55, weather: { color: '#f0dcb0', speed: 0.22, drift: 0.12, len: 0.012, alpha: 0.28 } },
   // saltmarrow: storm at night over the sea, cold blue-grey, driving rain
   saltmarrow: { sunDir: [-0.3, 0.45, -1], top: '#0a1018', mid: '#1e2c3a', hor: '#40566a', fog: '#34444f', fogD: 0.0065, glow: [0.55, 0.66, 0.78], disc: [0.9, 0.95, 1.0], cloudLo: [0.07, 0.09, 0.12], cloudHi: [0.4, 0.46, 0.54], below: [0.12, 0.14, 0.16],
     sun: ['#b4c8e0', 3.2], hemi: ['#8aa0b8', '#4a4236', 2.6], fill: ['#ffb070', 0.7], env: 0.55, weather: { color: '#c8d8e8', speed: 22, drift: 4, len: 0.7, alpha: 0.18 } },
