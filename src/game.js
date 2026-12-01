@@ -86,14 +86,19 @@ export class Game {
     // the loader's step names are for developers; players see what is actually happening
     const friendly = (l) => /^Audio:/.test(l) ? 'Loading audio' : /^Voices of the Drowned/.test(l) ? 'Waking the Drowned' : /shader/i.test(l) ? 'Warming up shaders'
       : /^(Materials|Viewmodel|Weapons)/.test(l) ? 'Loading weapons & materials' : l === 'Ready' ? 'Ready' : /hound/i.test(l) ? 'Unleashing the hounds' : l.length > 40 ? 'Building the map' : l;
+    const { setLoaderRenderer, loadManifest } = await import('./gltf.js'); setLoaderRenderer(this.renderer); await loadManifest(); // compressed assets (shipped builds)
     bar(0.02, 'Loading models');
     await Promise.all([loadZombieModels(), loadHoundModels(), preloadProps(), preloadWeapons(this.vm)]); // zombie bodies + this map's scanned props + gun models (each falls back if missing)
     bar(0.15, 'Building the map');
     await this.loader.loadBlocking('core', (p, label) => bar(0.15 + p * 0.7, label), 36);
     // hounds + boss load behind the bar too: streaming them mid-round caused hitches when a dog round or the boss started
-    for (const [st, a, b] of [['dogs', 0.85, 0.93], ['exo', 0.93, 1]]) await this.loader.loadBlocking(st, (p, label) => bar(a + p * (b - a), label), 20);
+    // hounds, boss and synthesized sounds now finish in the background on the title screen (loader.tick; shader
+    // compiles there are parallel, so nothing stalls); a dog round or the boss that arrives first still forces them in
+    bar(0.97, 'Warming up shaders');
     this.loader.onStage = () => this._bgStatus();
     this._setupTitleScene(); this.resize();
+    await (await import('./maps/pbr.js')).pbrReady(this.scene);   // KTX2 surfaces in place before the shaders warm up
+    bar(1, 'Warming up shaders'); (await import('./matnorm.js')).unifyScene(this.scene); await this.warmShaders(this.scene, this.camera); // the title view's own materials, in parallel
     $('loading').classList.add('hidden'); this.toTitle();
   }
   initCombatSystems() {
@@ -192,7 +197,7 @@ export class Game {
     this.timers = []; this.fields.clear(); if (this.fx) this.fx.clear();
   }
   startMode(kind) {
-    this.audio.init(); prog.endRun(); this._cleanupRound(); this._clearShowcase();
+    this.audio.init(); this.loader.ensure('sfx'); prog.endRun(); this._cleanupRound(); this._clearShowcase(); // sounds normally finish synthesizing on the title screen
     this.augs = {}; this.hud.reset(); this.mode = new ZombiesMode(this); this.prog = prog; // debug handle: __game.prog
     const P = this.player; P.reset(true); P.pos.set(LAYOUT.start[0], 0, LAYOUT.start[1]); P.yaw = 0; P.pitch = 0; P.shadowBody.visible = true; this.hud.perks(P);
     this.entities = [P]; this.gameTime = 0; this.stats = { shots: 0, kills: 0, heads: 0, maxRank: 0, start: 0 };
@@ -569,7 +574,7 @@ export class Game {
     const A = this.input.poll(this.settings.sens, this.settings.adssens, this.settings.invert, this.vm.state.ads > 0.5);
     this._menuNav(A);
     if (!$('padtest').classList.contains('hidden')) this._padTestUpdate();
-    if (this.state === 'loading') { this.world.sky && this.renderer.render(this.scene, this.camera); return; }
+    if (this.state === 'loading') return;   // the opaque loading screen covers the canvas: rendering here forced synchronous shader compiles and texture uploads mid-load
     if (this.state === 'title') this._titleUpdate(rawDt);
     if (this.state === 'playing' && (A.pause || A.padPause)) this.pause();
     else if (this.state === 'paused' && A.pause && this.input.lastDevice === 'kbm') this.resume();
@@ -676,18 +681,29 @@ export class Game {
     const ns = ms > 21 ? Math.max(0.55, s - 0.1) : ms < 13.5 ? Math.min(1, s + 0.05) : s;
     if (ns !== s) { this.prScale = ns; this.renderer.setPixelRatio(this.prMax * ns); this.resize(); }
   }
+  _ensureComposer() {
+    if (this.composer) return this.composer;
+    const c = this.composer = new EffectComposer(this.renderer); c.addPass(new RenderPass(this.scene, this.camera));
+    this.vmPass = new RenderPass(this.vm.scene, this.vm.camera); this.vmPass.clear = false; this.vmPass.clearDepth = true; c.addPass(this.vmPass);
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.45, 1.0)); c.addPass(new OutputPass());
+    c.addPass(this.gradePass = new ShaderPass(GRADE)); this.resize(); return c;
+  }
+  // Compile a scene's shaders in parallel (KHR_parallel_shader_compile) for the path frames really take: with the
+  // composer (high quality) materials render into a linear target with tone mapping left to the OutputPass, which is a
+  // different shader variant from drawing straight to the screen. Compiling for the wrong one wasted the warm-up.
+  warmShaders(scene, camera) {
+    const r = this.renderer, prev = r.getRenderTarget();
+    if (this.settings.quality === 'high') r.setRenderTarget(this._ensureComposer().readBuffer);
+    const par = r.extensions.has('KHR_parallel_shader_compile');   // without it compileAsync only warns and compiles inline anyway
+    const p = par ? r.compileAsync(scene, camera) : (r.compile(scene, camera), Promise.resolve()); r.setRenderTarget(prev); return p;
+  }
   _render() {
     if (this.debugRender) return this.debugRender();
     const r = this.renderer;
     const vm = (this.state === 'playing' || this.state === 'paused' || this.state === 'resuming' || this.state === 'augment') && this.player && this.player.alive;
     // High quality: world + gun go through bloom so neon, plasma and muzzle flashes glow; tone mapping moves to the OutputPass
     if (this.settings.quality === 'high') {
-      if (!this.composer) {
-        const c = this.composer = new EffectComposer(r); c.addPass(new RenderPass(this.scene, this.camera));
-        this.vmPass = new RenderPass(this.vm.scene, this.vm.camera); this.vmPass.clear = false; this.vmPass.clearDepth = true; c.addPass(this.vmPass);
-        c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.45, 1.0)); c.addPass(new OutputPass());
-        c.addPass(this.gradePass = new ShaderPass(GRADE)); this.resize();
-      }
+      this._ensureComposer();
       this.gradePass.uniforms.time.value = performance.now() * 0.001;
       this.vmPass.enabled = vm; this.composer.render(); return;
     }

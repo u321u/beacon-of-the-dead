@@ -15,6 +15,17 @@ const DEV_URL = !app.isPackaged && devArg ? devArg.slice('--dev-server='.length)
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 
+// Graphics backend: ANGLE on Vulkan compiles the game's shaders in parallel and cut the cold start from ~25 s to
+// ~10 s on the test laptop (Direct3D 11 compiles them one by one). If WebGL does not come up on Vulkan, the choice is
+// remembered and the game relaunches on Chromium's default backend. Override: --angle=d3d11|gl|vulkan|default.
+const fs = require('fs');
+const GPU_FILE = path.join(app.getPath('userData'), 'gpu.json');
+const gpuPref = (() => { try { return JSON.parse(fs.readFileSync(GPU_FILE, 'utf8')); } catch { return {}; } })();
+const angleArg = (process.argv.find((a) => a.startsWith('--angle=')) || '').slice(8);
+const ANGLE = angleArg || (gpuPref.vulkanFailed ? 'default' : 'vulkan');
+if (ANGLE !== 'default') app.commandLine.appendSwitch('use-angle', ANGLE);
+function vulkanFailed() { try { fs.mkdirSync(path.dirname(GPU_FILE), { recursive: true }); fs.writeFileSync(GPU_FILE, JSON.stringify({ ...gpuPref, vulkanFailed: true })); } catch {} app.relaunch(); app.exit(0); }
+
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 
 // a shipped build must not expose a debugger: Chromium honours this switch from the command line, so refuse to run with it
@@ -69,7 +80,16 @@ function start() {
   win.webContents.on('will-navigate', (e, url) => { if (new URL(url).origin !== home) e.preventDefault(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-  win.loadURL(DEV_URL || `${ORIGIN}/index.html`);
+  // Vulkan check: no WebGL 2 context (or a dead GPU process) on the Vulkan backend -> fall back for good
+  if (ANGLE === 'vulkan' && !angleArg) {
+    win.webContents.once('did-finish-load', async () => {
+      const ok = await win.webContents.executeJavaScript("!!document.createElement('canvas').getContext('webgl2')").catch(() => false);
+      if (!ok) vulkanFailed();
+    });
+    app.on('child-process-gone', (_e, d) => { if (d.type === 'GPU' && d.reason !== 'clean-exit' && !gpuPref.vulkanFailed) vulkanFailed(); });
+  }
+  const mapArg = (process.argv.find((a) => a.startsWith('--map=')) || '').slice(6).replace(/[^a-z]/g, ''); // test hook: start on a given map
+  win.loadURL(DEV_URL || `${ORIGIN}/index.html${mapArg ? `?map=${mapArg}` : ''}`);
 }
 
 app.on('window-all-closed', () => app.quit());
