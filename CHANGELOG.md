@@ -1,5 +1,35 @@
 # Changelog
 
+## Stopped here (branch `coop`, 2026-12-01)
+- Work was stopped on request at a safe point.
+- **Done on this branch so far:** PeerJS 1.5.5 (MIT) added as the peer-to-peer library. Its free public signaling server answered from here. No game code has changed yet.
+- **Next: co-op milestone 1.**
+  - New module `src/net/coop.js`.
+  - **Joining:**
+    - The host gets a 5-letter join code; peer ids look like `beacon-dead-v1-<code>`.
+    - A joining player on a different map reloads onto the host's map.
+    - Menu: Solo (unchanged, fully offline) and Co-op (Host / Join).
+  - **Host-authoritative world:**
+    - The host owns zombies and sends snapshots about 15 times a second. Clients show copies of the zombies driven by those snapshots (a networked flag on `Zombie` plus a `_netUpdate`).
+    - Client hits go to the host as hit messages, and the host awards each player's points.
+    - Zombies target the nearest alive player (`g.targetFor`). Zombie hits on a remote player are sent to that player.
+  - **Interactions:**
+    - Shared ones (doors, power, traps) run on the host and are broadcast to everyone.
+    - Personal ones (perks, wall guns, ammo) stay local to the buyer.
+    - Crate: the host sends the open event with the rolled weapon; only the opener can take it.
+    - Power-ups: the host spawns them; any player can grab one, and the effect applies on everyone's game.
+  - **Downed:** a downed co-op player sits out until the next round. Game over when every player is down. The slap revive comes in a later step.
+  - **Scaling:** zombie count and health scale with player count, for example count ×(1 + 0.5 per extra player) and health ×(1 + 0.2 per extra player).
+- **After co-op:**
+  - Slap revive and the keeper's roast lines.
+  - Proximity voice chat over the same connection, if it can be done free.
+  - Then the mystery box rebuild, the gun detail pass, the code-built Blender rebuilds, the new pistol and the ghost ship.
+- **Other branches:**
+  - Finished: `legal-audit`, `perk-detail`, `load-time`, `release-candidate`, `lighting`, `feel`. The `coop` branch is built on `feel`.
+  - Work in progress: `gun-detail` (worktree `~/harbor-fps-guns`) and `crate-rebuild` (worktree `~/harbor-fps-crate`).
+  - `master` is untouched.
+
+
 ## Feel: key rebinding and effects volume (branch `feel`, 2026-12-01)
 - **Already in the game and kept as they were:** hit markers, headshot feedback, zombie flinch, screen shake, the pause menu, gamepad play with menu navigation, and settings for sensitivity, FOV, quality presets and master/music volume.
 - **Added: key rebinding.**
