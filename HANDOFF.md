@@ -14,11 +14,11 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 | Slot | Survivor | State |
 |---|---|---|
 | 0 | Hank Duarte | **Built and committed** with all fixes below. |
-| 1 | Mara Quill | Not built. |
-| 2 | Old Fenwick | Not built. |
+| 1 | Mara Quill | Script fixed (neck, collar, scarf, face, belt, coat skirt); probes clean. **Full build not finished**: stopped by Claude Code's low-memory guard at the bake. `survivor_1.glb` on disk is a bad build (coat missing): don't commit it. |
+| 2 | Old Fenwick | **Redesigned as half man, half swamp** (Manny, 2026-12-02; name stays "Old Fenwick"). Code written, not yet run: probe, quick head, then full build. |
 | 3 | Tully Roe | Not built. |
 
-Next: Mara, Fenwick, Tully, one at a time: probe for poke-through (pitfall 1), build, render, game check, commit.
+Next: rebuild Mara (`build.ps1 -Slot 1` or the plain command), then Fenwick, Tully, one at a time: probe for poke-through (pitfall 1), build, render, game check, commit.
 After all four: two menu fixes Manny approved ("Yes, after survivors"): Esc closes the Test Controller screen like Back and
 returns focus to the Test Controller button; Settings shows a brief "Saved" next to a setting (e.g. Quality) when it changes.
 
@@ -60,6 +60,14 @@ Writes `<name>_body/back/face/face34.png` (~20 s). (Paths are made absolute now;
    (`skin_weights`, log line `skin split below z 1.2: N pieces, 2 on the arms`). This needs air between a hanging forearm and
    the body in the sculpt; Hank has >= 11 mm. If a survivor's log shows fewer than 2 arm pieces, the arm is fused to the body:
    splay the hands (`hand(..., splay=)`) or slim the coat there. In the game, check the front shot (arms raised) for strands.
+
+6. **A region's bounding box clips its garment.** `Garment` keeps only the region's box: an `Fn` region with a small box
+   (Mara's neck cut, box from z 1.3) deleted the whole coat below it. Give `Fn` regions the whole body's box, and after any
+   region change run the layer probe over the full height, not just where you changed it.
+7. **Mara's neck**: the body form's yoke climbs the neck to z 1.63, so a thick layer offset from it (coat, cape) covers the
+   chin and any scarf. Above z 1.52 her coat keeps 82 mm off the neck axis and the cape 108 mm; the collar is cut low in front.
+8. Faces: the nasolabial fold fades below age 0.5, and `fill` > 0 also fills the hollow between muzzle and jaw (Mara's lower
+   face read as melting). Check a new face with `--quick head` (3 min) before a full build.
 
 Probes (rewrite into scratch files if gone). Pitfall 1 (rewrite into a scratch file if gone): with `SURV_NOMAIN=1`, import `make_survivors as M`,
 `S, eyes, P = M.SURV[slot][0]()`, cast rays inward at each height, `S.eval(Q)` for the first hit, `S.eval(hit, mats=True)` for its

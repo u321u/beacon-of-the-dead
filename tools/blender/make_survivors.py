@@ -8,7 +8,7 @@ public/models/characters/survivor_<n>.glb. Rest pose: standing, arms straight do
 x +-0.25, hips at x +-0.1. Frame: Blender Z up, front = Blender -Y (= game +Z); x = game x.
   0 Hank Duarte  stevedore: amber hi-vis rain jacket with reflective tape, hard hat, navy work trousers, rubber boots, stubble
   1 Mara Quill   keeper's apprentice: long teal oilskin, red knit scarf, hair in a bun, leather boots
-  2 Old Fenwick  bosun: navy double-breasted pea coat with brass buttons, red watch cap, big white beard
+  2 Old Fenwick  the bosun who stayed too long in the marsh: half man, half swamp; mud-caked pea coat, rotted red watch cap, weed-hung beard
   3 Tully Roe    young fisherman: green chest waders over a cream cable-knit sweater, bucket hat, stubble
 """
 import os, sys, math
@@ -70,6 +70,8 @@ def head(S, P, skin='skin'):
                    hp(s * 0.012, P['chin_y'] + 0.006, P['chin_z'] + 0.001)], [0.0105, 0.012, 0.0105, 0.0095]), 0.02)
     for s in (-1, 1):
         if P['fill'] > 0: both(Ell(hp(s * 0.045, -0.06, -0.05), (0.019 * P['fill'], 0.017 * P['fill'], 0.024)), 0.022)   # buccal fat: no gaunt hollow
+        if P['fill'] > 0:   # and the hollow between the muzzle and the jaw, which on a narrow jaw left the muzzle bulging like a pod
+            f = P['fill']; both(Ell(hp(s * 0.036, -0.064, -0.08), (0.013 * f, 0.015 * f, 0.018)), 0.02)
     both(Ell(hp(0, P['chin_y'], P['chin_z']), P['chin']), 0.016)
     both(Ell(hp(0, -0.064, -0.064), (0.033, 0.03, 0.028)), 0.02)                                   # muzzle
     by = P['brow_y']
@@ -121,9 +123,9 @@ def head(S, P, skin='skin'):
                 hp(mw * 0.5, -0.096, mz + 0.0005), hp(mw + 0.002, -0.087, mz)], 0.009, sq=(0.12, 1.0), side=(0, 0, 1)), 0.001, 'mouth')
     for s in (-1, 1): S.sub(Sph(hp(s * (mw + 0.002), -0.087, mz), 0.0022), 0.002)
     for s in (-1, 1):
-        a = P['age']
-        S.sub(Tube([hp(s * 0.0215, -0.0905, -0.046), hp(s * 0.028, -0.089, -0.06), hp(s * (mw + 0.006), -0.085, -0.078)], 0.0008 + 0.0008 * a), 0.0025)
-        S.add(Tube([hp(s * 0.027, -0.0845, -0.044), hp(s * 0.0335, -0.0825, -0.059), hp(s * (mw + 0.011), -0.078, -0.078)], 0.0022 + 0.0015 * a), skin, 0.01)
+        a = P['age']; yf = min(1.0, 0.4 + 1.2 * a)   # nasolabial fold: full from age 0.5 up, fainter on a young face
+        S.sub(Tube([hp(s * 0.0215, -0.0905, -0.046), hp(s * 0.028, -0.089, -0.06), hp(s * (mw + 0.006), -0.085, -0.078)], (0.0008 + 0.0008 * a) * yf), 0.0025)
+        S.add(Tube([hp(s * 0.027, -0.0845, -0.044), hp(s * 0.0335, -0.0825, -0.059), hp(s * (mw + 0.011), -0.078, -0.078)], (0.0022 + 0.0015 * a) * yf), skin, 0.01)
     # eyebrows
     bh = P['brow_hair']; P['brow_pts'] = []
     for s in (-1, 1):
@@ -160,7 +162,7 @@ def hairline(P, front=0.072, side=0.03, burn=-0.015, back=-0.07):
     return Fn(f, (-0.2, -0.2, H0 - 0.12), (0.2, 0.2, H0 + 0.2))
 
 # ================================================================== hands, boots
-def hand(S, s, mat='skin', glove=0.0, nails=True, splay=8.0):
+def hand(S, s, mat='skin', glove=0.0, nails=True, splay=8.0, webs=0.0):
     g = 'AL' if s < 0 else 'AR'
     # the hand hangs splayed out by `splay` degrees about the wrist: straight down, the palm and curled fingers touched the
     # hips, the sculpt fused hand and jacket, and the bridge stretched when the arms lifted
@@ -175,18 +177,23 @@ def hand(S, s, mat='skin', glove=0.0, nails=True, splay=8.0):
     S.add(Ell(at(-0.03, 0.006, 0.048), (0.01 + gl, 0.012 + gl, 0.028)), mat, 0.01, g=g)                                          # hypothenar
     fingers = [(0.028, 0.091, (0.040, 0.024, 0.019), 0.0088, (12, 20, 10), 4), (0.009, 0.094, (0.044, 0.028, 0.020), 0.009, (16, 26, 14), 1),
                (-0.010, 0.092, (0.041, 0.027, 0.020), 0.0085, (20, 30, 16), -2), (-0.028, 0.086, (0.032, 0.019, 0.017), 0.0075, (26, 36, 20), -6)]
+    roots = []
     for a0, c0, L, r0, curl, spread in fingers:
+        if webs: spread *= 2.6   # webbed hands spread their fingers, so the skin between them shows
         p = at(a0, 0.0, c0); pts = [p]; th = 0.0; sp = math.radians(spread)
         for seg, ang in zip(L, curl):
             th += math.radians(ang); d = math.cos(th) * dn + math.sin(th) * nv; d = d * math.cos(sp) + fw * math.sin(sp)
             p = p + seg * d; pts.append(p)
         rr = [r0 + gl, r0 * 0.94 + gl, r0 * 0.86 + gl, r0 * 0.8 + gl]
-        S.add(Tube(pts, rr), mat, 0.004, g=g)
+        S.add(Tube(pts, rr), mat, 0.004, g=g); roots.append(pts)
         dor = math.sin(th) * dn - math.cos(th) * nv
         S.add(Sph(pts[0] - nv * 0.004, 0.0075 + gl), mat, 0.006, g=g)                                                         # knuckle
         if nails and not glove:
             nc = pts[3] - 0.0055 * d + dor * (rr[3] * 0.72)
             S.add(Ell(nc, (0.0052, 0.0052, 0.0052)), 'nail', 0.0012); S.paint(Sph(nc + dor * 0.001, 0.0056), 'nail')
+    for f0, f1 in zip(roots[:-1], roots[1:]) if webs else ():   # webs between the fingers, out along the first joint
+        a, b = V3(f0[0]), V3(f1[0]); ea, eb = a + webs * (V3(f0[1]) - a), b + webs * (V3(f1[1]) - b)
+        S.add(membrane([a, ea, eb, b], 0.0011), mat, 0.003, g=g)
     th = [at(0.021, 0.010, 0.022), at(0.039, 0.016, 0.05), at(0.049, 0.02, 0.074), at(0.054, 0.022, 0.093)]
     S.add(Tube(th, [0.0118 + gl, 0.0104 + gl, 0.0094 + gl, 0.0082 + gl]), mat, 0.006, g=g)
     if nails and not glove:
@@ -473,7 +480,7 @@ def mara():
     P = faceparams(skull=(0.073, 0.096, 0.086), face=(0.055, 0.059, 0.061), jaw_w=0.041, chin=(0.018, 0.012, 0.011), chin_y=-0.077, chin_z=-0.098,
                    cheek=(0.023, 0.019, 0.016), cheek_x=0.046, cheek_y=-0.055, brow=0.0085, brow_y=-0.082, brow_hair=0.78,
                    tilt=6, nose_len=0.93, nose_w=0.9, tip_r=0.92, tip_y=0.001, mouth_w=0.0235, lip_up=0.0058, lip_lo=0.0072,
-                   neck=0.05, adam=False, age=0.2, ear=0.94, fill=0.75, eye_y=-0.064, lid_up=0.0026)
+                   neck=0.05, adam=False, age=0.2, ear=0.94, fill=1.0, eye_y=-0.064, lid_up=0.0026)
     hf, eyes = head(S, P)
     # hair combed back into a bun: strands converge on the knot
     bc = V3(hp(0, 0.098, 0.032))
@@ -486,7 +493,7 @@ def mara():
         q = Q - bc; return 0.0013 * np.sin(np.arctan2(q[:, 2], q[:, 0]) * 22 + np.linalg.norm(q, axis=1) * 260 + 2 * perlin(Q * 25))
     S.add(Garment(bun, 0.0, None, 0.002, bdisp), 'hair', 0.006, g='H')
     for sx in (-1, 1):   # loose strands at the temples
-        S.add(Tube([hp(sx * 0.064, -0.035, 0.035), hp(sx * 0.068, -0.05, 0.0), hp(sx * 0.064, -0.056, -0.04), hp(sx * 0.06, -0.05, -0.07)], [0.0026, 0.0024, 0.002, 0.0008]), 'hair', 0.002)
+        S.add(Tube([hp(sx * 0.066, -0.03, 0.04), hp(sx * 0.072, -0.04, 0.012), hp(sx * 0.074, -0.044, -0.018)], [0.003, 0.0027, 0.0012]), 'hair', 0.002)
     MAT.define('oilskin', (0.016, 0.135, 0.13), 0.4, kind='canvas'); MAT.define('scarf', (0.42, 0.035, 0.03), 0.9, kind='knit')
     MAT.define('belt', (0.16, 0.085, 0.04), 0.55, kind='leather'); MAT.define('brass', (0.62, 0.43, 0.16), 0.32, 1.0, kind='metal')
     MAT.define('trousers', (0.035, 0.034, 0.036), 0.85, kind='fabric'); MAT.define('boots', (0.2, 0.11, 0.055), 0.5, kind='leather')
@@ -495,26 +502,35 @@ def mara():
     # long drover coat with a shoulder cape, belted, to just below the knee
     UF = upper_form(S, chest=0.97, waist=0.93, hips=1.03, belly=0.94, sleeve=0.95, drop=False)
     SK = Clay(); SK.add(RCone((0, 0.01, 1.0), (0, 0.024, 0.45), 0.168, 0.215, sq=(1.0, 0.74)), None, 0); S.tag(SK, 'SK')
-    CF = Clay(); CF.add(UF, None, 0); CF.add(SK, None, 0.06)
+    # the skirt blends into the body only; the sleeves join after with a plain union (blended with the sleeves too, the 6 cm
+    # fillet webbed each hanging cuff to the skirt, and the game mesh tore strands when the arms lifted)
+    BF = Clay(); BF.add(torso_form(0.97, 0.93, 1.03, 0.94, drop=False), None, 0); BF.add(SK, None, 0.06)
+    CF = Clay(); CF.add(BF, None, 0); CF.add(UF, None, 0)
     cdisp = combine(noise_disp(0.0022, 7, 2.0), elbow_folds(0.003), drape(11, 0.006, 0.95, 0.55, 5.0),
                     gate(folds(None, 1.08, 0.03, 0.035, 0.002, 8.0), XIn(0.19)))
-    S.wear(CF, 0.012, 'oilskin', Above(0.47), k=0.004, kr=0.004, disp=cdisp)
+    # the body form's yoke climbs the neck to z 1.63: offset by the coat and the cape it swallowed the chin and the scarf.
+    # Above z 1.52 the coat and the cape keep 82 mm off the neck's axis; the collar ring closes the opening.
+    offneck = Fn(lambda Q: np.minimum(0.082 - np.hypot(Q[:, 0], Q[:, 1] - 0.006), Q[:, 2] - 1.52), (-0.5, -0.5, -0.1), (0.5, 0.5, 2.1))   # bounds: the whole body (a region's box clips the garment)
+    S.wear(CF, 0.012, 'oilskin', I(Above(0.47), offneck), k=0.004, kr=0.004, disp=cdisp)
     S.sub(I(RBox((0, -0.3, 0.56), (0.006, 0.3, 0.11), 0.003), Below(0.67)), 0.004)          # front vent at the hem
     patch(S, CF, 0.0145, 'oilskin', frontbox(0.03, 0.98, 0.012, 0.52, r=0.003), disp=cdisp)  # front edge overlap
-    patch(S, UF, 0.026, 'oilskin', Above(1.315), k=0.003, kr=0.004, disp=combine(cdisp, noise_disp(0.002, 11, 3.0)))   # the shoulder cape
-    col = RCone((0, 0.006, 1.5), (0, 0.004, 1.66), 0.083, 0.075); S.add(I(Onion(col, 0.009), Below(1.66), Above(1.5), k=0.002), 'oilskin', 0.006); S.tag(col, 'T')
+    capeneck = Fn(lambda Q: np.minimum(0.108 - np.hypot(Q[:, 0], Q[:, 1] - 0.006), Q[:, 2] - 1.5), (-0.5, -0.5, -0.1), (0.5, 0.5, 2.1))   # wider: the scarf sits inside
+    patch(S, UF, 0.026, 'oilskin', I(Above(1.315), capeneck), k=0.003, kr=0.004, disp=combine(cdisp, noise_disp(0.002, 11, 3.0)))   # the shoulder cape
+    col = RCone((0, 0.006, 1.5), (0, 0.004, 1.66), 0.083, 0.075)   # stand collar, low in front (clear of the chin), high at the back
+    S.add(I(Onion(col, 0.009), Below(1.66), Above(1.5), Half((0, -0.08, 1.575), (0, -0.6, 1.0)), k=0.002), 'oilskin', 0.006); S.tag(col, 'T')
     for z in (0.73, 0.86, 0.99, 1.12, 1.25): button(S, 0.03, z, 0.0085, 'brass')
     for sx in (-1, 1):
         patch(S, CF, 0.016, 'oilskin', frontbox(sx * 0.11, 0.86, 0.055, 0.048), disp=cdisp)
         patch(S, CF, 0.0185, 'oilskin', frontbox(sx * 0.11, 0.922, 0.06, 0.017), disp=cdisp)
         patch(S, UF, 0.0165, 'oilskin', I(slab(1.055, 1.115), XSide(sx, 0.2)), disp=cdisp)    # turned cuffs
     # belt with a brass buckle
-    patch(S, CF, 0.0158, 'belt', slab(1.035, 1.075), disp=cdisp)
+    # fitted to the body without sleeves: round the coat form it also wrapped the hanging cuffs and welded them to the waist
+    patch(S, BF, 0.0158, 'belt', slab(1.035, 1.075), disp=cdisp)
     y = surf_y(S, 0.0, 1.055); S.add(Onion(RBox((0, y - 0.002, 1.055), (0.026, 0.004, 0.024), 0.004), 0.005), 'brass', 0.002)
     # red knit scarf: two turns round the neck, one end hanging down the front
     sd = combine(knit_cells(0.0011), noise_disp(0.0016, 14, 9.0))
-    SC = Clay(); SC.add(Tor((0, 0.002, 1.565), 0.073, 0.024, rot=(6, 0, 0), sq=(1.0, 0.92)), None, 0)
-    SC.add(Tor((0, -0.004, 1.605), 0.064, 0.02, rot=(-8, 4, 0), sq=(1.0, 0.95)), None, 0.01)
+    SC = Clay(); SC.add(Tor((0, 0.004, 1.55), 0.075, 0.024, rot=(6, 0, 0), sq=(1.0, 0.92)), None, 0)
+    SC.add(Tor((0, 0.0, 1.586), 0.067, 0.019, rot=(-8, 4, 0), sq=(1.0, 0.95)), None, 0.01)
     SC.add(RBox((-0.055, -0.137, 1.36), (0.045, 0.012, 0.2), 0.008, rot=(0, 0, -6)), None, 0.02)
     SC.add(Ell((-0.04, -0.09, 1.56), (0.04, 0.03, 0.035)), None, 0.015)                    # the knot
     S.add(Garment(SC, 0.0, None, 0.002, sd), 'scarf', 0.004); S.tag(SC, 'N')
@@ -546,12 +562,39 @@ def colorize_mara(P_, m, names, col, rough, N):
     col, rough = grime(P_, nm, col, rough, 0.8)
     return col, rough
 
-# ================================================================== 2 Old Fenwick: the bosun
+def surf_dir(p, start, d, length=0.3, n=600):
+    """first point where prim p < 0 marching from `start` along unit direction `d` (d points into the body)"""
+    s = V3(start); d = nrm_(d); t = np.linspace(0, length, n, dtype=F32); P = s[None] + t[:, None] * d[None]
+    v = p(P); v = v[0] if isinstance(v, tuple) else v; i = int(np.argmax(np.asarray(v).ravel() < 0))
+    return s + t[max(0, i - 1)] * d
+def tri_dist(a, b, c):
+    """unsigned distance to the triangle abc (numpy, vectorised over points)"""
+    a, b, c = V3(a), V3(b), V3(c); ba, cb, ac = b - a, c - b, a - c; nor = np.cross(ba, ac)
+    def f(P):
+        pa, pb, pc = P - a, P - b, P - c
+        ins = (np.sign(pa @ np.cross(ba, nor)) + np.sign(pb @ np.cross(cb, nor)) + np.sign(pc @ np.cross(ac, nor))) >= 2
+        def seg(e, p): return np.linalg.norm(e[None] * np.clip((p @ e) / float(e @ e), 0, 1)[:, None] - p, axis=1)
+        out = np.minimum(np.minimum(seg(ba, pa), seg(cb, pb)), seg(ac, pc))
+        return np.where(ins, np.abs(pa @ nor) / np.linalg.norm(nor), out).astype(F32)
+    return f
+def membrane(pts, th):
+    """a thin skin over the quad pts[0..3] (two triangles), th thick"""
+    t1, t2 = tri_dist(pts[0], pts[1], pts[2]), tri_dist(pts[0], pts[2], pts[3]); A = np.array([V3(p) for p in pts])
+    return Fn(lambda Q: np.minimum(t1(Q), t2(Q)) - th, A.min(0) - th - 0.01, A.max(0) + th + 0.01)
+def barnacle(S, p, d, r, mat):
+    """a small volcano-shaped shell on the surface point p, opening along d"""
+    p, d = V3(p), nrm_(d)
+    S.add(Sub(RCone(p - d * r * 0.4, p + d * r * 0.95, r, r * 0.55), Sph(p + d * r * 1.05, r * 0.4), k=0.0006), mat, 0.0016)
+
+# ================================================================== 2 Old Fenwick: the bosun who stayed too long in the marsh
+# Half man, half swamp: grey-green algae-mottled skin, webbed fingers, barnacles and bark-like growths, weeds and a reed
+# tangled in his hair and beard, moss on his shoulders, a mud-caked pea coat with a ragged hem and a waterline.
 def fenwick():
     S = Clay()
-    face_skin_mats((0.43, 0.23, 0.16), (0.36, 0.14, 0.11), (0.55, 0.4, 0.33), (0.56, 0.54, 0.5), (0.5, 0.48, 0.45))
+    face_skin_mats((0.35, 0.31, 0.21), (0.3, 0.16, 0.13), (0.24, 0.21, 0.12), (0.36, 0.37, 0.28), (0.36, 0.37, 0.29))
+    MAT.define('eye', (0.74, 0.7, 0.52), 0.06, kind='eye')    # yellowed whites
     P = faceparams(skull=(0.075, 0.098, 0.087), face=(0.058, 0.062, 0.064), jaw_w=0.046, chin=(0.022, 0.015, 0.014), nose_len=1.08, nose_w=1.15,
-                   tip_r=1.18, nose_bump=1, brow=0.0125, brow_y=-0.084, brow_hair=1.45, lid_up=0.0022, lid_lo=-0.0053, tilt=-3, age=1.0,
+                   tip_r=1.18, nose_bump=1, brow=0.0135, brow_y=-0.085, brow_hair=1.45, lid_up=0.0026, lid_lo=-0.0053, tilt=-3, age=1.0,
                    mouth_w=0.0245, lip_up=0.0042, lip_lo=0.0055, ear=1.1, neck=0.058, cheek=(0.023, 0.019, 0.016), fill=0.5, eye_y=-0.0635)
     hf, eyes = head(S, P)
     for zz in (0.045, 0.057, 0.069):   # forehead lines
@@ -560,72 +603,141 @@ def fenwick():
         for a in (-0.006, 0.0, 0.007):   # crow's feet
             wrinkle(S, [(sx * 0.047, 0.002 + a * 0.6), (sx * 0.057, 0.004 + a * 1.8)], 0.0007, 0.0015)
         y = surf_y(S, sx * 0.032, H0 - 0.018); S.add(Ell((sx * 0.032, y + 0.003, H0 - 0.019), (0.014, 0.004, 0.005), rot=(0, 0, 0)), 'skin', 0.006)   # bags
-    MAT.define('beard', (0.64, 0.62, 0.58), 0.8, kind='hair'); MAT.define('cap', (0.4, 0.03, 0.03), 0.92, kind='knit')
-    MAT.define('wool', (0.016, 0.02, 0.045), 0.88, kind='fabric'); MAT.define('brass', (0.6, 0.42, 0.15), 0.35, 1.0, kind='metal')
-    MAT.define('trousers', (0.07, 0.068, 0.072), 0.85, kind='fabric'); MAT.define('boots', (0.025, 0.021, 0.02), 0.45, kind='leather')
-    MAT.define('bsole', (0.03, 0.028, 0.026), 0.75, kind='rubber'); MAT.define('lace', (0.03, 0.03, 0.03), 0.8, kind='fabric'); MAT.define('snap', (0.4, 0.4, 0.42), 0.35, 1.0, kind='metal')
-    # a big white beard and moustache: strands run down and out from the face
+    for x, z, r in ((0.028, 0.03, 0.0042), (0.041, 0.022, 0.0031), (-0.012, 0.052, 0.0026)):   # warty lumps on the brow
+        y = surf_y(S, x, H0 + z); S.add(Sph((x, y + r * 0.55, H0 + z), r), 'skin', 0.0035)
+    MAT.define('beard', (0.44, 0.44, 0.35), 0.82, kind='hair'); MAT.define('cap', (0.36, 0.06, 0.05), 0.95, kind='knit')
+    MAT.define('wool', (0.02, 0.026, 0.045), 0.9, kind='fabric'); MAT.define('brass', (0.5, 0.4, 0.17), 0.45, 1.0, kind='metal')
+    MAT.define('trousers', (0.07, 0.068, 0.06), 0.88, kind='fabric'); MAT.define('boots', (0.03, 0.026, 0.02), 0.5, kind='leather')
+    MAT.define('bsole', (0.03, 0.028, 0.026), 0.75, kind='rubber'); MAT.define('lace', (0.05, 0.045, 0.03), 0.85, kind='fabric'); MAT.define('snap', (0.4, 0.4, 0.42), 0.35, 1.0, kind='metal')
+    MAT.define('weed', (0.09, 0.15, 0.04), 0.55, kind='hair'); MAT.define('reed', (0.42, 0.37, 0.21), 0.7, kind='canvas')
+    MAT.define('cattail', (0.2, 0.11, 0.05), 0.9, kind='knit'); MAT.define('moss', (0.15, 0.22, 0.05), 0.95, kind='fabric')
+    MAT.define('mud', (0.12, 0.095, 0.06), 0.75, kind='leather'); MAT.define('bark', (0.16, 0.11, 0.065), 0.85, kind='leather')
+    MAT.define('barnacle', (0.6, 0.58, 0.5), 0.7, kind='plastic')
+    # a big beard, matted grey-green: strands run down and out from the face
     B = Clay()
     for sx in (-1, 1):
         B.add(Tube([hp(sx * 0.066, 0.004, -0.02), hp(sx * 0.064, -0.028, -0.068), hp(sx * 0.038, -0.07, -0.112), hp(sx * 0.008, -0.092, -0.14)], [0.008, 0.016, 0.022, 0.026]), None, 0.02)
     B.add(Ell(hp(0, -0.078, -0.15), (0.05, 0.04, 0.058)), None, 0.03)
     B.add(Ell(hp(0, -0.07, -0.2), (0.034, 0.03, 0.042)), None, 0.03)
+    B.add(Ell(hp(0.012, -0.064, -0.245), (0.016, 0.018, 0.03)), None, 0.02)    # a straggling matted point
     B.add(Ell(hp(0, -0.088, -0.095), (0.03, 0.02, 0.022)), None, 0.02)
     mouthhole = Ell(hp(0, -0.11, -0.074), (0.021, 0.04, 0.0085))
     def bdisp(Q):
         q = Q - V3(hp(0, -0.02, -0.06)); phi = np.arctan2(q[:, 0], -q[:, 1])
-        return 0.0028 * np.abs(np.sin(phi * 40 + q[:, 2] * 25 + 3 * perlin(Q * 14))) + 0.004 * fbm(Q, 22, 2, 3.0)
+        return 0.0034 * np.abs(np.sin(phi * 32 + q[:, 2] * 25 + 4 * perlin(Q * 14))) + 0.0055 * fbm(Q, 20, 2, 3.0)   # clumped
     S.add(Garment(Sub(B, mouthhole, k=0.006), 0.0, None, 0.002, bdisp), 'beard', 0.004)
     for sx in (-1, 1):
         S.add(Tube([hp(sx * 0.002, -0.097, -0.058), hp(sx * 0.016, -0.098, -0.064), hp(sx * 0.03, -0.09, -0.077), hp(sx * 0.038, -0.083, -0.095)], [0.0055, 0.0075, 0.0065, 0.003]), 'beard', 0.003)
-    # red watch cap with a turned-up cuff, white hair below it
+    # the red watch cap, rotted and weed-hung; matted hair below it
     capline = lambda lift: Fn(lambda Q: (H0 + lift + 0.012 * ss(-0.02, 0.06, Q[:, 1]) * -1.0 + 0.0 * Q[:, 0]) - Q[:, 2], (-0.2, -0.2, H0 - 0.1), (0.2, 0.2, H0 + 0.25))
-    S.add(Garment(hf, 0.0095, capline(0.036), 0.003, combine(ribs(110, 0.0013), noise_disp(0.0012, 18, 5.0))), 'cap', 0.003, g='H')
+    S.add(Garment(hf, 0.0095, capline(0.036), 0.003, combine(ribs(110, 0.0013), noise_disp(0.0016, 18, 5.0))), 'cap', 0.003, g='H')
     S.add(Garment(hf, 0.0165, I(capline(0.034), Fn(lambda Q: Q[:, 2] - (H0 + 0.08 - 0.012 * ss(-0.02, 0.06, Q[:, 1])), (-0.2, -0.2, H0 - 0.1), (0.2, 0.2, H0 + 0.25))), 0.003,
-                  combine(ribs(110, 0.0016), noise_disp(0.001, 18, 6.0))), 'cap', 0.003)
+                  combine(ribs(110, 0.0016), noise_disp(0.0014, 18, 6.0))), 'cap', 0.003)
     hreg = I(hairline(P, front=0.06, side=0.024, burn=-0.022, back=-0.075), Fn(lambda Q: Q[:, 2] - (H0 + 0.045), (-0.2, -0.2, H0 - 0.12), (0.2, 0.2, H0 + 0.2)))
-    S.add(Garment(hf, 0.006, hreg, 0.003, lambda Q: 0.0022 * fbm(Q, 40, 2, 8.0) + 0.001 * np.sin(Q[:, 2] * 900 + 4 * perlin(Q * 30))), 'hair', 0.003, g='H')
-    # navy pea coat: double-breasted, wide lapels, collar up, brass buttons, to mid-thigh
+    S.add(Garment(hf, 0.0075, hreg, 0.003, lambda Q: 0.003 * fbm(Q, 34, 2, 8.0) + 0.0013 * np.sin(Q[:, 2] * 700 + 5 * perlin(Q * 26))), 'hair', 0.003, g='H')
+    capweed = Fn(lambda Q: fbm(Q, 26, 2, 41.0) + 0.05, (-0.2, -0.2, H0 + 0.06), (0.2, 0.2, H0 + 0.2))   # duckweed in patches on the crown
+    S.add(Garment(hf, 0.0125, I(Above(H0 + 0.07), capweed), 0.002, lambda Q: 0.0018 * np.abs(fbm(Q, 120, 2, 42.0))), 'weed', 0.002)
+    # weed strands: hung over the cap edge down the sides of the head, and draped through the beard
+    def onside(sx, x, y, z):   # just outside the surface on side sx, or x itself if the ray finds nothing
+        xs = surf_x(S, y, z, x0=sx * 0.25, x1=0.0); return xs + sx * 0.0016 if abs(xs) < 0.2 else x
+    for sx in (-1, 1):
+        for i, (y0, drop) in enumerate(((0.0, 0.1), (0.025, 0.075), (-0.015, 0.06))):
+            xs = [sx * (0.095 - 0.006 * i), sx * (0.094 - 0.004 * i), sx * (0.088 - 0.003 * i), sx * (0.082 - 0.004 * i)]
+            zs = [H0 + 0.04, H0 + 0.04 - drop * 0.35, H0 + 0.04 - drop * 0.7, H0 + 0.04 - drop]
+            ys = [y0, y0 + 0.004 * sx, y0 - 0.003, y0 + 0.006]
+            pts = [(onside(sx, x, y, z), y, z) for x, y, z in zip(xs, ys, zs)]
+            S.add(Tube(pts, [0.0026, 0.0023, 0.002, 0.0015]), 'weed', 0.0015)
+    for x0, x1, z1 in ((-0.034, -0.02, -0.235), (0.006, 0.022, -0.26), (0.03, 0.036, -0.205)):
+        path = [(x0 + (x1 - x0) * t + 0.006 * math.sin(t * 9 + x0 * 90), 0.0, H0 - 0.095 + (z1 + 0.095) * t) for t in np.linspace(0, 1, 6)]
+        pts = [(x, surf_y(S, x, z, y0=-0.3, y1=0.1) + 0.0012, z) for x, _, z in path]
+        S.add(Tube(pts, list(np.linspace(0.0024, 0.0014, len(pts)))), 'weed', 0.0015)
+    # a reed and a cattail stuck through the cap fold
+    rb = V3(hp(0.052, 0.035, 0.072)); rt = V3(hp(0.082, 0.062, 0.215)); S.add(Tube([rb, (rb + rt) / 2 + V3((0.004, 0, 0)), rt], [0.0028, 0.0024, 0.0012]), 'reed', 0.0012)
+    cb = rb + (rt - rb) * 0.62; S.add(Tube([cb, cb + (rt - rb) * 0.2], [0.0062, 0.0058]), 'cattail', 0.002)
+    # navy pea coat, waterlogged: double-breasted, wide lapels, collar up, brass buttons, ragged at mid-thigh
     UF = upper_form(S, chest=1.05, waist=1.06, hips=1.05, belly=1.08, sleeve=1.0, drop=False)
     SK = Clay(); SK.add(RCone((0, 0.01, 1.0), (0, 0.018, 0.66), 0.172, 0.185, sq=(1.0, 0.74)), None, 0); S.tag(SK, 'SK')
-    CF = Clay(); CF.add(UF, None, 0); CF.add(SK, None, 0.06)
-    cdisp = combine(noise_disp(0.0018, 8, 2.0), elbow_folds(0.0032), gate(folds(None, 1.09, 0.03, 0.04, 0.0018, 8.0), XIn(0.19)))
-    S.wear(CF, 0.012, 'wool', Above(0.69), k=0.004, kr=0.004, disp=cdisp)
-    patch(S, CF, 0.015, 'wool', quad_xz([(-0.03, 0.69), (0.115, 0.69), (0.115, 1.3), (-0.03, 1.3)], y=(-0.4, -0.02)), disp=cdisp)   # the overlapping front panel
+    # the skirt blends into the body only; the sleeves join after with a plain union (see Mara)
+    BF = Clay(); BF.add(torso_form(1.05, 1.06, 1.05, 1.08, drop=False), None, 0); BF.add(SK, None, 0.06)
+    CF = Clay(); CF.add(BF, None, 0); CF.add(UF, None, 0)
+    cdisp = combine(noise_disp(0.0022, 8, 2.0), elbow_folds(0.0034), gate(folds(None, 1.09, 0.03, 0.04, 0.0018, 8.0), XIn(0.19)))
+    hem = Fn(lambda Q: (0.7 + 0.022 * fbm(Q, 15, 2, 31.0) + 0.012 * np.abs(np.sin(Q[:, 0] * 70 + 3 * perlin(Q * 9)))) - Q[:, 2], (-0.5, -0.5, 0.5), (0.5, 0.5, 2.1))
+    S.wear(CF, 0.012, 'wool', hem, k=0.004, kr=0.003, disp=cdisp)
+    patch(S, CF, 0.015, 'wool', I(quad_xz([(-0.03, 0.69), (0.115, 0.69), (0.115, 1.3), (-0.03, 1.3)], y=(-0.4, -0.02)), hem), disp=cdisp)   # overlapping front panel
     for sx in (-1, 1):   # lapels: wide, notched, pointing up to the shoulders
         patch(S, CF, 0.0185, 'wool', quad_xz([(sx * 0.038, 1.5), (sx * 0.135, 1.5), (sx * 0.132, 1.4), (sx * 0.112, 1.36), (sx * 0.04, 1.27)], y=(-0.4, -0.02)), disp=cdisp)
     col = RCone((0, 0.004, 1.49), (0, 0.006, 1.665), 0.09, 0.08); S.add(I(Onion(col, 0.011), Below(1.665), Above(1.49), Half((0, -0.06, 1.5), (0, -1, 0.35)), k=0.002), 'wool', 0.006); S.tag(col, 'T')
     for z in (0.92, 1.05, 1.18):
-        for bx in (-0.075, 0.075): button(S, bx, z, 0.011, 'brass')
+        for bx in (-0.075, 0.075):
+            if (z, bx) != (0.92, 0.075): button(S, bx, z, 0.011, 'brass')   # one button lost
     for sx in (-1, 1):
         patch(S, CF, 0.0165, 'wool', frontbox(sx * 0.12, 0.85, 0.05, 0.013), disp=cdisp)            # pocket welts
         patch(S, UF, 0.016, 'wool', I(slab(1.06, 1.12), XSide(sx, 0.2)), disp=cdisp)               # cuffs
+    # moss over the shoulders and collar, dried mud caked on the coat's lower half
+    lumpy = lambda seed: (lambda Q: 0.0028 * np.abs(fbm(Q, 60, 2, seed)) + 0.0012 * fbm(Q, 180, 1, seed + 1))
+    mossreg = I(Above(1.4), Fn(lambda Q: fbm(Q, 9, 2, 21.0) - 0.02, (-0.5, -0.5, 1.3), (0.5, 0.5, 1.8)))
+    patch(S, CF, 0.0158, 'moss', mossreg, k=0.002, kr=0.004, disp=lumpy(22.0))
+    mudreg = I(Below(0.98), Fn(lambda Q: fbm(Q, 11, 2, 25.0) + 0.04 * ss(0.95, 0.72, Q[:, 2]) - 0.0, (-0.5, -0.5, 0.5), (0.5, 0.5, 1.1)))
+    patch(S, CF, 0.0148, 'mud', I(mudreg, hem), k=0.002, kr=0.004, disp=lumpy(26.0))
+    # barnacles: a cluster on the right shoulder, a few on the right forearm and the left temple
+    for i, (x, y) in enumerate(((0.17, -0.02), (0.185, 0.01), (0.2, -0.01), (0.165, 0.025), (0.205, 0.02), (0.18, -0.045), (0.195, 0.04))):
+        p = surf_dir(S, (x, y, 1.8), (0.05, 0, -1)); barnacle(S, p, (0.15, 0, 1), 0.0042 + 0.0018 * math.sin(i * 2.3), 'barnacle')
+    for i, (y, z) in enumerate(((-0.02, 1.2), (0.01, 1.17), (-0.01, 1.235), (0.025, 1.21))):
+        p = surf_dir(S, (0.45, y, z), (-1, 0, 0)); barnacle(S, p, (1, 0, 0.1), 0.0036 + 0.001 * math.cos(i * 1.7), 'barnacle')
+    for i, (y, z) in enumerate(((-0.035, 0.012), (-0.026, 0.0), (-0.04, -0.008))):
+        p = surf_dir(S, (-0.15, y, H0 + z), (1, 0, 0)); barnacle(S, p, (-1, -0.3, 0.1), 0.0026 + 0.0006 * i, 'barnacle')
+    # bark-like growth: ridged plates on the left forearm and the back of the left hand
+    ridges = lambda seed: (lambda Q: 0.0022 * np.abs(np.sin(Q[:, 2] * 260 + 7 * perlin(Q * 30 + seed))) + 0.0012 * fbm(Q, 90, 2, seed))
+    for i, (y, z, ry, rz) in enumerate(((-0.01, 1.19, 0.022, 0.04), (0.018, 1.13, 0.016, 0.026), (-0.004, 0.975, 0.014, 0.022))):
+        p = surf_dir(S, (-0.45, y, z), (1, 0, 0))
+        S.add(Garment(Ell(p + V3((0.0015, 0, 0)), (0.0045, ry, rz), rot=(0, 10 * i, 0)), 0.0, None, 0.002, ridges(50.0 + i)), 'bark', 0.004)
     LF = lower_form(S, r=1.02)
     S.wear(LF, 0.008, 'trousers', I(Below(1.0), Above(0.25)), k=0.004, kr=0.003,
-           disp=combine(noise_disp(0.0015, 9, 4.0), folds(None, 0.32, 0.04, 0.03, 0.003, 13.0)))
+           disp=combine(noise_disp(0.0018, 9, 4.0), folds(None, 0.32, 0.04, 0.03, 0.003, 13.0)))
+    patch(S, LF, 0.0105, 'mud', I(Below(0.62), Above(0.27), Fn(lambda Q: fbm(Q, 12, 2, 27.0) + 0.05, (-0.5, -0.5, 0.2), (0.5, 0.5, 0.7))), k=0.002, kr=0.004, disp=lumpy(28.0))
     for sx in (-1, 1):
         boot(S, sx, 'boots', 'bsole', top=0.3, shaft=(0.056, 0.062), rim='boots')
-        hand(S, sx, 'skin', nails=True)
+        hand(S, sx, 'skin', nails=True, webs=0.7)
         S.add(RCone((sx * 0.252, 0.0, 1.09), (sx * 0.252, 0.0, 1.03), 0.033, 0.031, sq=(0.82, 1.0)), 'skin', 0.012, g='AL' if sx < 0 else 'AR')
     for sx in (-1, 1): laces(S, sx, 'lace', z0=0.15, z1=0.27, n=4)
     return S, eyes, P
 
 def colorize_fenwick(P_, m, names, col, rough, N):
     nm = names[m]; skin = (nm == 'skin') | (nm == 'nostril')
-    x, y, z = P_[:, 0], P_[:, 1], P_[:, 2] - H0
-    col = col * (1 + 0.1 * fbm(P_, 18, 3, 3.0)[:, None])
-    col = blush(P_, skin, col, 0.45, (0.6, 0.14, 0.1), nose=1.8, ears=1.4)              # weathered, ruddy nose and cheeks
-    col = brows(P_, skin, col, (0.55, 0.53, 0.5), 0.8)
-    spots = np.clip((perlin(P_ * 260 + 7.0) - 0.42) * 6, 0, 1) * (z > 0.02)            # age spots up on the brow
-    col[skin] = col[skin] * (1 - 0.25 * spots[skin, None])
+    x, y, z = P_[:, 0], P_[:, 1], P_[:, 2] - H0; zw = P_[:, 2]
+    col = col * (1 + 0.12 * fbm(P_, 18, 3, 3.0)[:, None])
+    col = blush(P_, skin, col, 0.18, (0.45, 0.2, 0.14), nose=1.6, ears=1.2)
+    col = brows(P_, skin, col, (0.3, 0.32, 0.24), 0.8)
+    # algae-green mottling, darker blotches and fine pores of silt
+    alg = ss(-0.05, 0.3, fbm(P_, 11, 3, 40.0)); blot = ss(0.1, 0.4, fbm(P_, 31, 2, 43.0))
+    sk = skin
+    col[sk] = col[sk] * (1 - 0.6 * alg[sk, None]) + V3((0.16, 0.24, 0.08)) * 0.6 * alg[sk, None]
+    col[sk] *= (1 - 0.3 * blot[sk])[:, None]
+    col[sk] *= (0.85 + 0.25 * np.clip(perlin(P_[sk] * 900), -0.4, 0.6))[:, None]
+    rough[sk] = rough[sk] - 0.18 * alg[sk]                                                     # slick where green
+    nl = nm == 'nail'; col[nl] *= (0.7 + 0.4 * fbm(P_[nl], 200, 1, 5.0))[:, None]
     bd = (nm == 'beard') | (nm == 'hair') | (nm == 'brow')
-    col[bd] *= (0.8 + 0.3 * fbm(P_[bd], 80, 2, 4.0))[:, None]
-    col[bd] = col[bd] * 0.9 + V3((0.5, 0.45, 0.36)) * 0.1 * ss(-0.06, -0.1, z[bd])[:, None]    # yellowed near the mouth
+    col[bd] *= (0.72 + 0.4 * fbm(P_[bd], 70, 2, 4.0))[:, None]
+    low = ss(-0.07, -0.22, z[bd])[:, None]                                                     # greener and silted toward the tips
+    col[bd] = col[bd] * (1 - 0.55 * low) + V3((0.15, 0.2, 0.07)) * 0.55 * low
+    wd = nm == 'weed'; col[wd] *= (0.6 + 0.8 * np.clip(fbm(P_[wd], 50, 2, 6.0) + 0.5, 0, 1))[:, None]
+    for name, s in (('moss', 7.0), ('reed', 8.0), ('cattail', 9.0), ('bark', 10.0), ('barnacle', 11.0)):
+        k = nm == name; col[k] *= (0.75 + 0.45 * np.clip(fbm(P_[k], 90, 2, s) + 0.5, 0, 1))[:, None]
+    mo = nm == 'moss'; tip = np.clip(perlin(P_[mo] * 400), 0, 1)[:, None]; col[mo] = col[mo] * (1 - 0.5 * tip) + V3((0.3, 0.33, 0.08)) * 0.5 * tip
+    md = nm == 'mud'; wet = ss(0.1, -0.2, fbm(P_[md], 25, 2, 13.0)); col[md] *= (1 - 0.35 * wet)[:, None]; rough[md] -= 0.4 * wet
+    # the waterline: below it the coat and trousers are soaked olive-brown; above it, green streaks run down from the moss
+    line = 1.0 + 0.03 * fbm(P_, 6, 2, 17.0)
+    cloth = np.isin(nm, ['wool', 'trousers', 'cap', 'lace'])
+    under = (ss(line + 0.01, line - 0.01, zw) * cloth)[:, None]
+    col = col * (1 - 0.6 * under) + V3((0.075, 0.07, 0.04)) * 0.6 * under
+    rough = rough - 0.2 * under[:, 0]
+    streak = np.clip(perlin(P_ * V3((70.0, 70.0, 5.0)) + 2.0) * 2.2 - 0.5, 0, 1) * ss(1.0, 1.15, zw) * ss(1.62, 1.4, zw) * (nm == 'wool')
+    col = col * (1 - 0.5 * streak[:, None]) + V3((0.1, 0.16, 0.05)) * 0.5 * streak[:, None]
     wl = nm == 'wool'; col[wl] *= (0.9 + 0.25 * np.clip(perlin(P_[wl] * 700), -0.5, 1))[:, None]   # flecked melton
-    cap = nm == 'cap'; col[cap] *= (0.85 + 0.2 * fbm(P_[cap], 50, 2, 1.0))[:, None]
-    br = nm == 'brass'; pat = ss(0.0, 0.6, fbm(P_[br], 120, 2, 3.0)); col[br] = col[br] * (1 - 0.5 * pat[:, None]) + V3((0.12, 0.2, 0.12)) * 0.5 * pat[:, None]
-    col, rough = grime(P_, nm, col, rough, 0.6)
-    return col, rough
+    cap = nm == 'cap'; col[cap] = col[cap] * (0.8 + 0.2 * fbm(P_[cap], 50, 2, 1.0))[:, None] * 0.8 + V3((0.16, 0.15, 0.1)) * 0.2   # faded
+    br = nm == 'brass'; pat = ss(-0.2, 0.4, fbm(P_[br], 120, 2, 3.0)); col[br] = col[br] * (1 - 0.75 * pat[:, None]) + V3((0.14, 0.3, 0.2)) * 0.75 * pat[:, None]
+    col, rough = grime(P_, nm, col, rough, 1.4)
+    return col, np.clip(rough, 0.15, 1.0)
 
 # ================================================================== 3 Tully Roe: young fisherman
 def tully():
@@ -704,9 +816,9 @@ def colorize_tully(P_, m, names, col, rough, N):
 # (build, colorize, iris colour, head box for the 1 mm pass)
 SURV = [(hank, colorize_hank, (0.16, 0.09, 0.035), ((-0.13, -0.17, 1.52), (0.13, 0.16, 1.97))),
         (mara, colorize_mara, (0.11, 0.13, 0.05), ((-0.13, -0.17, 1.52), (0.13, 0.16, 1.97))),
-        (fenwick, colorize_fenwick, (0.16, 0.22, 0.28), ((-0.13, -0.17, 1.44), (0.13, 0.16, 1.97))),
+        (fenwick, colorize_fenwick, (0.24, 0.26, 0.1), ((-0.13, -0.17, 1.44), (0.13, 0.16, 1.97))),
         (tully, colorize_tully, (0.06, 0.12, 0.24), ((-0.17, -0.2, 1.52), (0.17, 0.19, 2.0)))]
-RIGID = ('hardhat', 'hair', 'brow', 'eye', 'decal', 'beard', 'cap', 'hat')
+RIGID = ('hardhat', 'hair', 'brow', 'eye', 'decal', 'beard', 'cap', 'hat', 'weed', 'reed', 'cattail')
 def face_detail(eyes):
     """1 over the front of the face (brows to chin, cheek to cheek), fading out over ~2 cm: the game mesh keeps more triangles there"""
     c = np.mean([V3(e[0]) for e in eyes], 0) + V3((0, -0.011, -0.035))
