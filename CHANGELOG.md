@@ -1,6 +1,11 @@
 # Changelog
 
-## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+## Co-op survivors and the pick-up-and-slap revive (branch `characters`, merged into master 2026-12-02)
+- Merged on Manny's word ("add everything so far that you've upgraded, and put it onto the Vercel link"): fast-forward of
+  `characters` into `master`, deployed to beacon-of-the-dead.vercel.app. Rollback: `git reset --hard pre-characters-merge`
+  (tag on the old master, 579133b), then rebuild and redeploy.
+- Release check on the shipping build (`npm run build:ship`, one window): co-op with stand-ins picking every survivor
+  (Hank, Mara, the scientist; then Fenwick, Tully): all models loaded, no errors, 48 and 51 fps.
 ### Step 14: the scientist's game hair and coat fixed (2026-12-02, same check)
 - His game hair (the remeshed hair volume) looked like crumpled paper, with a blocky smear by his left cheek, and spread over his
   cheeks; the lengthened coat flared out behind like a tutu (6 mm per row over 22 rows). Fixes in `make_scientist.py`:
