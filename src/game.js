@@ -40,6 +40,7 @@ import { LAYOUT, MAP_ID, selectMap } from './maps/layouts.js';
 import { preloadProps } from './maps/props.js';
 import { Keeper } from './keeper.js';
 import { CoopSession, cleanCode, cleanName } from './net/coop.js';
+import { SURVIVORS } from './net/survivor.js';
 import { CoopSync } from './net/sync.js';
 import { VoiceChat } from './net/voice.js';
 import { renderLobby, TeamHud } from './net/ui.js';
@@ -50,7 +51,7 @@ const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vecto
 const neutral = () => ({ moveX: 0, moveY: 0, lookX: 0, lookY: 0, rawDX: 0, rawDY: 0, slot: -1, cycle: 0 });
 
 function loadSettings() {
-  const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, sfx: 1, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false, keeper: true, voice: 'ptt', voiceVol: 1, coopName: '' };
+  const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, sfx: 1, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false, keeper: true, voice: 'ptt', voiceVol: 1, coopName: '', coopSurvivor: -1 };
   try { return { ...def, ...JSON.parse(localStorage.getItem('duskline.settings') || '{}') }; } catch { return def; }
 }
 
@@ -174,11 +175,14 @@ export class Game {
   // ---------- co-op ----------
   _coopScreen(status) {
     const nm = $('coop-name'); if (!nm.value) nm.value = this.settings.coopName || '';
+    const sv = $('coop-survivor'); if (!sv.options.length) sv.innerHTML = ['<option value="-1">By slot</option>', ...SURVIVORS.map((n, i) => `<option value="${i}">${n}</option>`)].join('');
+    sv.value = String(this.settings.coopSurvivor ?? -1);
     renderLobby(this, status ?? ''); this._show('coop');
   }
   async _coopAction(a) {
     const status = (t) => renderLobby(this, t);
     const name = cleanName($('coop-name').value) || this.settings.coopName || ''; if (name !== this.settings.coopName) { this.settings.coopName = name; this._applySettings('coopName'); }
+    const pick = parseInt($('coop-survivor').value, 10); const sv = Number.isInteger(pick) && pick >= 0 ? pick : -1; if (sv !== this.settings.coopSurvivor) { this.settings.coopSurvivor = sv; this._applySettings('coopSurvivor'); }
     if (a === 'leave') { this.leaveCoop(); this._show('title'); return; }
     if (a === 'copy') { try { await navigator.clipboard.writeText(this.net.s.code); status('Code copied.'); } catch { status('Copy failed: read the code out to your friends.'); } return; }
     if (a === 'go') { if (this.net && this.net.isHost) this.net.startMatch(); return; }
@@ -186,10 +190,10 @@ export class Game {
     if (this.net || this._coopBusy) return; this._coopBusy = true;
     const s = new CoopSession();
     try {
-      if (a === 'host') { status('Opening a game…'); await s.hostGame(name || 'Host', MAP_ID); }
+      if (a === 'host') { status('Opening a game…'); await s.hostGame(name || 'Host', MAP_ID, sv); }
       else if (a === 'join') {
         const code = cleanCode($('coop-code').value); $('coop-code').value = code; status(`Looking for game ${code}…`);
-        const w = await s.joinGame(code, name);
+        const w = await s.joinGame(code, name, sv);
         if (w.map !== MAP_ID) { // the host is on another map: reload onto it and rejoin automatically
           status('Loading the host\'s map…'); s.leave(); const u = new URL(location.href); u.searchParams.set('map', w.map); u.searchParams.set('join', code);
           try { localStorage.setItem('deadtide.map', w.map); } catch {} setTimeout(() => { location.href = u.toString(); }, 350); return;

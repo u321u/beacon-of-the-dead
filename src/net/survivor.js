@@ -1,16 +1,19 @@
-// Co-op player bodies: the four Blender-built survivors (tools/blender/make_survivors.py -> public/models/characters/
-// survivor_<slot>.glb, one per co-op slot). Each GLB carries its own skin weights for the game's humanoid joints, so the body
+// Co-op player bodies: the Blender-built survivors (tools/blender/make_hank_mh.py, make_scientist.py, make_survivors.py ->
+// public/models/characters/survivor_<n>.glb). Each player wears the one they picked in the lobby, or by default the one for
+// their co-op slot (the first four). Each GLB carries its own skin weights for the game's humanoid joints, so the body
 // is re-bound onto the joint Groups of buildHumanoid and every animation in characters.js (and the revive) drives it.
 // Loaded lazily, only once a co-op session starts; until then a teammate shows the plain operator rig.
 import * as THREE from 'three';
 import { buildHumanoid } from '../characters.js';
 
-export const SURVIVORS = ['Hank Duarte', 'Mara Quill', 'Old Fenwick', 'Tully Roe'];
+export const SURVIVORS = ['Hank Duarte', 'Mara Quill', 'Old Fenwick', 'Tully Roe', 'Doc Halloran'];
+// the survivor a player wears: their lobby pick, else their slot's (pid 0-3 -> the first four)
+export const survivorFor = (pid, pick) => (Number.isInteger(pick) && pick >= 0 && pick < SURVIVORS.length ? pick : ((pid % 4) + 4) % 4);
 const cache = new Map();   // slot -> Promise<{ geometry, material, names } | null>
 let REST = null;           // the operator rig's joints in the rest pose
 
 export function loadSurvivor(slot) {
-  slot = ((slot % 4) + 4) % 4;
+  slot = ((slot % SURVIVORS.length) + SURVIVORS.length) % SURVIVORS.length;
   if (!cache.has(slot)) cache.set(slot, (async () => {
     try {
       const L = (await import('../gltf.js')).gltfLoader();
@@ -19,7 +22,8 @@ export function loadSurvivor(slot) {
       if (!sk) throw new Error('no skinned mesh');
       const m = sk.material;
       const material = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap,
-        roughness: 1, metalness: m.metalnessMap ? 1 : 0, envMapIntensity: 0.55 });
+        roughness: 1, metalness: m.metalnessMap ? 1 : 0, envMapIntensity: 0.55,
+        ...(m.emissiveMap ? { emissiveMap: m.emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.6 } : {}) });   // the scientist's glowing vials
       if (m.normalScale) material.normalScale.copy(m.normalScale);
       return { geometry: sk.geometry, material, names: sk.skeleton.bones.map((b) => b.name) };
     } catch (e) { console.warn(`survivor ${slot} unavailable, keeping the operator body`, e); return null; }

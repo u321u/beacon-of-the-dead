@@ -405,6 +405,7 @@ body.has-prompt #t-use { background: rgba(90,255,192,0.35); border-color: #5affc
 .lrow { display: flex; align-items: center; gap: 12px; padding: 9px 14px; background: var(--panel); font: 600 19px var(--body); }
 .lrow i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .lrow em { margin-left: auto; font: 600 12px var(--head); letter-spacing: .18em; color: var(--amber); font-style: normal; }
+.lrow .svname { font: 500 13px var(--body); color: var(--dim, #9a948a); margin-left: 6px; }
 .lrow.empty { opacity: .35; font-weight: 500; }
 .lrow.empty i { border: 1px dashed var(--dim); }
 .lrow .kick { pointer-events: auto; background: none; border: 0; color: var(--dim); font-size: 16px; cursor: pointer; margin-left: 8px; }

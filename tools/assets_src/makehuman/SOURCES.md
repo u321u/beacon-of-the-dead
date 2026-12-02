@@ -12,3 +12,8 @@ It is given anyway: MakeHuman, makehumancommunity.org.
 Hank uses from the pack: `clothes/male_worksuit01` (bib overalls and shirt, recoloured), `clothes/shoes03` (boots),
 `eyes/high-poly` with `eyes/materials/brown_eye.png`, `eyebrows/eyebrow005`, and the skin textures
 `skins/middleage_caucasian_male` and `skins/middleage_african_male` (blended).
+
+The scientist (`make_scientist.py`) also uses the macro targets `universal-male-{young,old}-*-minweight` /
+`-minmuscle-*` (same repo folder, fetched 2026-12-02), and from the pack `clothes/male_casualsuit03` (shirt, trousers),
+`clothes/male_casualsuit05` (its jacket, lengthened into the coat), `clothes/shoes03`, `eyes/high-poly` with
+`eyes/materials/grey_eye.png`, `eyebrows/eyebrow010` and `skins/old_caucasian_male`.

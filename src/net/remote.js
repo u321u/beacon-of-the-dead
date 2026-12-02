@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { buildHumanoid, animateHumanoid } from '../characters.js';
 import { SLOT_COLORS } from './coop.js';
-import { loadSurvivor, dressRig } from './survivor.js';
+import { loadSurvivor, dressRig, survivorFor } from './survivor.js';
 import { RV, liftK, headJolt, bodyJolt, slapsBetween, stagger, swing, smooth, smoother, lerp, yawTo } from './revive.js';
 
 // ---- two-bone arm IK for the revive: put the wrist on a world point, elbow bent down and out to its own side.
@@ -78,7 +78,7 @@ function sprite(tex, w, h) {
 }
 
 export class RemotePlayer {
-  constructor(game, pid, name) {
+  constructor(game, pid, name, pick) {
     this.game = game; this.pid = pid; this.name = name; this.color = SLOT_COLORS[pid % SLOT_COLORS.length];
     this.isPlayer = true; this.isRemote = true; this.team = 'player'; this.id = `R${pid}`; this.fieldKey = `R${pid}`;
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.vis = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.visYaw = 0;
@@ -94,8 +94,8 @@ export class RemotePlayer {
     for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.19), band); b.position.set(s * 0.2, 0.22, 0); J.chest.add(b); this.bands.push(b); }
     const st = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.012), band); st.position.set(0, 0.1, 0.13); J.chest.add(st); this.bands.push(st);
     game.scene.add(this.rig);
-    // each co-op slot plays its own survivor: Hank, Mara, Old Fenwick, Tully
-    loadSurvivor(pid).then((d) => { if (d && !this.gone) dressRig(this.rig, d); });
+    // the survivor they picked in the lobby, else their slot's: Hank, Mara, Old Fenwick, Tully
+    loadSurvivor(survivorFor(pid, pick)).then((d) => { if (d && !this.gone) dressRig(this.rig, d); });
     // screen-sized labels (they stay readable at any distance): about 150 px wide at 720p
     this.tag = sprite(tagTexture(name, this.color), 0.32, 0.08); game.scene.add(this.tag);
     this.downTag = sprite(tagTexture(name, this.color, 'DOWN · REVIVE'), 0.4, 0.1); this.downTag.visible = false; game.scene.add(this.downTag);

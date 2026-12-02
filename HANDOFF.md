@@ -17,6 +17,7 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 | 1 | Mara Quill | **Built and committed** (neck, collar, scarf, face, belt, coat skirt fixes). Jaw a bit heavy in close-ups. |
 | 2 | Old Fenwick | **Built and committed**, half man, half swamp (Manny, 2026-12-02; name stays "Old Fenwick"). |
 | 3 | Tully Roe | **Built and committed** (sweater kept above z 1.12 under the waders; hat brim fixed). |
+| 4 | Doc Halloran (placeholder name) | **New: the mad scientist**, on the MakeHuman body (`make_scientist.py`, step 9). Worn by lobby pick only. |
 
 All four survivors are built and committed, and the two menu fixes Manny approved are done (CHANGELOG step 5).
 The revive was reworked for smoothness (IK hands on collar and cheek, CHANGELOG step 6).
@@ -32,9 +33,21 @@ Before/after renders: `tools/blender/survivors/compare/`. In game: walk/run/crou
 Game joints vs anatomy: the game's shoulder pivots (x 0.25, z 1.56) sit higher and wider than a real shoulder, so the
 shoulders are pulled most of the way there (x 0.212, z 1.505); further gives shoulder pads, less moves the arm root when aiming.
 
-**Next (Manny, 2026-12-02 evening):** a new mad-scientist survivor first (reference `refs/scientist-reference.jpg`; the copy
-received is damaged below the chest, so his written description fills in), then Mara, Old Fenwick and Tully rebuilt the same
-way as Hank, and a check of the other Blender work. MPFB2 still waits for Manny's yes.
+**The mad scientist (2026-12-02, CHANGELOG step 9).** `tools/blender/make_scientist.py` imports make_hank_mh.py's pipeline
+(~5 min full, ~35 s `--stage look`; `--views` and `--hide obj,obj` for checks). Reference: `refs/scientist-reference.jpg` (the copy
+received is damaged below the chest: Chromium decodes the top, Blender and ffmpeg refuse it; his written description fills in).
+Built from: old lean morph (extra CC0 targets `universal-*-minmuscle/minweight`), casualsuit03 shirt + trousers, casualsuit05's
+jacket grown into a knee-length coat (`lengthen_coat`: extruded hem rows with folds and a ragged strip hem, then opened down the
+front), burn holes, patches and cargo pockets (`patch()`), trousers tucked into bandaged shoes03 boots (`tuck`), belts with five
+glowing vials and three pouches, goggles, necklace, gloves, and hair: 400 guide clumps x 22 crimped strands (~290k faces) kept off
+the face, plus a remeshed hair volume that is the game's hair (strands are kept out of the bake: thin ones bake as specks).
+The vials glow in game through a baked emission map (`bake_all(..., glow=)`, `survivor_N_emi.webp`, used by survivor.js).
+No flask on his belt: his rest-pose hand hangs by the hip and baked its glow onto the glove; the showcase render puts it in hand.
+Compare sheets: `tools/blender/survivors/compare/scientist_*.jpg`. In game (animtest, survivor 4): all poses fine, no errors.
+In co-op he is worn only by picking him in the lobby's new Survivor list ("By slot" keeps the old slot -> survivor mapping).
+
+**Next:** Mara, Old Fenwick and Tully rebuilt the same way as Hank, and a check of the other Blender work. Open for Manny: the
+scientist's name ("Doc Halloran" is a placeholder) and whether he should replace a slot default instead of being pick-only. MPFB2 still waits for Manny's yes.
 Blender MCP (`ahujasid/mcp-for-blender` 2.4.1) is installed: add-on in Blender's user add-ons (auto-starts its server on port
 9876 when Blender's window opens; headless builds use `--factory-startup` and are unaffected), registered in Claude Code's user
 config as `blender` with `DISABLE_TELEMETRY=true`; its paid and third-party integrations are off.

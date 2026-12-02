@@ -1,6 +1,16 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 9: a new survivor, the mad scientist (2026-12-02, Manny: "make a remake of him in Blender ... to add to the game")
+- Built from Manny's reference on the CC0 MakeHuman body (`tools/blender/make_scientist.py`): an old, lean man with wild grey-white
+  frizzy hair, brass goggles with green lenses on his forehead, a cord necklace, a filthy open lab coat to below the knee (ragged
+  strip hem, burn holes, stitched brown shoulder patch, green slime), dark olive shirt, patched olive cargo trousers tucked into
+  bandage-wrapped boots, two belts with five glowing vials and three pouches, and long green rubber gloves. Exported as
+  `public/models/characters/survivor_4.glb` (42k triangles); his vials glow in game.
+- Co-op lobby: a new **Survivor** list (saved with your settings). "By slot" keeps today's mapping (slot 0-3 -> Hank, Mara,
+  Old Fenwick, Tully); picking a name, including the new "Doc Halloran" (placeholder name), dresses you as them for everyone.
+  The lobby roster shows who each player is wearing. Older clients that send no pick get their slot's survivor.
+
 ### Step 8: Hank rebuilt on a real human body (2026-12-02, Manny: "make it ultra realistic", "high quality")
 - New `tools/blender/make_hank_mh.py` + `mhlib.py`: the CC0 MakeHuman body (sculpted face, hands, anatomy) and MakeHuman's CC0
   clothes, eyes and brows fitted to it, warped onto the game's joints, baked to 2048 maps, 39.9k triangles (old Hank 36k).

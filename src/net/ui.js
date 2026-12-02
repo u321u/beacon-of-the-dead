@@ -3,6 +3,7 @@
 import { SLOT_COLORS } from './coop.js';
 import { BLEED_OUT } from './sync.js';
 import { LAYOUT } from '../maps/layouts.js';
+import { SURVIVORS, survivorFor } from './survivor.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
@@ -15,7 +16,7 @@ export function renderLobby(g, status) {
   if (!inLobby) return;
   $('coop-codeval').textContent = s.code;
   $('coop-map').textContent = `Map: ${LAYOUT.title}${s.isHost ? ' · pick another map on the title screen before hosting' : ''}`;
-  $('coop-roster').innerHTML = s.roster.map((r) => `<div class="lrow"><i style="background:${SLOT_COLORS[r.pid % 4]}"></i><span>${esc(r.name)}</span><em>${r.pid === 0 ? 'HOST' : ''}${r.pid === s.pid ? ' (you)' : ''}</em>${s.isHost && r.pid !== 0 ? `<button class="kick" data-action="coop:kick:${r.pid}" title="Remove">✕</button>` : ''}</div>`).join('')
+  $('coop-roster').innerHTML = s.roster.map((r) => `<div class="lrow"><i style="background:${SLOT_COLORS[r.pid % 4]}"></i><span>${esc(r.name)} <small class="svname">${SURVIVORS[survivorFor(r.pid, r.sv)]}</small></span><em>${r.pid === 0 ? 'HOST' : ''}${r.pid === s.pid ? ' (you)' : ''}</em>${s.isHost && r.pid !== 0 ? `<button class="kick" data-action="coop:kick:${r.pid}" title="Remove">✕</button>` : ''}</div>`).join('')
     + Array.from({ length: Math.max(0, 4 - s.roster.length) }, () => '<div class="lrow empty"><i></i><span>open slot</span></div>').join('');
   const go = $('coop-go'); go.classList.toggle('hidden', !s.isHost);
   go.innerHTML = s.roster.length > 1 ? `START GAME<small>${s.roster.length} players · ${LAYOUT.title}</small>` : 'START GAME<small>waiting for players (you can start alone)</small>';

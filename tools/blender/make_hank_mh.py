@@ -356,7 +356,7 @@ def game_mesh(hi, T, tris):
     log('game mesh: %d tris' % sum(len(p.vertices) - 2 for p in me.polygons))
     return low
 
-def bake_all(low, his, size, samples):
+def bake_all(low, his, size, samples, glow=()):
     """charlib.bake for several materials: every high-detail material is switched to emit its colour, then rough/metal"""
     import charlib as C
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False
@@ -383,10 +383,17 @@ def bake_all(low, his, size, samples):
     sc.cycles.samples = 4
     emit('color'); bpy.ops.object.bake(type='EMIT', use_clear=True); col = grab(); log('baked colour')
     emit('rm'); bpy.ops.object.bake(type='EMIT', use_clear=True); rm = grab(); log('baked rough/metal')
+    emi = None
+    if glow:   # an emission map: the named materials' colour, everything else black (the scientist's glowing vials)
+        for M in mats:
+            for l in list(M.em.inputs['Color'].links): M.nt.links.remove(l)
+            if M.m.name in glow: M.link(M.col, M.em.inputs['Color'])
+            else: M.em.inputs['Color'].default_value = (0, 0, 0, 1)
+        bpy.ops.object.bake(type='EMIT', use_clear=True); emi = grab(); log('baked emission')
     for M in mats: M.link(M.bsdf.outputs[0], M.out.inputs['Surface'])
     sc.render.bake.normal_space = 'TANGENT'; bpy.ops.object.bake(type='NORMAL', use_clear=True); nr = grab(); log('baked normal')
     sc.cycles.samples = max(24, samples * 2); bpy.ops.object.bake(type='AO', use_clear=True); ao = grab()[:, :, 0]; log('baked AO, mean %.2f' % ao.mean())
-    return dict(col=col, rm=rm, nrm=nr, ao=ao)
+    return dict(col=col, rm=rm, nrm=nr, ao=ao, **({'emi': emi} if emi is not None else {}))
 
 def finish(low, maps, hi):
     import charlib as C
@@ -402,6 +409,9 @@ def finish(low, maps, hi):
     sp = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(to.outputs['Color'], sp.inputs['Color'])
     nt.links.new(sp.outputs['Green'], b.inputs['Roughness']); nt.links.new(sp.outputs['Blue'], b.inputs['Metallic'])
     nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(tn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+    if 'emi' in maps:
+        te = tex(C.save_img(C.lin2srgb(maps['emi']), os.path.join(OUT, f'{TAG}_emi.webp'), 'sRGB'), 'sRGB')
+        nt.links.new(te.outputs['Color'], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 1.0
     low.data.materials.clear(); low.data.materials.append(fm)
     for a in ('visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission', 'visible_volume_scatter'): setattr(low, a, True)
     # skin: each game vertex takes the game-joint weights of the nearest high-detail vertex (no blending across the hip-hand gap)
@@ -455,4 +465,5 @@ def main():
     finish(low, maps, hi)
     log('rendered', render(os.path.join(OUT, TAG + '_mh'), ('body', 'back', 'face', 'face34')))
 
-main()
+if __name__ == '__main__':   # imported by make_scientist.py for its pipeline
+    main()

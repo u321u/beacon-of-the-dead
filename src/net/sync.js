@@ -40,7 +40,7 @@ export class CoopSync {
   // called from game.startMode once the world is reset
   begin() {
     for (const r of this.remotes.values()) r.dispose(); this.remotes.clear(); this.bots.clear(); this.nid = 0; this.over = false;
-    for (const r of this.s.roster) if (r.pid !== this.pid) { const R = new RemotePlayer(this.g, r.pid, r.name); const o = this.spawnOffset(r.pid); R.pos.set(LAYOUT.start[0] + o[0], 0, LAYOUT.start[1] + o[1]); this.remotes.set(r.pid, R); this.g.entities.push(R); }
+    for (const r of this.s.roster) if (r.pid !== this.pid) { const R = new RemotePlayer(this.g, r.pid, r.name, r.sv); const o = this.spawnOffset(r.pid); R.pos.set(LAYOUT.start[0] + o[0], 0, LAYOUT.start[1] + o[1]); this.remotes.set(r.pid, R); this.g.entities.push(R); }
   }
   end() { for (const r of this.remotes.values()) r.dispose(); this.remotes.clear(); this.bots.clear(); }
   leave() { this.end(); this.s.leave(); }

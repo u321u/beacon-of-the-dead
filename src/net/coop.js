@@ -21,11 +21,14 @@ function peerOptions() {
   return o;
 }
 
+// a lobby survivor pick from the wire: a small whole number, or -1 (wear the slot's survivor)
+const cleanPick = (v) => (Number.isInteger(v) && v >= 0 && v < 16 ? v : -1);
+
 export class CoopSession {
   constructor() {
     this.role = null; this.pid = 0; this.code = ''; this.peer = null; this.hostConn = null;
     this.conns = new Map();       // host: pid -> DataConnection
-    this.roster = [];             // [{ pid, name }], host first
+    this.roster = [];             // [{ pid, name, sv }], host first (sv: the survivor picked in the lobby, -1 for the slot's)
     this.phase = 'lobby';         // 'lobby' | 'playing'
     this.lastHeard = new Map();   // pid -> performance.now() of the last message
     this.onMessage = null; this.onRoster = null; this.onLeave = null; this.onEnd = null;
@@ -34,8 +37,8 @@ export class CoopSession {
   get isHost() { return this.role === 'host'; }
 
   // ---------- host ----------
-  hostGame(name, map) {
-    this.role = 'host'; this.pid = 0; this.map = map; this.roster = [{ pid: 0, name: cleanName(name) || 'Host' }];
+  hostGame(name, map, sv = -1) {
+    this.role = 'host'; this.pid = 0; this.map = map; this.roster = [{ pid: 0, name: cleanName(name) || 'Host', sv: cleanPick(sv) }];
     return new Promise((resolve, reject) => {
       let tries = 0;
       const attempt = () => {
@@ -62,7 +65,7 @@ export class CoopSession {
       let pid = 1; while (this.roster.some((r) => r.pid === pid)) pid++;
       conn.pid = pid; this.conns.set(pid, conn); this.lastHeard.set(pid, performance.now());
       let name = cleanName(meta.name) || `Player ${pid + 1}`; if (this.roster.some((r) => r.name === name)) name = `${name} ${pid + 1}`;
-      this.roster.push({ pid, name, peer: conn.peer });
+      this.roster.push({ pid, name, peer: conn.peer, sv: cleanPick(meta.sv) });
       conn.send({ t: 'welcome', pid, map: this.map, roster: this.roster, code: this.code });
       this._rosterChanged();
     });
@@ -81,7 +84,7 @@ export class CoopSession {
   kick(pid) { const c = this.conns.get(pid); if (c) { try { c.send({ t: 'refuse', why: 'The host removed you from the game.' }); } catch {} setTimeout(() => this._dropClient(pid), 300); } }
 
   // ---------- joiner ----------
-  joinGame(code, name) {
+  joinGame(code, name, sv = -1) {
     this.role = 'client'; this.code = cleanCode(code);
     return new Promise((resolve, reject) => {
       if (this.code.length !== 5) { reject(new Error('A join code is 5 letters.')); return; }
@@ -90,7 +93,7 @@ export class CoopSession {
       const timer = setTimeout(() => fail(new Error(`No game answered on code ${this.code}. Check the code and that the host is on the co-op screen.`)), 15000);
       peer.on('error', (e) => { if (!settled) fail(e.type === 'peer-unavailable' ? new Error(`No game found with code ${this.code}.`) : friendlyError(e)); else console.warn('[coop] peer error', e.type, e); });
       peer.on('open', () => {
-        const conn = peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json', metadata: { v: PROTO, name: cleanName(name) } });
+        const conn = peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json', metadata: { v: PROTO, name: cleanName(name), sv: cleanPick(sv) } });
         this.hostConn = conn;
         conn.on('data', (m) => {
           if (!m || typeof m !== 'object') return; this.lastHeard.set(0, performance.now());
