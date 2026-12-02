@@ -21,7 +21,8 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 
 All four survivors are built and committed, and the two menu fixes Manny approved are done (CHANGELOG step 5).
 The revive was reworked for smoothness (IK hands on collar and cheek, CHANGELOG step 6).
-Nothing is merged or deployed: merging `characters` into master and going live waits for Manny.
+Merged into master and deployed to beacon-of-the-dead.vercel.app on 2026-12-02 at Manny's word (fast-forward to 239e164;
+rollback tag `pre-characters-merge` = 579133b). New work continues on `characters`.
 
 **Hank rebuilt on the MakeHuman body (2026-12-02, CHANGELOG step 8).** `tools/blender/make_hank_mh.py` (~80 s, ~1.5 GB):
 the CC0 MakeHuman body morphed, its CC0 clothes fitted through their .mhclo bindings (bib overalls dyed navy with the shirt
