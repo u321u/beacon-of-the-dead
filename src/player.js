@@ -188,6 +188,7 @@ export class Player {
     // fire
     const rofMul = (1 + 0.1 * (aug.rof || 0)) * (od ? 1.6 : 1) * (this.perks.has('hammerfall') ? 1.33 : 1);
     const canFire = this.swapT <= this.swapDur * 0.35 && vm.state.melee <= 0 && vm.state.inject <= 0 && (W2.shellReload ? true : this.reloadT <= 0);
+    if (W2.fish) { if (A.firePressed && canFire && this.fireCD <= 0) { this._fishSlap(); this.fireCD = W2.interval; } return; }   // no ammo, no damage, no hope
     const trigger = W2.auto ? A.fire : A.firePressed;
     if (trigger && canFire && this.fireCD <= 0) {
       if (am2.mag > 0 || od) {
@@ -297,6 +298,16 @@ export class Player {
     this.pitch += kick; this.yaw += (Math.random() - 0.5) * w.yaw * 2; this.recoilP += kick;
     g.shake(w.id === 'ar' ? 0.025 : 0.09); g.hud.shotFired(w.id); g.input.rumble(w.id === 'ar' ? 0.2 : 0.6, 0.4, 60);
     if (g.net && shotEnd) g.net.shot(w, shotEnd);
+  }
+  // Soggy Steve: a limp overhand whack. Zero damage, no points; a zombie in reach barely flinches.
+  _fishSlap() {
+    const g = this.game, vm = g.vm; vm.state.flop = 1; vm.state.kick += 0.03; g.audio.play('whoosh', { vol: 0.45, rev: 0, rate: 0.65 });
+    const f = this.forward(new THREE.Vector3()), eye = this.eyePos(new THREE.Vector3()); let best = null, bd = 2.4;
+    for (const b of g.bots) { if (!b.alive || b.team !== 'enemy') continue; const c = b.center(_v); const d = c.distanceTo(eye); if (d > 2.4 + b.radius) continue; if (_v2.subVectors(c, eye).normalize().dot(f) < 0.55) continue; if (d < bd + b.radius) { bd = d; best = b; } }
+    g.after(0.13, () => {
+      g.audio.play('fish_slap', { vol: best ? 1 : 0.6, rev: 0.15, max: 3, rate: 0.9 + Math.random() * 0.2 });
+      if (best && best.alive) { best.flinch = Math.min(1, (best.flinch || 0) + 0.1); if (Math.random() < 0.3) g.keeper.say('fish'); }
+    });
   }
   _melee() {
     const g = this.game; g.vm.state.melee = 1; g.after(MELEE_T * 0.18, () => g.audio.play('whoosh', { vol: 0.8, rev: 0 }));   // whoosh with the slash, after the wind-up

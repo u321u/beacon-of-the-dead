@@ -6,6 +6,7 @@ import { LAYOUT } from '../maps/layouts.js';
 import { achieve, achieveRound } from '../steam.js';
 import { prog } from '../progression.js';
 import { BLEED_OUT, REVIVE_HOLD } from '../net/sync.js';
+import { Gull } from './gull.js';
 
 const PU_NAMES = { resupply: 'RESUPPLY', payday: 'PAYDAY ×2', deadline: 'DEADLINE', firestorm: 'FIRESTORM', rebuild: 'REBUILD' };
 const BEST_KEY = LAYOUT.bestKey; // high scores are kept per map (co-op runs have their own, so solo records stay solo)
@@ -87,6 +88,7 @@ export class ZombiesMode {
     else { if (this.reviveT) { this.reviveT = 0; g.team.revive(null, null); } this._interact(up ? this.map.nearest(P) : null, dt); }
     // downed: Second Wind gets back up on its own; in co-op the bleed-out timer runs until a teammate slaps you awake
     if (P.downed > 0) { P.downed -= dt; if (P.downed <= 0) { if (P.coopDown) this._bleedOut(); else this._revive(); } }
+    this._gullUpdate(dt);
     if (!this.auth) { this._shadowLod(dt); this._gasUpdate(dt); this._musicCues(dt, this.aliveZ()); return; }   // joiner: the host runs rounds and spawns
     if (this.state === 'break') { this.t -= dt; if (this.t <= 0) this.beginRound(); return; }
     if (this.state !== 'active') return;
@@ -106,6 +108,14 @@ export class ZombiesMode {
       if (this.straggleT > 18 && b.gait !== 'sprint') { b.gait = b.anim.gait = 'sprint'; b.speed = Math.max(b.speed, 4.6); }
       if (this.straggleT > 35 && !this._nearPlayer(b.pos, 30)) { b.spawnRise(this._risePoint(10, 22)); b.stuckT = 0; this.straggleT = 20; }
     }
+  }
+  // The ammo thief: from round 2, now and then a gull dives at you mid-round (never with hounds or the boss)
+  _gullUpdate(dt) {
+    const g = this.game, P = g.player; if (this.state !== 'active' || this.round < 2 || this.dogRound || this.bossActive || !P.alive || P.downed > 0) return;
+    if (g.critters.some((c) => c.alive)) return;
+    if (this.gullT === undefined) this.gullT = 35 + Math.random() * 40;
+    this.gullT -= dt; if (this.gullT > 0) return; this.gullT = 75 + Math.random() * 75;
+    g.critters.push(new Gull(g));
   }
   ambientTrack() { return LAYOUT.ambient; }
   // Music cues: a tense bed when only one Drowned is left; the hidden song overrides everything but the boss.

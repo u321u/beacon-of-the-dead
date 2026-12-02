@@ -68,7 +68,7 @@ export class Game {
     this.input = new Input(this.canvas); this.vm = new Viewmodel(); this.hud = new HUD(this);
     this.world = new World(this.scene, this.renderer, this.settings.quality);
     this.loader = new Loader(this); this.augs = {}; this.keeper = new Keeper(this); this.net = null; this.voice = null; this.team = new TeamHud(this); this.team.show(false);
-    this.state = 'loading'; this.bots = []; this.entities = []; this.projectiles = []; this.pickups = []; this.hazards = []; this.timers = [];
+    this.state = 'loading'; this.bots = []; this.critters = []; this.entities = []; this.projectiles = []; this.pickups = []; this.hazards = []; this.timers = [];
     this.fields = new Map(); this.frame = 0; this.gameTime = 0; this.trauma = 0; this.stopT = 0; this.lastKillT = -9; this.multi = 0;
     this.applyQuality(); this.resize(); addEventListener('resize', () => this.resize());
     this._bindMenus(); this._bindSettings();
@@ -290,6 +290,7 @@ export class Game {
   }
   _cleanupRound() {
     for (const b of this.bots) b.remove(); this.bots = []; this.entities = []; this.boss = null;
+    for (const c of this.critters) c.remove(); this.critters = [];
     for (const p of this.projectiles) this.scene.remove(p.mesh); this.projectiles = []; this.lure = null;
     for (const p of this.pickups) this.scene.remove(p.mesh); this.pickups = [];
     for (const h of this.hazards) this.scene.remove(h.mesh); this.hazards = [];
@@ -424,7 +425,7 @@ export class Game {
   // Ray against world + bot hit spheres. Returns nearest hit.
   traceShot(o, d, maxT, worldOnlyForAim = false) {
     const wh = this.world.raycast(o, d, maxT); let best = wh ? { ...wh } : null; let bt = wh ? wh.t : maxT;
-    for (const b of this.bots) {
+    for (const b of this.critters.length ? this.bots.concat(this.critters) : this.bots) {   // critters (the gull) can be shot too
       if (!b.alive) continue; const c = b.center(_v); const toC = _v2.subVectors(c, o); const along = toC.dot(d);
       if (along < 0 || along > bt + 3) continue; const perp2 = toC.lengthSq() - along * along; if (perp2 > (b.height * b.S + 1) ** 2) continue;
       for (const s of b.hitSpheres()) {
@@ -439,6 +440,7 @@ export class Game {
   }
   damage(target, amount, info) {
     if (!target.alive || amount <= 0) return;
+    if (target.critter) { if (info.source === this.player) target.hit(info); return; }   // the gull: any hit from you brings it down
     const P = this.player, N = this.net; const fromPlayer = info.source === P, anyPlayer = !!(info.source && info.source.isPlayer);
     // co-op: a teammate is hurt on their own machine (no friendly fire); a joiner's hit on a host-owned enemy goes to the host
     if (target.isRemote) { if (!anyPlayer && N && N.isHost) N.hurt(target, amount, info); return; }
@@ -792,6 +794,7 @@ export class Game {
     if (this.stats && A.firePressed) this.stats.shots++;
     else if (this.stats && A.fire && this.frame % 6 === 0 && P.ammo[P.cur].mag > 0) this.stats.shots++;
     for (const b of this.bots) b.update(dt);
+    for (let i = this.critters.length - 1; i >= 0; i--) { const c = this.critters[i]; c.update(dt); if (c.gone) this.critters.splice(i, 1); }
     for (let i = this.bots.length - 1; i >= 0; i--) if (this.bots[i].gone) { const b = this.bots[i]; this.bots.splice(i, 1); const j = this.entities.indexOf(b); if (j >= 0) this.entities.splice(j, 1); }
     this._updateProjectiles(dt); this._updateHazards(dt); this._updatePickups(dt);
     this.mode.update(dt);

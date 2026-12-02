@@ -1,5 +1,15 @@
 # Changelog
 
+## Soggy Steve and the ammo-stealing gull (branch `critters`, built on `guns`)
+- **Soggy Steve (the fish):** a new Salvage Crate pull (1 in 22). Built in Blender (`tools/blender/make_fish.py`): fat orange harbor fish with a pale belly, huge googly eyes with droopy lids, and even bigger glossy pink lips; 8.4k triangles, 321 KB.
+  - He is useless on purpose: takes a weapon slot (swaps a gun out like any pull), never needs ammo, can't be reforged, and "fires" a limp overhand slap with a wet squelch: 0 damage, 0 points, a zombie in reach barely flinches.
+  - Held one-handed by the tail, side-on so his face looks at you; idle wiggle, and the slap is a big floppy swing that wobbles out.
+  - The Keeper heckles you for taking him and, now and then, for using him.
+- **The gull (read "Stiegel that steals your ammo" as a seagull):** from round 2, every 75-150 s (first one 35-75 s in), a gull circles in and dives at your head, snatches half the reserve of the gun in your hands (you see the ammo box in its feet) and flaps off. Shoot it within about 9 s and every stolen round comes back in a burst of feathers ("AMMO BACK"); let it go and it's gone ("IT GOT AWAY"). Never in hound rounds or the boss fight, never while you're down. Squawks, wing flaps, Keeper lines.
+  - It's a code-built gull (white body, grey wings with black tips, yellow beak with the red spot), not a Blender model.
+  - Co-op: each player has their own gull stealing their own ammo; teammates don't see each other's gull.
+- Tested on all 4 maps (production build, real GPU): a gull stole 90 of 180 rounds, a real shot through the crosshair hit it and all 90 came back; a second gull escaped with 50; the crate rolled Steve, he went into the slot, 4 slaps on a zombie did 0 damage and 0 points, the press would not reforge him, no errors. Solo round 1 → 2 on all 4 maps still passes (6 kills each).
+
 ## Gun detail pass v3 (branch `guns`, built on `crate`)
 - `tools/build_weapons.mjs` micro-detail pass on all 8 guns: receiver seams, rail index marks, selector dots, stippled grips, handguard and carry-handle screws, trigger / hammer pins, butt-pad ribs, rivet rows (LMG), vent-rib cuts and checkered grip (revolver), checkering and engraved scroll (coach gun), pistol slide plate, loaded-chamber indicator, mag release and backstrap grooves.
 - Then the Blender pass per gun, one process at a time (`tools/blender/upgrade_guns.py`: clean geometry, weighted normals, baked AO / roughness / metal map), 26-86 s each, free memory steady at 6.6-6.8 GB. Arms re-posed onto the new guns (`make_arms.py --export`).

@@ -205,6 +205,10 @@ const RECIPES = {
   },
   // co-op and the Keeper: an open-hand slap, the radio squelch, and eight grumbled syllables the Keeper talks in
   coop: {
+    fish_slap: () => new Buf(0.42).mix(bandpass(noiseBuf(0.42, 340, (t) => env(t, 0.002, 0.06)), 700, 1.2), 2.2).mix(sweep(0.42, 230, 85, 0.08, 18), 0.8)
+      .mix(bandpass(noiseBuf(0.42, 341, (t) => env(Math.max(0, t - 0.05), 0.002, 0.05)), 1300, 2), 1.0).lp(3500).drive(1.6).norm(0.85).fade(0.05),
+    gull_squawk: () => voice(0.55, 350, 1000, 640, [[1500, 5, 1], [2500, 7, 0.7], [3600, 9, 0.3]], (t) => Math.sin(Math.PI * Math.min(1, t / 0.55)) ** 0.6 * (1 - 0.55 * Math.max(0, Math.sin(t * 38))), 0.45).hp(500).drive(1.8).norm(0.75).fade(0.05),
+    gull_flap: () => new Buf(0.3).mix(noiseBuf(0.3, 352, (t) => env(t, 0.01, 0.05) + env(Math.max(0, t - 0.14), 0.01, 0.05)), 1).lp(1800).hp(200).norm(0.5),
     slap: () => new Buf(0.32).mix(noiseBuf(0.32, 301, (t) => env(t, 0.0004, 0.012)).hp(1400), 1.4).mix(bandpass(noiseBuf(0.32, 302, (t) => env(t, 0.001, 0.035)), 1900, 2.2), 2.2)
       .mix(sweep(0.32, 180, 70, 0.05, 25), 0.7).drive(2.2).norm(0.95).fade(0.05),
     radio_on: () => new Buf(0.14).mix(bandpass(noiseBuf(0.14, 303, (t) => env(t, 0.002, 0.04)), 2200, 1.5), 1.5).add((t) => Math.sin(2 * Math.PI * 1150 * t) * env(t, 0.002, 0.03) * 0.25).hp(400).drive(1.8).norm(0.5),

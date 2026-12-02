@@ -54,6 +54,26 @@ const LINES = {
     'Blowing yourself up. Bold. Stupid, but bold.',
     'You know which end of that goes off, yes?',
   ],
+  fishget: [
+    'A fish. You paid nine hundred and fifty for a fish.',
+    'Congratulations. It is a fish. It will not help.',
+    'The sea has a sense of humour. Hold him proudly.',
+  ],
+  fish: [
+    'You slapped it with a fish. It did not care.',
+    'That fish has done more harm to your dignity than to them.',
+    'Stop hitting the dead with seafood.',
+    'Steve is doing his best. His best is nothing.',
+  ],
+  gull: [
+    'A gull just mugged you. In front of everyone.',
+    'The bird has your bullets. Shoot the bird.',
+    'Even the gulls know you are an easy mark.',
+  ],
+  gullshot: [
+    'Feathers everywhere. Justice.',
+    'Shot the thief. Count your bullets.',
+  ],
   round: [
     'Round {round}. Still breathing? Unexpected.',
     'Round {round}. The bay is getting crowded.',

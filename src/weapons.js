@@ -41,6 +41,8 @@ Object.assign(WEAPONS, {
   tide: { id: 'tide', name: 'TIDECALLER', mag: 6, reserve: 36, maxReserve: 36, interval: 0.5, dmg: 1200, head: 1, pellets: 1, hip: 0.002, ads: 0.001, recoil: 0.03, yaw: 0.01, reload: 2.6, auto: false, kick: 0.09, sound: 'zap', adsFov: 0.85, chain: 5, wonder: true },
   // Spudbuster: a junkyard pipe cannon that lobs potatoes which burst on impact. Upgraded, each spud splits into a cluster.
   // Siren Can: tactical, not a gun. Comes three to a crate pull; thrown with T / D-pad down.
+  // Soggy Steve: the crate's joke pull. A fish. Takes a weapon slot, never runs out, and does nothing at all.
+  fish: { id: 'fish', name: 'SOGGY STEVE', joke: true, mag: 1, reserve: 0, maxReserve: 0, interval: 0.55, dmg: 0, head: 1, pellets: 0, hip: 0, ads: 0, recoil: 0, yaw: 0, reload: 1, auto: false, kick: 0, adsFov: 1 },
   siren: { id: 'siren', name: 'SIREN CANS ×3', tactical: true, mag: 0, reserve: 0, maxReserve: 0, interval: 1, dmg: 0, head: 1, pellets: 0, hip: 0, ads: 0, recoil: 0, yaw: 0, reload: 1, auto: false, kick: 0, adsFov: 1 },
   spud: { id: 'spud', name: 'SPUDBUSTER', mag: 4, reserve: 32, maxReserve: 32, interval: 0.55, dmg: 600, splash: 900, radius: 5.5, head: 1, pellets: 1, hip: 0.004, ads: 0.002, recoil: 0.05, yaw: 0.012, reload: 2.2, auto: false, kick: 0.14, sound: 'rl_shot', potato: true, projectile: true, adsFov: 0.85, wonder: true },
   revolver: { id: 'revolver', name: 'IRONWOOD .44', mag: 6, reserve: 48, maxReserve: 48, interval: 0.28, dmg: 110, head: 3, pellets: 1, hip: 0.014, ads: 0.002, recoil: 0.05, yaw: 0.01, reload: 2.0, auto: false, kick: 0.09, sound: 'revolver_shot', rate: 0.7, adsFov: 0.8, cost: 0 },
@@ -79,7 +81,7 @@ export function weaponStats(id, up) {
   return { ...w, name: u.name, dmg: w.dmg * u.dmg, splash: w.splash ? w.splash * u.dmg : undefined, mag: Math.round(w.mag * u.mag), maxReserve: Math.round(w.maxReserve * u.reserve), reserve: Math.round(w.reserve * u.reserve), auto: u.auto ?? w.auto, chain: u.chain ?? w.chain, cluster: u.cluster ?? w.cluster, pierce: u.pierce ?? w.pierce, energy: u.energy ?? w.energy, radius: w.radius && w.radius * (u.radius || 1), up: true, interval: w.interval * 0.9 };
 }
 export const ORDER = ['ar', 'sg', 'rl'];
-export const CRATE_POOL = ['smg', 'ar', 'sg', 'lmg', 'rl', 'tide', 'spud', 'fifty', 'ray', 'siren', 'revolver', 'dmr', 'coach', 'revolver', 'dmr', 'coach', 'smg', 'lmg', 'ar', 'sg', 'siren'];
+export const CRATE_POOL = ['smg', 'ar', 'sg', 'lmg', 'rl', 'tide', 'spud', 'fifty', 'ray', 'siren', 'revolver', 'dmr', 'coach', 'revolver', 'dmr', 'coach', 'smg', 'lmg', 'ar', 'sg', 'siren', 'fish'];
 
 const gc = new Map();
 const rb = (w, h, d, r = 0.004) => { const k = `${w},${h},${d},${r}`; if (!gc.has(k)) gc.set(k, new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4))); return gc.get(k); };
@@ -139,7 +141,7 @@ function hand(m, left) {
   P(th, rb(0.018, 0.018, 0.05, 0.007), m.glove, 0, 0, -0.022);
   return g;
 }
-const POSE_OF = { rl: 'ar', tide: 'ar', fifty: 'lmg', spud: 'ar', ray: 'pistol' }; // procedural guns borrow a modelled gun's hands
+const POSE_OF = { rl: 'ar', tide: 'ar', fifty: 'lmg', spud: 'ar', ray: 'pistol', fish: 'pistol' }; // procedural guns borrow a modelled gun's hands
 function showPose(a, key) { const p = a.userData.poses; if (p) for (const k in p) p[k].visible = k === key; }
 function arm(m, left) {
   const g = new THREE.Group(); const side = left ? 'l' : 'r';
@@ -535,21 +537,28 @@ function bakeGun(g) {
   }
   return g;
 }
-const BUILDERS = { revolver: buildRevolver, dmr: buildDMR, coach: buildCoach, fifty: buildFifty, ar: buildAR, sg: buildSG, rl: buildRL, pistol: buildPistol, smg: buildSMG, lmg: buildLMG, tide: buildTide, spud: buildSpud, siren: buildSirenCans, ray: buildRay };
+// stand-in fish if fish.glb is missing (tools/blender/make_fish.py builds the real one): tail at the hand, head forward
+function buildFish() {
+  const g = new THREE.Group(); const skin = new THREE.MeshStandardMaterial({ color: '#e07020', roughness: 0.35 }), lip = new THREE.MeshStandardMaterial({ color: '#f05080', roughness: 0.25 });
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), skin); b.scale.set(0.72, 1, 2); b.position.z = -0.26; g.add(b);
+  const l = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.03, 8, 16), lip); l.position.z = -0.47; g.add(l);
+  g.userData = { sight: new THREE.Vector3(0, 0.12, 0), muzzle: new THREE.Vector3(0, 0, -0.5), eject: new THREE.Vector3(0, 0, -0.2), adsZ: -0.32 }; return g;
+}
+const BUILDERS = { fish: buildFish, revolver: buildRevolver, dmr: buildDMR, coach: buildCoach, fifty: buildFifty, ar: buildAR, sg: buildSG, rl: buildRL, pistol: buildPistol, smg: buildSMG, lmg: buildLMG, tide: buildTide, spud: buildSpud, siren: buildSirenCans, ray: buildRay };
 // ---------------------------------------------------------------------------
 // Modelled guns + gloved arms (node tools/build_weapons.mjs -> public/models/weapons/<id>.glb), authored in the
 // procedural builders' frame so their sight / muzzle / eject anchors still apply. Material names are vmMats() keys
 // and get swapped for the shared materials (so the upgrade camo swap keeps working). Missing files -> procedural gun.
 // ---------------------------------------------------------------------------
 const GLB = {};
-const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms'];
+const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms', 'fish'];
 export async function preloadWeapons(vm) {
   const L = (await import('./gltf.js')).gltfLoader();   // meshopt + KTX2 aware
   const T = new THREE.TextureLoader();
   await Promise.all(MODELLED.map(async (n) => {
     try { GLB[n] = (await L.loadAsync(`/models/weapons/${n}.glb`)).scene; } catch (e) { console.warn(`weapon model ${n} unavailable`, e); }
     // per-gun baked map (tools/blender/upgrade_guns.py): R ambient occlusion, G roughness, B metalness, on the 2nd UV set
-    if (n !== 'arms' && GLB[n]) try { const t = await T.loadAsync(`/models/weapons/${n}_maps.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 4; GUNMAPS[n] = t; } catch { /* no map: shared materials */ }
+    if (n !== 'arms' && n !== 'fish' && GLB[n]) try { const t = await T.loadAsync(`/models/weapons/${n}_maps.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 4; GUNMAPS[n] = t; } catch { /* no map: shared materials */ }
   }));
   vm?.buildGuns(); // the viewmodel was built before boot: rebuild it with the models
 }
@@ -639,6 +648,7 @@ export class Viewmodel {
       tide: { r: [0.005, -0.09, 0.07, 0.35, 0.55, 0.15], l: [-0.015, -0.06, -0.3, 0.3, -0.7, -0.45] },
       revolver: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
       ray: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
+      fish: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
       dmr: { r: [0.005, -0.085, 0.07, 0.35, 0.55, 0.15], l: [-0.012, -0.058, -0.36, 0.3, -0.7, -0.45] },
       coach: { r: [0.005, -0.09, 0.08, 0.38, 0.55, 0.15], l: [-0.012, -0.06, -0.26, 0.3, -0.7, -0.5] },
       fifty: { r: [0.005, -0.1, 0.09, 0.35, 0.55, 0.15], l: [-0.015, -0.065, -0.4, 0.3, -0.7, -0.45] },
@@ -653,6 +663,7 @@ export class Viewmodel {
     const m = vmMats();
     for (const o of [...Object.values(this.models || {}), this.rArm, this.lArm, this.freeArm]) o?.removeFromParent();
     this.models = {}; for (const k in BUILDERS) { this.models[k] = gunModel(k, m); this.models[k].visible = false; this.weaponPivot.add(this.models[k]); }
+    const fish = this.models.fish; if (fish) { fish.rotation.set(0.1, 1.3, 0.22); fish.position.set(0.0, -0.028, -0.02); fish.scale.setScalar(0.55); }   // held by the tail, sideways: Steve looks at you
     this.rArm = arm(m, false); this.lArm = arm(m, true); this.weaponPivot.add(this.rArm, this.lArm);
     this.freeArm = arm(m, true); this.freeArm.visible = false; this.lHandFree.add(this.freeArm); showPose(this.freeArm, 'free');
     const pz = GLB.arms?.getObjectByName('sleeve_r')?.userData.poses; this.armPoses = pz ? JSON.parse(pz) : null; this.gripCache = {};
@@ -685,7 +696,7 @@ export class Viewmodel {
     const gp = this.gp = this.gripFor(id);
     this.rArm.position.set(gp.r[0], gp.r[1], gp.r[2]); this.rArm.rotation.set(gp.r[3], gp.r[4], gp.r[5]);
     this.lArm.position.set(gp.l[0], gp.l[1], gp.l[2]); this.lArm.rotation.set(gp.l[3], gp.l[4], gp.l[5]);
-    showPose(this.rArm, gp.pose); showPose(this.lArm, gp.pose);
+    showPose(this.rArm, gp.pose); showPose(this.lArm, gp.pose); this.lArm.visible = id !== 'fish';   // one hand is plenty for a fish
   }
   // arm transforms for a gun: the pose baked onto that gun in arms.glb, else (procedural guns) the pose of a similar
   // modelled gun shifted by how far apart the two sit in the hand-tuned table; no arms.glb -> the hand-tuned table
@@ -730,6 +741,12 @@ export class Viewmodel {
     const ry = s.sprint * 0.6 + s.swayX * 4 * (1 - s.ads);
     const rz = s.sprint * 0.25 + rl * 0.5 + s.slide * 0.35 + Math.sin(s.bobT * 0.5) * 0.01 * bobAmt;
     this.weaponPivot.rotation.set(rx, ry, rz);
+    if (id === 'fish') { // Steve: a lazy idle wiggle, and on a slap a big limp flop that wobbles out
+      s.flop = Math.max(0, (s.flop || 0) - dt * 1.8); const k = s.flop, u = 1 - k, t = performance.now() * 0.001;
+      const whack = k > 0 ? Math.sin(Math.min(1, u / 0.25) * Math.PI * 0.5) * (u < 0.25 ? 1 : Math.max(0, 1 - (u - 0.25) / 0.3)) : 0;   // overhand swing down and back
+      const wob = k > 0 ? Math.sin(u * Math.PI * 7) * k * 0.5 : 0;                                                                    // the body keeps flapping after
+      w.rotation.set(0.1 - whack * 1.3, 1.3 + wob * 0.4, 0.22 + Math.sin(t * 2.3) * 0.06 + wob); w.position.y = -0.028 - whack * 0.05;
+    }
     // magazine / pump / shells animation
     if (ud.mag) { const k = p.reloadT > 0 ? 1 - p.reloadT / p.reloadDur : 0; const out = k > 0.15 && k < 0.6 ? Math.min(1, (k - 0.15) / 0.12) : k >= 0.6 && k < 0.78 ? 1 - (k - 0.6) / 0.18 : 0; ud.mag.position.y = -0.08 - out * 0.25; ud.mag.visible = out < 0.95; this.lArm.position.y = this.gp.l[1] - out * 0.15; this.lArm.position.z = this.gp.l[2] + out * 0.22; }
     if (ud.pump) { s.pump = Math.max(0, s.pump - dt * 5.5); const k = s.pump > 0 ? Math.sin((1 - s.pump) * Math.PI) : 0; ud.pump.position.z = -0.32 + k * 0.07; this.lArm.position.z = this.gp.l[2] + k * 0.07 + (p.reloadT > 0 ? 0.1 : 0); }
