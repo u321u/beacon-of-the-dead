@@ -68,7 +68,7 @@ export class Bot {
   pickTarget() {
     const g = this.game; let best = null, bd = 1e9;
     for (const e of g.entities) {
-      if (e === this || !e.alive || e.team === this.team) continue;
+      if (e === this || !e.alive || e.team === this.team || (g.net && (e.downed > 0 || e.dead || (e.isRemote && !e.got)))) continue;
       let d = e.pos.distanceToSquared(this.pos); if (e === this.target) d *= 0.6; if (e.isPlayer) d *= g.mode.playerAggro || 1;
       if (d < bd) { bd = d; best = e; }
     }
@@ -77,8 +77,9 @@ export class Bot {
 
   update(dt) {
     const g = this.game, W = g.world;
+    if (this.net) return this._netUpdate(dt);
     if (!this.alive) { this._deadUpdate(dt); return; }
-    if (!this.target || !this.target.alive || Math.random() < dt * 0.3) this.pickTarget();
+    if (!this.target || !this.target.alive || (g.net && this.target.downed > 0) || Math.random() < dt * 0.3) this.pickTarget();
     const T = this.target; const cfg = this.cfg; const B = this.boss;
     let speed = cfg.speed * (g.mode.enemySpeedMul || 1);
     if (B) speed *= B.phase === 3 ? 1.7 : B.phase === 2 ? 1.2 : 1;
@@ -142,6 +143,28 @@ export class Bot {
     } else animateHumanoid(this.rig, this.anim, dt);
     this.rig.updateMatrixWorld(true); // keep hit spheres in sync with the pose this frame
     // footsteps
+    if (sp > 0.6) { this.stepT -= dt * sp * (this.type === 'dog' ? 1.5 : 0.55); if (this.stepT <= 0) { this.stepT = 1; this._step(); } }
+  }
+  _netUpdate(dt) {
+    const g = this.game, A = this.anim, B = this.boss;
+    if (!this.alive) { this._deadUpdate(dt); return; }
+    const k = 1 - Math.exp(-dt * 12), ox = this.pos.x, oz = this.pos.z; this.pos.lerp(this.netT, k);
+    let dy = this.netYaw - this.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; this.yaw += dy * Math.min(1, k * 1.4);
+    if (dt > 0) { this.vel.x += ((this.pos.x - ox) / dt - this.vel.x) * Math.min(1, dt * 10); this.vel.z += ((this.pos.z - oz) / dt - this.vel.z) * Math.min(1, dt * 10); }
+    this.flinch = Math.max(0, this.flinch - dt * 5);
+    if (B) { // phase changes: the chest core opens at II, burns hot at III
+      const ph = this.netF & 3; if (ph > B.phase) { B.phase = ph; if (ph === 2 && this.J.chestCore) this.J.chestCore.visible = true; if (ph === 3 && this.J.core) { this.J.core.material = this.J.core.material.clone(); this.J.core.material.emissiveIntensity = 2.0; } g.audio.play('boss_roar', { pos: this.pos, vol: 1.2, ref: 30 }); g.shake(0.6); g.fx.shockwave(this.pos, 14, 0.9, '#ff7040'); }
+      B.trans = this.netF & 4 ? 1 : 0; B.charging = this.netF & 8 ? 1 : 0; A.slam = this.netA;
+    } else if (this.flesh) { if (this.netA > (A.bite || 0) + 0.2 && !(A.bite > 0.05)) g.audio.play('zattack', { pos: this.pos, vol: 0.9, ref: 8, rate: 1.5 }); A.bite = this.netA; }
+    const sp = Math.hypot(this.vel.x, this.vel.z); A.speed += (this.netSp - A.speed) * Math.min(1, dt * 8);
+    A.phase += dt * (this.type === 'dog' ? 12 : 7.5 * (this.type === 'boss' ? 0.6 : 1)) * Math.max(0.25, A.speed) * (sp > 0.3 ? 1 : 0); A.recoil *= Math.exp(-dt * 14);
+    this.rig.position.copy(this.pos); this.rig.rotation.y = this.yaw; this.rig.rotation.x = this.flinch * -0.12;
+    if (this.type === 'dog') {
+      let T = null, bd = 1e9; for (const p of g.net ? g.net.players() : [g.player]) { if (!p.alive || p.dead) continue; const d = p.pos.distanceToSquared(this.pos); if (d < bd) { bd = d; T = p; } }
+      const ty = T ? Math.atan2(T.pos.x - this.pos.x, T.pos.z - this.pos.z) - this.yaw : 0; const tw = Math.atan2(Math.sin(ty), Math.cos(ty));
+      if (this.flesh) animateHound(this.rig, A, tw, 0, dt, sp); else animateDog(this.rig, A.phase, A.speed, tw, 0);
+    } else animateHumanoid(this.rig, A, dt);
+    this.rig.updateMatrixWorld(true);
     if (sp > 0.6) { this.stepT -= dt * sp * (this.type === 'dog' ? 1.5 : 0.55); if (this.stepT <= 0) { this.stepT = 1; this._step(); } }
   }
   _step() {
@@ -224,7 +247,7 @@ export class Bot {
       if (wh) { g.fx.impact(end, { x: wh.nx, y: wh.ny, z: wh.nz }, wh.mat, { decal: Math.random() < 0.5 }); if (Math.random() < 0.3) g.audio.play(wh.mat === 'metal' ? 'impact_metal' : 'impact_concrete', { pos: end, vol: 0.5, max: 4 }); }
       if (T.isPlayer && Math.random() < 0.35) g.audio.play('flyby', { pos: tc, vol: 0.6, max: 3 });
     }
-    g.fx.tracer(from, end, 'e'); g.fx.muzzle(from, dir, this.type === 'boss');
+    g.fx.tracer(from, end, 'e'); g.fx.muzzle(from, dir, this.type === 'boss'); if (g.net && g.net.isHost) g.net.botShot(this, end);
     g.audio.play(this.type === 'dog' ? 'dog_turret' : (this.type === 'exo' || this.type === 'boss') ? 'minigun' : 'merc_shot', { pos: from, vol: this.type === 'merc' ? 0.8 : 0.7, ref: 12, max: 10 });
     this.anim.recoil = 1;
   }

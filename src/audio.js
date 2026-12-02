@@ -49,6 +49,17 @@ function metal(dur, base, seed, decay) {
   const r = rnd(seed); const parts = [1, 2.76, 5.4, 8.93, 13.3].map((m) => [base * m * (0.97 + r() * 0.06), r() * 6]);
   return new Buf(dur).add((t) => { let s = 0; for (let k = 0; k < parts.length; k++) s += Math.sin(2 * Math.PI * parts[k][0] * t + parts[k][1]) / (k + 1); return s * env(t, 0.001, decay); });
 }
+function upShot(dur, seed, o) {
+  const [z0, z1] = o.zing, [t0, t1] = o.thump; let ph = 0, ph2 = 0;
+  const zing = new Buf(dur).add((t) => { const f = z1 + (z0 - z1) * Math.exp(-t * 22); ph += 2 * Math.PI * f * (1 + 0.035 * Math.sin(t * 2 * Math.PI * 38)) / SR; ph2 += 2 * Math.PI * f * 1.503 / SR;
+    return (Math.sin(ph) + 0.45 * Math.sign(Math.sin(ph2)) * 0.5) * env(t, 0.0015, 0.09); });
+  const r = rnd(seed * 97 + 5); let hold = 0, k = 0;   // crackle: sample-and-hold bursts, like arcing electricity
+  const crackle = new Buf(dur).add((t, i) => { if (i % Math.floor(SR / 2600) === 0) { hold = r() * 2 - 1; k = r() < 0.35 ? 1 : 0.15; } return hold * k * env(t, 0.002, 0.05); }).hp(900);
+  const snap = noiseBuf(dur, seed + 40, (t) => env(t, 0.0004, 0.01)).hp(2400);
+  return new Buf(dur).mix(sweep(dur, t0, t1, 0.11, 24), 1.3).mix(zing, 0.75).mix(bandpass(crackle, 3200, 1.2), o.crackle).mix(snap, 0.6)
+    .mix(metal(dur, 1730, seed + 50, 0.16), 0.22).mix(noiseBuf(dur, seed + 60, (t) => env(t, 0.03, 0.2) * 0.25).lp(900), 0.6)
+    .drive(1.8).norm(0.95).fade(0.06);
+}
 
 // ---------- SFX recipes, grouped by loading stage ----------
 const RECIPES = {
@@ -109,6 +120,11 @@ const RECIPES = {
     shell_in: () => new Buf(0.18).mix(metal(0.18, 950, 70, 0.03), 0.6).mix(noiseBuf(0.18, 71, (t) => env(t, 0.001, 0.012)).lp(2000), 0.8).norm(0.45),
     swap: () => new Buf(0.3).mix(noiseBuf(0.3, 72, (t) => env(t, 0.03, 0.06)).lp(1800), 0.6).mix(metal(0.3, 1200, 73, 0.03), 0.4, 0.12).norm(0.4),
     dry: () => metal(0.12, 2100, 74, 0.015).norm(0.4),
+    // upgraded ("reforged") rounds: their own shot, an energy weapon rather than a louder gun. A deep pressure thump,
+    // a falling plasma zing with a vibrato wobble, an electric crackle, a metallic shimmer and a short ringing tail.
+    up_shot: () => upShot(0.55, 1, { zing: [2600, 320], thump: [150, 42], crackle: 0.7 }),
+    up_shot_light: () => upShot(0.42, 2, { zing: [3400, 520], thump: [190, 60], crackle: 0.5 }),
+    up_shot_heavy: () => upShot(0.85, 3, { zing: [1900, 180], thump: [120, 32], crackle: 1 }),
     step0: () => new Buf(0.25).mix(noiseBuf(0.25, 75, (t) => env(t, 0.004, 0.04)).lp(1600).hp(150), 1).mix(noiseBuf(0.25, 76, (t) => env(t, 0.03, 0.05) * 0.4).hp(2500), 1).norm(0.35),
     step1: () => new Buf(0.25).mix(noiseBuf(0.25, 77, (t) => env(t, 0.004, 0.045)).lp(1400).hp(150), 1).mix(noiseBuf(0.25, 78, (t) => env(t, 0.025, 0.05) * 0.4).hp(2500), 1).norm(0.35),
     land: () => new Buf(0.4).mix(sweep(0.4, 120, 45, 0.08, 15), 1).mix(noiseBuf(0.4, 79, (t) => env(t, 0.003, 0.08)).lp(1200), 0.9).norm(0.6),
@@ -153,9 +169,11 @@ const RECIPES = {
     buy: () => new Buf(0.6).mix(metal(0.6, 1568, 218, 0.12), 0.5).mix(metal(0.6, 2093, 219, 0.15), 0.5, 0.08).mix(noiseBuf(0.1, 220, (t) => env(t, 0.001, 0.01)).hp(3000), 0.4).norm(0.45),
     denied: () => { let ph = 0; return new Buf(0.35).add((t) => { ph += (t < 0.15 ? 220 : 180) / SR; return ((ph % 1) < 0.5 ? 0.5 : -0.5) * (t < 0.15 || t > 0.18 ? 1 : 0) * env(t, 0.005, 0.25); }).lp(1600).norm(0.35); },
     door_open: () => new Buf(2).mix(noiseBuf(2, 221, (t) => Math.sin(Math.PI * Math.min(1, t / 1.6)) * 0.6).lp(700), 1).mix(metal(2, 140, 222, 0.6), 0.5).mix(sweep(2, 90, 35, 0.4, 3), 0.8, 1.2).norm(0.8).fade(0.2),
-    crate_jingle: () => { // original music-box motif (ascending/descending minor figure)
-      const notes = [69, 72, 76, 74, 72, 76, 79, 77, 76, 72, 74, 69, 72, 76, 81, 79]; const b = new Buf(4.4);
-      notes.forEach((n, i) => b.mix(metal(0.9, 440 * Math.pow(2, (n - 69) / 12), 230 + i, 0.25), 0.35, i * 0.26));
+    crate_jingle: () => { // original salvage-winch motif: ratchet clicks under a low wooden marimba figure (no music box)
+      const b = new Buf(4.4); const rc = rnd(233);
+      for (let t = 0.05; t < 4.1; t += 0.11 + 0.02 * Math.sin(t * 3)) b.mix(noiseBuf(0.03, 234 + Math.floor(t * 100), (u) => env(u, 0.001, 0.02)).hp(1800), 0.25 + 0.1 * rc(), t);
+      const mar = (f) => { let p1 = 0, p4 = 0; return new Buf(0.7).add((t) => { p1 += f / SR; p4 += f * 3.98 / SR; return (Math.sin(p1 * 6.283) + 0.35 * Math.sin(p4 * 6.283) * Math.exp(-t * 30)) * Math.exp(-t * 7); }); };
+      [45, 52, 50, 57, 55, 52, 50, 45, 48, 50, 52, 57].forEach((n, i) => b.mix(mar(NOTE(n)), 0.5, 0.1 + i * 0.33));
       return b.mix(sweep(4.4, 60, 40, 3, 0.2), 0.1).norm(0.55).fade(0.3); },
     crate_move: () => { let p1 = 0; return new Buf(3).add((t) => { p1 += (60 - t * 8) / SR; return Math.tanh(Math.sin(p1 * 6.28) * 3) * Math.min(1, t * 2) * Math.min(1, (3 - t)); }).lp(500).mix(metal(3, 220, 231, 1.2), 0.3).norm(0.7); },
     perk_inject: () => new Buf(1.6).mix(noiseBuf(0.3, 232, (t) => env(t, 0.005, 0.05)).hp(2500), 0.6, 0.55).mix(metal(0.3, 2600, 233, 0.05), 0.5, 0.6).mix(sweep(1.0, 80, 160, 0.5, -2), 0.5, 0.7).mix(metal(1.6, 784, 234, 0.4), 0.3, 0.9).mix(metal(1.6, 1175, 235, 0.4), 0.3, 1.0).norm(0.6).fade(0.2),
@@ -185,6 +203,23 @@ const RECIPES = {
     boss_roar: () => { let ph = 0, ph2 = 0; return new Buf(2.4).add((t) => { ph += 2 * Math.PI * (55 + 20 * Math.sin(t * 7)) / SR; ph2 += 2 * Math.PI * (880 + 300 * Math.sin(t * 3)) / SR; return Math.tanh(Math.sin(ph) * 4) * 0.7 + Math.sin(ph2) * 0.15; }).mix(noiseBuf(2.4, 123, () => 0.5).lp(900), 0.6).add((t) => 0, 0).norm(0.8).fade(0.4); },
     stomp: () => new Buf(1.5).mix(sweep(1.5, 70, 20, 0.5, 4), 1.5).mix(noiseBuf(1.5, 124, (t) => env(t, 0.002, 0.3)).lp(500), 1).mix(noiseBuf(1.5, 125, (t) => env(t, 0.001, 0.04)).hp(1000), 0.5).drive(2).norm(1).fade(0.3),
   },
+  // co-op and the Keeper: an open-hand slap, the radio squelch, and eight grumbled syllables the Keeper talks in
+  coop: {
+    ghost_horn: () => { let a = 0, b = 0, c = 0; return new Buf(4.2).add((t) => { a += 55 / SR; b += 55.8 / SR; c += 82.2 / SR; const e = Math.min(1, t / 0.9) * Math.min(1, (4.2 - t) / 1.6); return (((a % 1) * 2 - 1) + ((b % 1) * 2 - 1) * 0.8 + ((c % 1) * 2 - 1) * 0.45) * e * 0.3; }).lp(420).lp(900).drive(1.4).norm(0.7).fade(0.3); },
+    fish_slap: () => new Buf(0.42).mix(bandpass(noiseBuf(0.42, 340, (t) => env(t, 0.002, 0.06)), 700, 1.2), 2.2).mix(sweep(0.42, 230, 85, 0.08, 18), 0.8)
+      .mix(bandpass(noiseBuf(0.42, 341, (t) => env(Math.max(0, t - 0.05), 0.002, 0.05)), 1300, 2), 1.0).lp(3500).drive(1.6).norm(0.85).fade(0.05),
+    gull_squawk: () => voice(0.55, 350, 1000, 640, [[1500, 5, 1], [2500, 7, 0.7], [3600, 9, 0.3]], (t) => Math.sin(Math.PI * Math.min(1, t / 0.55)) ** 0.6 * (1 - 0.55 * Math.max(0, Math.sin(t * 38))), 0.45).hp(500).drive(1.8).norm(0.75).fade(0.05),
+    gull_flap: () => new Buf(0.3).mix(noiseBuf(0.3, 352, (t) => env(t, 0.01, 0.05) + env(Math.max(0, t - 0.14), 0.01, 0.05)), 1).lp(1800).hp(200).norm(0.5),
+    slap: () => new Buf(0.32).mix(noiseBuf(0.32, 301, (t) => env(t, 0.0004, 0.012)).hp(1400), 1.4).mix(bandpass(noiseBuf(0.32, 302, (t) => env(t, 0.001, 0.035)), 1900, 2.2), 2.2)
+      .mix(sweep(0.32, 180, 70, 0.05, 25), 0.7).drive(2.2).norm(0.95).fade(0.05),
+    radio_on: () => new Buf(0.14).mix(bandpass(noiseBuf(0.14, 303, (t) => env(t, 0.002, 0.04)), 2200, 1.5), 1.5).add((t) => Math.sin(2 * Math.PI * 1150 * t) * env(t, 0.002, 0.03) * 0.25).hp(400).drive(1.8).norm(0.5),
+    ...Object.fromEntries([[730, 1090, 2440], [570, 840, 2410], [300, 870, 2240], [530, 1840, 2480], [640, 1190, 2390], [450, 1030, 2380], [390, 1990, 2550], [600, 950, 2300]].map((F, i) => [`kp${i}`, () => {
+      const d = 0.13 + (i % 3) * 0.025; const f0 = 96 - (i % 4) * 5;
+      const v = voice(d, 310 + i, f0, f0 - 12, [[F[0], 5, 1], [F[1], 7, 0.7], [F[2], 9, 0.25]], (t) => env(t, 0.012, d * 0.55) * Math.min(1, (d - t) / 0.02), 0.55);
+      if (i % 2) v.mix(noiseBuf(d, 330 + i, (t) => env(t, 0.001, 0.012)).hp(2500), 0.35);   // a consonant click on some syllables
+      return v.hp(320).lp(3100).drive(2.6).norm(0.62);
+    }])),
+  },
 };
 
 // ---------- Music ----------
@@ -210,7 +245,7 @@ export class AudioEngine {
   constructor() {
     this.ctx = null; this.buffers = {}; this.voices = {}; this.loops = {};
     this.listener = { x: 0, y: 0, z: 0, fx: 0, fz: -1 };
-    this.vol = { master: 0.8, music: 0.6 };
+    this.vol = { master: 0.8, music: 0.6, sfx: 1 };
     this.track = null; this.seqTimer = null; this.step = 0; this.nextTime = 0; this.musicHalted = false;
     this.pendingRaw = {}; // generated Float32 buffers before context exists
     this.variants = {}; this.lastVar = {};
@@ -251,8 +286,9 @@ export class AudioEngine {
     this.master.connect(comp).connect(c.destination);
     this.musicBus = c.createGain(); this.musicBus.gain.value = this.vol.music; this.musicBus.connect(this.master);
     this.musicGate = c.createGain(); this.musicGate.connect(this.musicBus);
-    this.worldBus = c.createGain(); this.worldBus.connect(this.master);
-    this.uiBus = c.createGain(); this.uiBus.connect(this.master);
+    this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.vol.sfx; this.sfxBus.connect(this.master);   // effects volume (world + UI sounds)
+    this.worldBus = c.createGain(); this.worldBus.connect(this.sfxBus);
+    this.uiBus = c.createGain(); this.uiBus.connect(this.sfxBus);
     // Reverb on world for space
     this.reverb = c.createConvolver(); this.reverb.buffer = this._impulse(2.2);
     this.revSend = c.createGain(); this.revSend.gain.value = 0.22; this.revSend.connect(this.reverb).connect(this.worldBus);
@@ -266,7 +302,7 @@ export class AudioEngine {
     return b;
   }
   _noise() { const c = this.ctx; const b = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
-  setVolumes(master, music) { this.vol.master = master; this.vol.music = music; if (this.ctx) { this.master.gain.value = master; this.musicBus.gain.value = music; } }
+  setVolumes(master, music, sfx = this.vol.sfx) { this.vol.master = master; this.vol.music = music; this.vol.sfx = sfx; if (this.ctx) { this.master.gain.value = master; this.musicBus.gain.value = music; this.sfxBus.gain.value = sfx; } }
   setListener(pos, yaw) { this.listener.x = pos.x; this.listener.y = pos.y; this.listener.z = pos.z; this.listener.fx = -Math.sin(yaw); this.listener.fz = -Math.cos(yaw); }
 
   // play a buffer. opts: vol, rate, pos {x,y,z}, bus ('world'|'ui'), max voices, rev

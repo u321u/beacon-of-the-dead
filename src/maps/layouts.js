@@ -1,4 +1,4 @@
-// Map layouts for Dead Tide. Each layout is plain data read by World (environment), ZombieMap
+// Map layouts for Beacon of the Dead. Each layout is plain data read by World (environment), ZombieMap
 // (gates, barriers, stations, quest) and ZombiesMode (objectives, boss). Both maps are original.
 const P2 = Math.PI / 2;
 

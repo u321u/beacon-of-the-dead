@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // ---------------------------------------------------------------------------
-// Dead Tide map layer: zones, fences, buyable gates, boarded barriers, wall racks,
+// Zombies map layer: zones, fences, buyable gates, boarded barriers, wall racks,
 // Salvage Crate, stim kiosks (perks), Reforge Press, power, traps, beacons, reactor.
 // ---------------------------------------------------------------------------
 // Zones come from the active map layout (src/maps/layouts.js).
@@ -23,14 +23,16 @@ export const PERKS = {
   deadeye: { name: 'STEADY EYE', cost: 1500, color: '#e8e0c8', desc: 'Tighter aim, +50% headshot damage' },
   longstride: { name: 'LONGSTRIDE', cost: 2000, color: '#ffd23a', desc: '+14% move and sprint speed' },
   blastproof: { name: 'BLASTPROOF', cost: 2000, color: '#a050e8', desc: 'Your own explosions can\'t hurt you' },
-  packmule: { name: 'PACK MULE', cost: 4000, color: '#3fbf9a', desc: 'Carry a third weapon' },
+  packmule: { name: 'LOADBEARER', cost: 4000, color: '#3fbf9a', desc: 'Carry a third weapon' },
 };
 
 function label(text, sub, color = '#f4ece4', bg = 'rgba(20,14,12,0.92)', w = 512, h = 160) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
   x.fillStyle = bg; x.fillRect(0, 0, w, h); x.strokeStyle = color; x.lineWidth = 6; x.strokeRect(6, 6, w - 12, h - 12);
-  x.fillStyle = color; x.font = `bold ${Math.floor(h * 0.36)}px "Chakra Petch", monospace`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, sub ? h * 0.38 : h / 2);
-  if (sub) { x.font = `600 ${Math.floor(h * 0.2)}px "Barlow Condensed", monospace`; x.fillStyle = '#d8cfc4'; x.fillText(sub, w / 2, h * 0.74); }
+  // shrink a line's font until it fits inside the frame (long perk descriptions used to run off both edges)
+  const fit = (s, weight, px, fam) => { let f = px; do { x.font = `${weight} ${f}px ${fam}`; } while (x.measureText(s).width > w - 36 && --f > 8); };
+  x.fillStyle = color; fit(text, 'bold', Math.floor(h * 0.36), '"Chakra Petch", monospace'); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, sub ? h * 0.38 : h / 2);
+  if (sub) { fit(sub, 600, Math.floor(h * 0.2), '"Barlow Condensed", monospace'); x.fillStyle = '#d8cfc4'; x.fillText(sub, w / 2, h * 0.74); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function chainLink() {
@@ -90,7 +92,7 @@ export class ZombieMap {
   // Merge every station's static parts into one mesh per material (was ~550 separate draws).
   // Parts that move or toggle on their own are kept; materials stay shared, so power-on glow still works.
   _bakeStatic() {
-    const keep = new Set([...this.barriers.flatMap((b) => b.list.map((q) => q.m)), this.crateLid, this.crateAnchor, this.crateGlow, this.crateBeam, ...Object.values(this.crateModels), this.pressHead, this.pressGlow, this.lever, ...this.beacons.map((b) => b.beam)].filter(Boolean));
+    const keep = new Set([...this.barriers.flatMap((b) => b.list.map((q) => q.m)), ...this.kiosks.flatMap((k) => k.anim.map((a) => a.o)), this.crateLid, this.crateAnchor, this.crateGlow, this.crateBeam, ...Object.values(this.crateModels), this.pressHead, this.pressGlow, this.lever, ...this.beacons.map((b) => b.beam)].filter(Boolean));
     this.root.updateMatrixWorld(true); let before = 0, after = 0;
     for (const grp of [this.root, ...this.root.children.filter((c) => c.isGroup)]) {
       const inv = grp.matrixWorld.clone().invert(); const byMat = new Map();
@@ -207,7 +209,7 @@ export class ZombieMap {
       const w = worldWeaponModel(id); w.rotation.y = Math.PI / 2; w.position.set(0.15, 1.55, 0.1); grp.add(w);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.36), new THREE.MeshBasicMaterial({ map: label(WEAPONS[id].name, `${WEAPONS[id].cost} · AMMO ${Math.round(WEAPONS[id].cost / 2)}`, '#d8cfc4'), toneMapped: false })); sign.position.set(0, 0.85, 0.04); grp.add(sign);
       const pos = new THREE.Vector3(x, 1, z).add(new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(0.8));
-      this.interact.push({ pos, r: 2.0, prompt: () => { const P = this.g.player; const s = P.slotOf(id); if (!s) return `buy ${WEAPONS[id].name}`; return `buy ${s.up ? 'upgraded ' : ''}ammo`; },
+      this.interact.push({ pos, r: 2.0, personal: true, prompt: () => { const P = this.g.player; const s = P.slotOf(id); if (!s) return `buy ${WEAPONS[id].name}`; return `buy ${s.up ? 'upgraded ' : ''}ammo`; },
         cost: () => { const s = this.g.player.slotOf(id); return !s ? WEAPONS[id].cost : s.up ? 4500 : Math.round(WEAPONS[id].cost / 2); },
         use: () => { const P = this.g.player; const s = P.slotOf(id); if (!s) P.giveWeapon(id); else P.refillWeapon(id); this.g.audio.play('pickup_ammo', { bus: 'ui', vol: 1 }); } });
     }
@@ -228,7 +230,7 @@ export class ZombieMap {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.28), new THREE.MeshBasicMaterial({ map: label('AMMO', 'REFILLS EVERY GUN', '#ffb03a'), toneMapped: false })); sign.position.set(0, 0.34, 0.305); grp.add(sign);
       this.W.addCollider(x, 0.35, z, Math.abs(Math.sin(ry)) > 0.5 ? 0.6 : 1.2, 0.7, Math.abs(Math.sin(ry)) > 0.5 ? 1.2 : 0.6, 'metal');
       const guns = () => this.g.player.inv.filter((id) => !WEAPONS[id].wonder && this.g.player.needsAmmo(id));
-      this.interact.push({ pos: new THREE.Vector3(x + Math.sin(ry) * 0.9, 1, z + Math.cos(ry) * 0.9), r: 2.0, prompt: () => (guns().length ? 'resupply ammo' : null),
+      this.interact.push({ pos: new THREE.Vector3(x + Math.sin(ry) * 0.9, 1, z + Math.cos(ry) * 0.9), r: 2.0, personal: true, prompt: () => (guns().length ? 'resupply ammo' : null),
         cost: () => 1000 + 1500 * guns().filter((id) => this.g.player.up.has(id)).length, // upgraded ammo costs what the wall racks charge
         use: () => { for (const id of guns()) this.g.player.refillWeapon(id); this.g.hud.weapon(this.g.player); this.g.audio.play('pickup_ammo', { bus: 'ui', vol: 1 }); } });
     }
@@ -241,8 +243,21 @@ export class ZombieMap {
     const glowMat = this.M.glowG.clone(); // own material: turns gold on a legendary pull, with the beam
     // Blender model (tools/blender/build_crate.py): riveted steel-framed plank trunk + hinged armoured lid; the old
     // code-built cache below stays as the fallback when the GLBs are missing
-    const cb = propClone('crate_body'), cl = propClone('crate_lid');
-    if (cb && cl) {
+    const cb = propClone('crate_body'), cl = propClone('crate_lid'), v3 = propClone('crate_v3');
+    let stenZ = 0.49;
+    if (v3) {
+      // v3 (tools/blender/make_crate_v3.py): barnacled sea chest, one baked material; its lid nodes (anim_lid__*) are
+      // modelled about the hinge, so they move into the lid pivot and the open / roll / reveal code runs unchanged
+      this.crateLid = new THREE.Group(); this.crateLid.position.set(0, 0.75, -0.475); grp.add(this.crateLid);
+      const lid = [];
+      v3.traverse((o) => {
+        if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.name === 'kiosk_glow') o.material = glowMat;
+          else if (o.material.name === 'kiosk_surface' && !o.material.aoMap) { o.material.aoMap = o.material.metalnessMap; o.material.aoMapIntensity = 1; } }
+        if (/^anim_lid__/.test(o.name)) lid.push(o);
+      });
+      for (const o of lid) { o.parent.remove(o); o.position.set(0, 0, 0); this.crateLid.add(o); }
+      grp.add(v3); stenZ = 0.528;   // label sits on the chest's front nameboard
+    } else if (cb && cl) {
       const vc = { vertexColors: true };
       const CM = { steel: pbr('metal_plate', 0.8, { ...vc, color: '#7a7c80', metalness: 0.7 }), rust: pbr('rusty_metal_02', 1.2, { ...vc, metalness: 0.5 }),
         wood: pbr('brown_planks_04', 1.4, vc), woodDark: pbr('brown_planks_04', 1.4, { ...vc, color: '#5a4a3c' }),
@@ -267,9 +282,10 @@ export class ZombieMap {
     put(this.crateLid, rbox(1.2, 0.03, 0.6, 0.01, F.panel), 0, 0.11, 0.475);
     put(this.crateLid, box(1.0, 0.035, 0.035, mint), 0, 0.11, 0.475); put(this.crateLid, box(0.035, 0.035, 0.45, mint), 0, 0.11, 0.475);
     }
-    const sten = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.38), new THREE.MeshBasicMaterial({ map: label('SALVAGE', '950', '#5affc0', 'rgba(0,0,0,0)'), transparent: true, toneMapped: false })); sten.position.set(0, 0.42, 0.49); grp.add(sten);
-    this.crateGlow = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, 0.8), glowMat); this.crateGlow.position.y = 0.76; grp.add(this.crateGlow); // own materials: they turn gold on a legendary pull
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 60, 16, 1, true), this.M.beam.clone()); beam.position.y = 30; grp.add(beam); this.crateBeam = beam;
+    const sten = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.38), new THREE.MeshBasicMaterial({ map: label('SALVAGE', '950', '#5affc0', 'rgba(0,0,0,0)'), transparent: true, toneMapped: false })); sten.position.set(0, 0.4, stenZ); grp.add(sten);
+    this.crateGlow = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, 0.8), glowMat); this.crateGlow.position.y = 0.76; grp.add(this.crateGlow);
+    if (v3) { this.crateGlow.position.y = 0.735; this.crateGlow.scale.set(1.08, 0.4, 1.12); }   // sea chest: a glowing floor just under the rim, seen when the lid opens // own materials: they turn gold on a legendary pull
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 60, 16, 1, true), this.M.beam.clone()); beam.position.y = v3 ? 31.4 : 30; grp.add(beam); this.crateBeam = beam;   // sea chest: the beam starts above the lid so it never hides the chest
     this.crateCol = { glow: this.crateGlow.material.emissive ? this.crateGlow.material.emissive.clone() : null, beam: this.crateBeam.material.color.clone() };
     this.crateModels = {}; for (const id of new Set(CRATE_POOL)) { const m = worldWeaponModel(id); m.visible = false; m.rotation.y = Math.PI / 2; m.position.y = 1.05; grp.add(m); this.crateModels[id] = m; }
     const anchor = new THREE.Group(); const ac = new THREE.MeshStandardMaterial({ color: '#4a4a46', metalness: 0.8, roughness: 0.5 });
@@ -278,15 +294,25 @@ export class ZombieMap {
     this.crate = { spot: 0, state: 'idle', t: 0, uses: 0, moveAt: 4 + Math.floor(Math.random() * 6), weapon: null };
     this._placeCrate(0);
     this.crateIx = { pos: new THREE.Vector3(), r: 2.0,
-      prompt: () => { const c = this.crate; if (c.state === 'idle') return 'open the Salvage Crate'; if (c.state === 'offer') return `take ${WEAPONS[c.weapon].name}${this._swapHint(c.weapon)}${this._timeHint(9 - c.t)}`; return null; },
+      prompt: () => { const c = this.crate; if (c.state === 'idle') return 'open the Salvage Crate'; if (c.state === 'offer' && this._mine(c.owner)) return `take ${WEAPONS[c.weapon].name}${this._swapHint(c.weapon)}${this._timeHint(9 - c.t)}`; return null; },
       cost: () => (this.crate.state === 'idle' ? 950 : 0),
-      use: () => { const c = this.crate; if (c.state === 'idle') this._openCrate(); else if (c.state === 'offer') { const P = this.g.player; if (WEAPONS[c.weapon].tactical) { P.sirens = 3; this.g.audio.play('pickup_ammo', { bus: 'ui', vol: 1 }); this.g.hud.weapon(P); this.g.hud.message('SIREN CANS', `${this.g.input.lastDevice === 'pad' ? 'D-pad ↓' : 'Press T'} to throw — the Drowned can't resist`, 2.4); } else P.giveWeapon(c.weapon); this._closeCrate(); } } };
+      personal: () => this.crate.state === 'offer',   // taking the gun is the opener's own business; opening is shared
+      payload: () => (this.crate.state === 'idle' ? this._crateRoll() : null),
+      use: (d) => { const c = this.crate; if (c.state === 'idle') this._openCrate(d); else if (c.state === 'offer' && this._mine(c.owner)) { const P = this.g.player; if (WEAPONS[c.weapon].tactical) { P.sirens = 3; this.g.audio.play('pickup_ammo', { bus: 'ui', vol: 1 }); this.g.hud.weapon(P); this.g.hud.message('SIREN CANS', `${this.g.input.lastDevice === 'pad' ? 'D-pad ↓' : 'Press T'} to throw — the Drowned can't resist`, 2.4); } else { P.giveWeapon(c.weapon); if (WEAPONS[c.weapon].joke) { this.g.hud.message('A FISH', 'It does nothing. Nothing at all.', 2.4); this.g.keeper.say('fishget', null, true); } } this._closeCrate(); if (this.g.net) this.g.net.crateTaken(); } } };
     this.crateIx.pos.copy(grp.position).setY(1); this.interact.push(this.crateIx);
   }
   _placeCrate(i) { const [x, z, ry] = this.crateSpots[i]; this.crateGrp.position.set(x, 0, z); this.crateGrp.rotation.y = ry; this.crate.spot = i; if (this.crateIx) this.crateIx.pos.set(x, 1, z); const c = this.W.colliders.find((q) => q.crate); if (c) c.off = true; const nc = this.W.addCollider(x, 0.4, z, ry ? 1.0 : 2.0, 0.8, ry ? 2.0 : 1.0, 'wood'); nc.crate = true; nc.fence = true; }
-  _openCrate() {
+  // the opener's roll: the gun (never one they carry), whether the crate sinks, and where it resurfaces
+  _crateRoll() {
+    const c = this.crate, mv = c.uses + 1 >= c.moveAt && Math.random() < 0.55; const prev = c.moving; c.moving = mv; const w = this._rollWeapon(); c.moving = prev;
+    let n; do { n = Math.floor(Math.random() * this.crateSpots.length); } while (n === c.spot && this.crateSpots.length > 1);
+    return { w, mv: mv ? 1 : 0, n, by: this.g.net ? this.g.net.pid : 0 };
+  }
+  _mine(owner) { return !this.g.net || owner === undefined || owner === this.g.net.pid; }
+  _openCrate(d) {
+    d = d && d.w ? d : { ...this._crateRoll(), ...(d || {}) };
     const c = this.crate; c.state = 'spin'; c.t = 0; c.uses++; this.g.audio.play('crate_jingle', { pos: this.crateGrp.position, vol: 1, ref: 10 });
-    c.moving = c.uses >= c.moveAt && Math.random() < 0.55; c.weapon = this._rollWeapon();
+    c.moving = !!d.mv; c.weapon = d.w; c.next = d.n; c.owner = d.by;
   }
   // pity: after 8 pulls without a wonder weapon the next one is guaranteed (a sinking crate doesn't count as a pull)
   _rollWeapon() {
@@ -311,7 +337,7 @@ export class ZombieMap {
           c.state = 'offer'; c.t = 0; for (const id in this.crateModels) this.crateModels[id].visible = id === c.weapon; this.g.audio.play('pickup_ammo', { pos: this.crateGrp.position, vol: 0.8 });
           if (WEAPONS[c.weapon].wonder) { // legendary pull: the crate burns gold, a fanfare and a callout
             this._crateTint(true); this.g.fx.flash(this.crateGrp.position.clone().setY(2), 14, 12, 0.5, '#ffc23a');
-            this.g.audio.play('crate_jingle', { pos: this.crateGrp.position, vol: 1, ref: 14, rate: 1.5 }); this.g.hud.message('LEGENDARY', WEAPONS[c.weapon].name, 2.0); achieve('ACH_CRATE_LEGENDARY');
+            this.g.audio.play('crate_jingle', { pos: this.crateGrp.position, vol: 1, ref: 14, rate: 1.5 }); if (this._mine(c.owner)) { this.g.hud.message('LEGENDARY', WEAPONS[c.weapon].name, 2.0); achieve('ACH_CRATE_LEGENDARY'); }
           }
         }
       }
@@ -323,8 +349,8 @@ export class ZombieMap {
       if (c.t > 2.5) { this.crateGrp.position.y = -(c.t - 2.5) * 2; }
       if (c.t > 4) {
         this.crateAnchor.visible = false; this.crateAnchor.position.y = 1; this.crateGrp.position.y = 0; this._closeCrate();
-        let n; do { n = Math.floor(Math.random() * this.crateSpots.length); } while (n === c.spot);
-        this._placeCrate(n); c.uses = 0; c.moveAt = 4 + Math.floor(Math.random() * 6); this.g.mode.addPoints(950, 'refund');
+        let n = c.next; if (n === undefined || n === c.spot) do { n = Math.floor(Math.random() * this.crateSpots.length); } while (n === c.spot);
+        this._placeCrate(n); c.uses = 0; c.moveAt = 4 + Math.floor(Math.random() * 6); if (this._mine(c.owner)) this.g.mode.addPoints(950, 'refund', this.g.player);
         this.g.hud.message('THE CRATE SANK', `It resurfaced in ${ZONE_NAMES[zoneAt(this.crateSpots[n][0], this.crateSpots[n][1])]}`, 2.4);
       }
     }
@@ -333,7 +359,26 @@ export class ZombieMap {
   // ---------- stim kiosks (perks) ----------
   // the v2 model, recoloured for one perk: cabinet paint tinted, every neon/vial/emitter part shares the perk glow
   // (powered on/off by the same k.glass / k.signM / k.bodyM switches as before), the perk label on the lightbox
-  _kioskModel(grp, p, col) {
+  _kioskModel(grp, p, col, id) {
+    // v3: this perk's own machine (tools/blender/make_perk_machines.py -> perk_<id>.glb): one baked material for the
+    // body, perk glow on its vials / neon, the label on its sign face, and moving parts (anim_spin_* / anim_bob_*)
+    const own = propClone('perk_' + id);
+    if (own) {
+      const glass = new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.1), emissive: col, emissiveIntensity: 0, roughness: 0.12, metalness: 0.2 });
+      const tex = label(p.name, p.desc, p.color); tex.flipY = false;   // glTF UVs
+      const signM = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.45 });
+      const anim = [], AX = { x: 'x', y: 'z', z: 'y' };   // Blender axis in the node name -> three axis
+      own.traverse((o) => {
+        const m = /^anim_(spin|bob)_([xyz])_(\d+)(?:_(\d+))?__/.exec(o.name);
+        if (m) anim.push({ o, kind: m[1], ax: AX[m[2]], a: +m[3] / 100, f: +(m[4] || 0) / 100, home: o.position.clone(), t: 0 });
+        if (!o.isMesh) return; const n = o.material.name;
+        if (n === 'kiosk_glow') o.material = glass;
+        else if (n === 'kiosk_sign') o.material = signM;
+        else if (n === 'kiosk_surface' && !o.material.aoMap) { o.material.aoMap = o.material.metalnessMap; o.material.aoMapIntensity = 1; } // ORM: R = baked AO
+      });
+      grp.add(own);
+      return { glass, signM, bodyM: new THREE.MeshStandardMaterial(), anim };
+    }
     const s = propClone('perk_kiosk'); if (!s) return null;
     const glass = new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: col, emissiveIntensity: 0, roughness: 0.1, metalness: 0.3 });
     const signM = new THREE.MeshStandardMaterial({ map: label(p.name, p.desc, p.color), emissive: '#ffffff', emissiveIntensity: 0 }); signM.emissiveMap = signM.map;
@@ -354,7 +399,7 @@ export class ZombieMap {
       const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; this.root.add(grp);
       // v2: the Blender-built machine (tools/blender/make_perk_kiosk.py -> perk_kiosk.glb) when it loaded;
       // otherwise the original code-built machine below (also the rollback: delete the .glb to get it back)
-      const km = this._kioskModel(grp, p, col); let bodyM, glass, signM;
+      const km = this._kioskModel(grp, p, col, id); let bodyM, glass, signM;
       if (km) ({ bodyM, glass, signM } = km);
       else {
       // vending-machine shrine: lacquered cabinet, lightbox crown, backlit bottle rack behind glass, glowing corner trims
@@ -390,9 +435,9 @@ export class ZombieMap {
       }
       this.W.addCollider(x, 1.05, z, Math.abs(Math.sin(ry)) > 0.5 ? 0.8 : 1.1, 2.1, Math.abs(Math.sin(ry)) > 0.5 ? 1.1 : 0.8, 'metal');
       bodyM.emissive = col; bodyM.emissiveIntensity = 0; // faint backlit cabinet once powered, so it reads at night
-      const k = { id, glass, signM, grp, bodyM }; this.kiosks.push(k);
+      const k = { id, glass, signM, grp, bodyM, anim: (km && km.anim) || [] }; this.kiosks.push(k);
       const pos = new THREE.Vector3(x, 1, z).add(new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(1.0));
-      this.interact.push({ pos, r: 1.9, needPower: true, prompt: () => (this.g.player.perks.has(id) ? null : `inject ${p.name} — ${p.desc}`), cost: () => p.cost, use: () => this.g.player.addPerk(id) });
+      this.interact.push({ pos, r: 1.9, needPower: true, personal: true, prompt: () => (this.g.player.perks.has(id) ? null : `inject ${p.name} — ${p.desc}`), cost: () => p.cost, use: () => this.g.player.addPerk(id) });
     }
   }
   // ---------- Reforge Press ----------
@@ -444,9 +489,9 @@ export class ZombieMap {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.42), new THREE.MeshBasicMaterial({ map: label('REFORGE PRESS', '5000 REFORGE · 2500 RE-CHARGE', '#3fe8e0'), toneMapped: false })); sign.position.set(0, 3.35, 0.56); grp.add(sign);
     this.W.addCollider(x, 1.6, z, 2.9, 3.4, 1.7, 'metal');
     this.press = { state: 'idle', t: 0, weapon: null };
-    this.interact.push({ pos: new THREE.Vector3(x, 1, z + 1.4), r: 2.0, needPower: true,
+    this.interact.push({ pos: new THREE.Vector3(x, 1, z + 1.4), r: 2.0, needPower: true, personal: true,   // co-op: each player's own press
       // a plain gun is reforged (5000) and gets a random Tide Charge; a reforged one can be re-charged (2500) for a different charge
-      prompt: () => { const pr = this.press; const P = this.g.player; if (pr.state === 'ready') return `take ${weaponStats(pr.weapon, true).name} · ${CHARGES[pr.charge].name}${this._swapHint(pr.weapon)}${this._pressAutoOk() ? this._timeHint(12 - pr.t) : ''}`; if (pr.state !== 'idle') return null; const s = P.slot; if (!s || WEAPONS[s.id].tactical) return null; return s.up ? `re-charge ${weaponStats(s.id, true).name}` : `reforge ${WEAPONS[s.id].name}`; },
+      prompt: () => { const pr = this.press; const P = this.g.player; if (pr.state === 'ready') return `take ${weaponStats(pr.weapon, true).name} · ${CHARGES[pr.charge].name}${this._swapHint(pr.weapon)}${this._pressAutoOk() ? this._timeHint(12 - pr.t) : ''}`; if (pr.state !== 'idle') return null; const s = P.slot; if (!s || WEAPONS[s.id].tactical || WEAPONS[s.id].joke) return null; return s.up ? `re-charge ${weaponStats(s.id, true).name}` : `reforge ${WEAPONS[s.id].name}`; },
       cost: () => (this.press.state === 'idle' ? (this.g.player.slot && this.g.player.slot.up ? 2500 : 5000) : 0),
       use: () => { const pr = this.press, P = this.g.player; if (pr.state === 'idle') { pr.weapon = P.slot.id; const old = P.charges[pr.weapon]; pr.charge = rollCharge(old); P.removeWeapon(pr.weapon); pr.state = 'work'; pr.t = 0; this.g.audio.play('press', { pos: this.pressGrp.position, vol: 1, ref: 10 }); const m = worldWeaponModel(pr.weapon); m.rotation.y = Math.PI / 2; m.position.y = 1.0; grp.add(m); pr.model = m; } else if (pr.state === 'ready') this._pressGive(false); } });
   }
@@ -580,9 +625,18 @@ export class ZombieMap {
       if (b.charge >= 12) { b.done = true; b.beam.visible = true; this.g.audio.play('beacon', { bus: 'ui', vol: 1, rate: 1.4 }); this.g.hud.message('BEACON CHARGED', `${b.name} is signalling`, 2); this.g.mode.questUpdate(); }
     }
   }
+  // co-op joiner: the host's charge count for beacon i (snapshot)
+  setBeaconCharge(i, c) {
+    const b = this.beacons[i]; if (!b || b.charge === c) return; b.charge = c; if (b.active) b.lampM.emissiveIntensity = 0.4 + c / 12 * 2;
+    if (c >= 12 && !b.done) { b.done = true; b.beam.visible = true; this.g.audio.play('beacon', { bus: 'ui', vol: 1, rate: 1.4 }); this.g.hud.message('BEACON CHARGED', `${b.name} is signalling`, 2); this.g.mode.questUpdate(); }
+  }
   // ---------- power-ups ----------
-  spawnPowerup(kind, p) {
-    const grp = new THREE.Group(); const m = this.M.glowG;
+  spawnPowerup(kind, p, id) {
+    // original look: each drop is its own colour, set inside a spinning ring token (not one shared green glow)
+    const PUC = { resupply: '#ffb04a', payday: '#ffe066', deadline: '#ff5a4a', firestorm: '#ff8a2a', rebuild: '#6fd0ff' }[kind] || '#ffb04a';
+    const grp = new THREE.Group(); const m = (this.M.pu || (this.M.pu = {}))[kind] || (this.M.pu[kind] = new THREE.MeshStandardMaterial({ color: '#1a1410', emissive: PUC, emissiveIntensity: 1.3, transparent: true, opacity: 0.9 }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.025, 8, 40), m); grp.add(ring);
+    for (let i = 0; i < 4; i++) { const t = box(0.05, 0.05, 0.05, m); const a = i * Math.PI / 2 + Math.PI / 4; t.position.set(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0); t.rotation.z = a; grp.add(t); }
     if (kind === 'resupply') { const b = box(0.5, 0.32, 0.26, m); grp.add(b); const h = box(0.2, 0.06, 0.06, m); h.position.y = 0.2; grp.add(h); }
     else if (kind === 'payday') { for (let i = 0; i < 2; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 20), m); c.rotation.x = Math.PI / 2; c.position.set(i * 0.14 - 0.07, i * 0.1, 0); grp.add(c); } }
     else if (kind === 'deadline') { const s = new THREE.Shape(); s.moveTo(0.05, 0.35); s.lineTo(-0.15, 0); s.lineTo(0, 0); s.lineTo(-0.08, -0.35); s.lineTo(0.17, 0.06); s.lineTo(0.02, 0.06); s.lineTo(0.12, 0.35); grp.add(new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false }), m)); }
@@ -590,8 +644,9 @@ export class ZombieMap {
     else { const h = box(0.06, 0.45, 0.06, m); grp.add(h); const hd = box(0.28, 0.1, 0.1, m); hd.position.y = 0.22; grp.add(hd); }
     grp.position.set(p.x, 1.1, p.z); this.root.add(grp);
     const L = this.puLights.find((l) => l.userData.free) || null;   // borrow a pooled light (none free: the drop just glows less)
-    if (L) { L.userData.free = false; L.intensity = 4; L.position.set(p.x, 1.3, p.z); }
-    this.powerups.push({ kind, grp, t: 0, light: L }); this.g.audio.play('powerup_spawn', { pos: grp.position, vol: 0.9, ref: 10 });
+    if (L) { L.userData.free = false; L.intensity = 4; L.color.set(PUC); L.position.set(p.x, 1.3, p.z); }
+    const u = { kind, grp, t: 0, light: L, id }; this.powerups.push(u); this.g.audio.play('powerup_spawn', { pos: grp.position, vol: 0.9, ref: 10 });
+    const net = this.g.net; if (net && net.isHost && id === undefined) net.powerupSpawned(u, p);
   }
   _puRemove(u) { this.root.remove(u.grp); if (u.light) { u.light.intensity = 0; u.light.position.set(0, -50, 0); u.light.userData.free = true; } }
   _powerupUpdate(dt) {
@@ -600,12 +655,21 @@ export class ZombieMap {
       const u = this.powerups[i]; u.t += dt; u.grp.rotation.y += dt * 2; u.grp.position.y = 1.1 + Math.sin(u.t * 2.5) * 0.12;
       u.grp.visible = u.t < 20 || Math.floor(u.t * (u.t > 25 ? 10 : 5)) % 2 === 0;
       if (u.light) { u.light.position.y = u.grp.position.y + 0.2; u.light.intensity = u.grp.visible ? 4 : 0; }   // blink by intensity, never by visibility
-      if (P.alive && Math.hypot(P.pos.x - u.grp.position.x, P.pos.z - u.grp.position.z) < 1.4) { this._puRemove(u); this.powerups.splice(i, 1); this.g.mode.grabPowerup(u.kind); continue; }
+      if (P.alive && !(P.downed > 0) && !u.asked && Math.hypot(P.pos.x - u.grp.position.x, P.pos.z - u.grp.position.z) < 1.4) {
+        const net = this.g.net;
+        if (net && !net.isHost) { u.asked = true; u.grp.visible = false; net.grabPowerup(u); continue; }   // the host confirms and everyone gets it
+        this._puRemove(u); this.powerups.splice(i, 1); if (net) net.powerupGrabbed(u, net.pid); this.g.mode.grabPowerup(u.kind); continue;
+      }
+      if (u.asked) { u.grp.visible = false; if (u.light) u.light.intensity = 0; }
       if (u.t > 30) { this._puRemove(u); this.powerups.splice(i, 1); }
     }
   }
   update(dt) {
     this._crateUpdate(dt); this._pressUpdate(dt); this._trapUpdate(dt); this._powerupUpdate(dt); if (this.extras) this.extras.update(dt);
+    if (this.power) for (const k of this.kiosks) for (const a of k.anim) { // perk machine moving parts run once powered
+      if (a.kind === 'spin') a.o.rotation[a.ax] += a.a * dt;
+      else { a.t += dt; a.o.position[a.ax] = a.home[a.ax] + a.a * 0.5 * (1 - Math.cos(2 * Math.PI * a.f * a.t)); }
+    }
     for (const gt of this.gates) if (gt.opened && gt.anim !== undefined && gt.anim < 1) { gt.anim = Math.min(1, gt.anim + dt * 0.8); gt.grp.position.y = -gt.anim * 3.6; if (gt.anim >= 1) gt.grp.visible = false; }
     for (const b of this.barriers) for (const bd of b.list) {
       if (bd.dir === -1 && bd.t < 1) { bd.t = Math.min(1, bd.t + dt * 3); bd.m.position.copy(bd.home).add(new THREE.Vector3(0, -bd.t * 0.3, -bd.t * 0.9)); bd.m.rotation.z = bd.rot + bd.t * 1.2; if (bd.t >= 1) bd.m.visible = false; }

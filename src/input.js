@@ -24,6 +24,20 @@ export function normalizePad(gp) {
   ];
   return { id: gp.id, index: gp.index, connected: gp.connected, mapping: 'standard*', axes: [a[0], a[1], a[3], a[4]], buttons, vibrationActuator: gp.vibrationActuator };
 }
+// ---- key bindings (Settings > Key bindings): action -> KeyboardEvent.code, saved in localStorage ----
+export const BIND_DEFAULTS = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', crouch: 'KeyC', jump: 'Space',
+  reload: 'KeyR', use: 'KeyE', swap: 'KeyQ', grenade: 'KeyG', tactical: 'KeyT', melee: 'KeyV', overdrive: 'KeyF', scoreboard: 'Tab', talk: 'KeyB' };
+export const BIND_LABELS = { forward: 'Move forward', back: 'Move back', left: 'Strafe left', right: 'Strafe right', sprint: 'Sprint', crouch: 'Crouch / slide',
+  jump: 'Jump', reload: 'Reload', use: 'Use / buy / revive', swap: 'Swap weapon', grenade: 'Grenade', tactical: 'Siren can', melee: 'Melee', overdrive: 'Overdrive', scoreboard: 'Scoreboard', talk: 'Push to talk (co-op)' };
+const BIND_KEY = 'beacon.keys';
+export const BIND = { ...BIND_DEFAULTS, ...(() => { try { return JSON.parse(localStorage.getItem(BIND_KEY) || '{}'); } catch { return {}; } })() };
+export function setBind(action, code) {
+  for (const a in BIND) if (a !== action && BIND[a] === code) BIND[a] = BIND[action];   // a key taken elsewhere swaps places
+  BIND[action] = code; try { localStorage.setItem(BIND_KEY, JSON.stringify(BIND)); } catch {}
+}
+export function resetBinds() { Object.assign(BIND, BIND_DEFAULTS); try { localStorage.removeItem(BIND_KEY); } catch {} }
+export const keyName = (code) => code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '').replace('Left', ' L').replace('Right', ' R').replace('Space', 'Space');
+
 export class Input {
   constructor(canvas) {
     this.canvas = canvas; this.keys = new Set(); this.pressed = new Set(); this.mouse = { dx: 0, dy: 0, l: false, r: false };
@@ -98,7 +112,7 @@ export class Input {
     const pp = (i) => pb(i) && !this.pad.prev[i];
     if (gp && gp.buttons.some((b, i) => b.pressed && !this.pad.prev[i])) this.lastDevice = 'pad'; // any button press = controller mode
     const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
-    let mx = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0), my = (k.has('KeyS') ? 1 : 0) - (k.has('KeyW') ? 1 : 0);
+    let mx = (k.has(BIND.right) ? 1 : 0) - (k.has(BIND.left) ? 1 : 0), my = (k.has(BIND.back) ? 1 : 0) - (k.has(BIND.forward) ? 1 : 0);
     if (gp) { const gx = dz(gp.axes[0]), gy = dz(gp.axes[1]); if (gx || gy) { mx = gx; my = gy; this.lastDevice = 'pad'; } }
     if (this.touch.stickId != null) { mx = this.touch.mx; my = this.touch.my; }
     A.moveX = mx; A.moveY = my;
@@ -115,22 +129,23 @@ export class Input {
     // L3 click toggles sprint (Xbox convention); it drops when the stick returns to centre
     if (pp(10)) this.padSprint = !this.padSprint;
     if (gp && Math.hypot(gp.axes[0] || 0, gp.axes[1] || 0) < 0.3) this.padSprint = false;
-    A.sprint = k.has('ShiftLeft') || k.has('ShiftRight') || (this.holdSprint ? pb(10) : this.padSprint) || !!T.sprint;
+    A.sprint = k.has(BIND.sprint) || k.has('ShiftRight') || (this.holdSprint ? pb(10) : this.padSprint) || !!T.sprint;
     A.padActive = !!gp && this.lastDevice === 'pad';
-    A.crouch = k.has('KeyC') || k.has('ControlLeft') || pb(1) || !!T.crouch;
-    A.crouchPressed = P.has('KeyC') || P.has('ControlLeft') || pp(1) || P.has('T_crouch');
-    A.jump = P.has('Space') || pp(0) || P.has('T_jump');
-    A.reload = P.has('KeyR') || pp(2) || P.has('T_reload');
-    A.use = k.has('KeyE') || pb(2) || !!T.use;
-    A.swap = P.has('KeyQ') || pp(3) || P.has('T_swap');
-    A.grenade = P.has('KeyG') || pp(4) || P.has('T_grenade');
-    A.tactical = P.has('KeyT') || pp(13) || P.has('T_tactical');
-    A.melee = P.has('KeyV') || pp(5) || pp(11) || P.has('T_melee');
-    A.overdrive = P.has('KeyF') || pp(12) || P.has('T_overdrive');
+    A.crouch = k.has(BIND.crouch) || k.has('ControlLeft') || pb(1) || !!T.crouch;
+    A.crouchPressed = P.has(BIND.crouch) || P.has('ControlLeft') || pp(1) || P.has('T_crouch');
+    A.jump = P.has(BIND.jump) || pp(0) || P.has('T_jump');
+    A.reload = P.has(BIND.reload) || pp(2) || P.has('T_reload');
+    A.use = k.has(BIND.use) || pb(2) || !!T.use;
+    A.swap = P.has(BIND.swap) || pp(3) || P.has('T_swap');
+    A.grenade = P.has(BIND.grenade) || pp(4) || P.has('T_grenade');
+    A.tactical = P.has(BIND.tactical) || pp(13) || P.has('T_tactical');
+    A.melee = P.has(BIND.melee) || pp(5) || pp(11) || P.has('T_melee');
+    A.overdrive = P.has(BIND.overdrive) || pp(12) || P.has('T_overdrive');
     A.pause = P.has('Escape') || P.has('KeyP') || pp(9) || P.has('T_pause');
     A.slot = P.has('Digit1') ? 0 : P.has('Digit2') ? 1 : P.has('Digit3') ? 2 : -1;
     A.cycle = (this.wheel > 0 ? 1 : this.wheel < 0 ? -1 : 0) + (pp(15) ? 1 : 0) - (pp(14) ? 1 : 0); this.wheel = 0;
-    A.scoreboard = k.has('Tab') || pb(8);
+    A.scoreboard = k.has(BIND.scoreboard) || pb(8);
+    A.talk = k.has(BIND.talk);
     // menu navigation (gamepad / keyboard)
     A.navUp = pp(12) || P.has('ArrowUp'); A.navDown = pp(13) || P.has('ArrowDown'); A.navLeft = pp(14) || P.has('ArrowLeft'); A.navRight = pp(15) || P.has('ArrowRight');
     A.navOk = pp(0) || P.has('Enter'); A.navBack = pp(1);

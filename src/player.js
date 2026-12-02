@@ -4,6 +4,8 @@ import { buildShadowBody, animateHumanoid } from './characters.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3();
 export const PLAYER_DAMAGE_MULT = 1.25;
+// upgraded shot per gun sound (audio.js up_shot*): rifles, light guns (pistol / smg / revolver), shotguns
+const UP_SHOT = { ar_shot: 'up_shot', lmg_shot: 'up_shot', dmr_shot: 'up_shot', pistol_shot: 'up_shot_light', smg_shot: 'up_shot_light', revolver_shot: 'up_shot_light', sg_shot: 'up_shot_heavy' };
 
 export class Player {
   constructor(game) {
@@ -21,6 +23,7 @@ export class Player {
     if (full) {
       this.inv = ['pistol']; this.up = new Set(); this.charges = {}; this.perks = new Set(); this.ammo = { pistol: { mag: 8, reserve: 80 } };
       this.cur = 'pistol'; this.last = 'pistol'; this.grenades = 2; this.sirens = 0; this.od = 0; this.kills = 0; this.deaths = 0; this.downed = 0;
+      this.coopDown = false; this.coopDead = false;
     }
     this.fireCD = 0; this.reloadT = 0; this.reloadDur = 1; this.swapT = 0; this.swapDur = 0.2; this.swapKillWindow = 0; this.meleeCD = 0; this.nadeCD = 0;
     this.odActive = 0; this.stepT = 0; this.wasAir = false; this.fallV = 0;
@@ -52,7 +55,7 @@ export class Player {
     this.game.hud.perks(this);
   }
   losePerks() {
-    // losing Pack Mule drops the third gun (never the one in hand)
+    // losing Loadbearer drops the third gun (never the one in hand)
     if (this.perks.has('packmule') && this.inv.length > 2) { const drop = this.inv.slice().reverse().find((id) => id !== this.cur); this.inv = this.inv.filter((id) => id !== drop); this.up.delete(drop); delete this.ammo[drop]; this.game.hud.weapon(this); }
     this.perks.clear(); this.maxArmor = 150; this.maxHp = 100; this.armor = Math.min(this.armor, this.maxArmor); this.hp = Math.min(this.hp, this.maxHp); this.game.hud.perks(this); }
   maxGrenades() { return 3 + (this.game.augs.nade || 0); }
@@ -185,6 +188,7 @@ export class Player {
     // fire
     const rofMul = (1 + 0.1 * (aug.rof || 0)) * (od ? 1.6 : 1) * (this.perks.has('hammerfall') ? 1.33 : 1);
     const canFire = this.swapT <= this.swapDur * 0.35 && vm.state.melee <= 0 && vm.state.inject <= 0 && (W2.shellReload ? true : this.reloadT <= 0);
+    if (W2.fish) { if (A.firePressed && canFire && this.fireCD <= 0) { this._fishSlap(); this.fireCD = W2.interval; } return; }   // no ammo, no damage, no hope
     const trigger = W2.auto ? A.fire : A.firePressed;
     if (trigger && canFire && this.fireCD <= 0) {
       if (am2.mag > 0 || od) {
@@ -228,9 +232,9 @@ export class Player {
     const moving = Math.hypot(this.vel.x, this.vel.z);
     let spread = ads ? w.ads : w.hip; if (!ads) spread *= 1 + moving * 0.06 + (this.airborne ? 0.8 : 0) - (this.crouched ? 0.3 : 0);
     if (this.perks.has('deadeye')) spread *= 0.6;
-    const muzzle = vm.muzzleWorld(g.camera, new THREE.Vector3());
+    const muzzle = vm.muzzleWorld(g.camera, new THREE.Vector3()); let shotEnd = null;   // co-op: where the shot went, for teammates' tracers
     if (w.projectile) {
-      const r = this.aimRay(spread); const hit = g.traceShot(r.o, r.d, 200, true); const aim = r.o.clone().addScaledVector(r.d, hit ? hit.t : 200);
+      const r = this.aimRay(spread); const hit = g.traceShot(r.o, r.d, 200, true); const aim = r.o.clone().addScaledVector(r.d, hit ? hit.t : 200); shotEnd = aim.clone();
       const dir = aim.sub(muzzle).normalize();
       if (w.potato) { // lobbed: slight upward loft so it arcs into the crowd
         const v = dir.clone().multiplyScalar(38); v.y += 2.5; g.spawnProjectile('potato', muzzle.clone().addScaledVector(dir, 0.3), v, this); g.projectiles[g.projectiles.length - 1].w = w;
@@ -241,7 +245,7 @@ export class Player {
     } else if (w.chain) {
       // Tidecaller: a bolt that arcs from zombie to zombie
       const r = this.aimRay(0); const res = g.traceShot(r.o, r.d, 120); const end = res ? r.o.clone().addScaledVector(r.d, res.t) : r.o.clone().addScaledVector(r.d, 60);
-      g.fx.tracer(muzzle, end, 'b'); g.fx.flash(end, 8, 8, 0.15, '#6fe0ff');
+      g.fx.tracer(muzzle, end, 'b'); g.fx.flash(end, 8, 8, 0.15, '#6fe0ff'); shotEnd = end;
       if (res && res.bot) {
         const hit = new Set(); let cur = res.bot; let dmg = w.dmg; let from = end;
         for (let n = 0; n <= w.chain && cur; n++) {
@@ -258,7 +262,7 @@ export class Player {
       for (let p = 0; p < w.pellets; p++) {
         const r = this.aimRay(spread); const res = g.traceShot(r.o, r.d, 220);
         const end = res ? r.o.clone().addScaledVector(r.d, res.t) : r.o.clone().addScaledVector(r.d, 120);
-        if (p < (w.pellets > 1 ? 4 : 1)) g.fx.tracer(muzzle, end, w.up ? 'b' : 'p');
+        if (p < (w.pellets > 1 ? 4 : 1)) g.fx.tracer(muzzle, end, w.up ? 'b' : 'p'); if (p === 0) shotEnd = end;
         if (res && res.bot) {
           let dmg = w.dmg * res.mult * (1 + 0.12 * (aug.dmg || 0));
           if (this.perks.has('deadeye') && res.part === 'head') dmg *= 1.5;
@@ -285,11 +289,25 @@ export class Player {
       (w.id === 'sg' ? g.fx.sgShells : g.fx.shells).spawn(ej, v, 2.2, 1, 20);
       if (w.id === 'sg') g.after(0.12, () => g.audio.play('sg_pump', { vol: 0.5, rev: 0 }));
     }
-    g.audio.play(w.sound, { vol: w.id === 'ar' ? 0.75 : 0.95, rev: 0.6, max: 6, rate: (w.rate || 1) * (w.up ? 0.88 : 1) }); if (w.up) g.audio.play('zap', { vol: 0.25, rev: 0, max: 3, rate: 1.6 });
+    // upgraded guns fire their own energy shot (by class); anything without one keeps the old pitched-down shot + zap
+    const upSnd = w.up && UP_SHOT[w.sound];
+    if (upSnd) g.audio.play(upSnd, { vol: 0.9, rev: 0.6, max: 6, rate: w.rate || 1 });
+    else { g.audio.play(w.sound, { vol: w.id === 'ar' ? 0.75 : 0.95, rev: 0.6, max: 6, rate: (w.rate || 1) * (w.up ? 0.88 : 1) }); if (w.up) g.audio.play('zap', { vol: 0.25, rev: 0, max: 3, rate: 1.6 }); }
     vm.fireKick(w);
     const kick = w.recoil * (ads ? 0.6 : 1) * (this.crouched ? 0.75 : 1);
     this.pitch += kick; this.yaw += (Math.random() - 0.5) * w.yaw * 2; this.recoilP += kick;
     g.shake(w.id === 'ar' ? 0.025 : 0.09); g.hud.shotFired(w.id); g.input.rumble(w.id === 'ar' ? 0.2 : 0.6, 0.4, 60);
+    if (g.net && shotEnd) g.net.shot(w, shotEnd);
+  }
+  // Soggy Steve: a limp overhand whack. Zero damage, no points; a zombie in reach barely flinches.
+  _fishSlap() {
+    const g = this.game, vm = g.vm; vm.state.flop = 1; vm.state.kick += 0.03; g.audio.play('whoosh', { vol: 0.45, rev: 0, rate: 0.65 });
+    const f = this.forward(new THREE.Vector3()), eye = this.eyePos(new THREE.Vector3()); let best = null, bd = 2.4;
+    for (const b of g.bots) { if (!b.alive || b.team !== 'enemy') continue; const c = b.center(_v); const d = c.distanceTo(eye); if (d > 2.4 + b.radius) continue; if (_v2.subVectors(c, eye).normalize().dot(f) < 0.55) continue; if (d < bd + b.radius) { bd = d; best = b; } }
+    g.after(0.13, () => {
+      g.audio.play('fish_slap', { vol: best ? 1 : 0.6, rev: 0.15, max: 3, rate: 0.9 + Math.random() * 0.2 });
+      if (best && best.alive) { best.flinch = Math.min(1, (best.flinch || 0) + 0.1); if (Math.random() < 0.3) g.keeper.say('fish'); }
+    });
   }
   _melee() {
     const g = this.game; g.vm.state.melee = 1; g.after(MELEE_T * 0.18, () => g.audio.play('whoosh', { vol: 0.8, rev: 0 }));   // whoosh with the slash, after the wind-up

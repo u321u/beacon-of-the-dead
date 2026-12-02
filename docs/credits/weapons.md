@@ -1,6 +1,6 @@
 # Weapon & first-person arm assets
 
-All first-person guns and gloved arms in `public/models/weapons/` are **original models made for Duskline: Dead Tide**,
+All first-person guns and gloved arms in `public/models/weapons/` are **original models made for Beacon of the Dead**,
 generated from code by `tools/build_weapons.mjs` (`node tools/build_weapons.mjs`; three.js hard-surface modelling:
 bevelled side-profile extrusions, chamfered lathed barrels/optics, creased normals, exported with GLTFExporter). The gloved
 arms are made in Blender by `tools/blender/make_arms.py` (metaball hand/forearm per pose, voxel-remeshed and decimated,
@@ -9,15 +9,15 @@ obligation. The designs are generic (no real-world or game trademarks, logos or 
 
 | File | Content | Author | Source | Licence |
 |------|---------|--------|--------|---------|
-| `pistol.glb` | polymer-frame service pistol | Duskline project (generated) | `tools/build_weapons.mjs` | project-owned |
-| `smg.glb` | compact SMG, folding stock | Duskline project (generated) | same | project-owned |
-| `ar.glb` | carbine, red-dot, angled foregrip | Duskline project (generated) | same | project-owned |
-| `dmr.glb` | marksman rifle, scope | Duskline project (generated) | same | project-owned |
-| `sg.glb` | pump shotgun, ghost-ring sights, side saddle | Duskline project (generated) | same | project-owned |
-| `lmg.glb` | belt-fed LMG, ammo box, red-dot | Duskline project (generated) | same | project-owned |
-| `revolver.glb` | six-shot revolver, wood grip | Duskline project (generated) | same | project-owned |
-| `coach.glb` | side-by-side coach gun | Duskline project (generated) | same | project-owned |
-| `arms.glb` | gloved hands posed per gun (`hand_<r/l>_<gun>`, `hand_l_free`) + rolled jacket sleeves (`sleeve_r/l`, pose transforms in extras) | Duskline project (generated) | `tools/blender/make_arms.py` | project-owned |
+| `pistol.glb` | polymer-frame service pistol | Beacon of the Dead project (generated) | `tools/build_weapons.mjs` | project-owned |
+| `smg.glb` | compact SMG, folding stock | Beacon of the Dead project (generated) | same | project-owned |
+| `ar.glb` | carbine, red-dot, angled foregrip | Beacon of the Dead project (generated) | same | project-owned |
+| `dmr.glb` | marksman rifle, scope | Beacon of the Dead project (generated) | same | project-owned |
+| `sg.glb` | pump shotgun, ghost-ring sights, side saddle | Beacon of the Dead project (generated) | same | project-owned |
+| `lmg.glb` | belt-fed LMG, ammo box, red-dot | Beacon of the Dead project (generated) | same | project-owned |
+| `revolver.glb` | six-shot revolver, wood grip | Beacon of the Dead project (generated) | same | project-owned |
+| `coach.glb` | side-by-side coach gun | Beacon of the Dead project (generated) | same | project-owned |
+| `arms.glb` | gloved hands posed per gun (`hand_<r/l>_<gun>`, `hand_l_free`) + rolled jacket sleeves (`sleeve_r/l`, pose transforms in extras) | Beacon of the Dead project (generated) | `tools/blender/make_arms.py` | project-owned |
 
 Surface materials (metal, polymer, fabric) are the game's own procedural textures (`src/textures.js`), swapped in by
 material name at load time. The wonder weapons (Hailstorm/fifty, ray, tide, spud), the launcher (rl) and the siren cans

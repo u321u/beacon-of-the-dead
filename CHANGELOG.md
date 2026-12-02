@@ -1,0 +1,188 @@
+# Changelog
+
+## Hornet machine pistol, the ghost ship, one name (branch `extras`, built on `critters`)
+- **HORNET** (original name and design): a full-auto machine pistol from the Salvage Crate (2 in 23 pulls). 24-round magazine, about 18 rounds a second, 27 damage, a snappier sidearm report. Reforges into **MURDER HORNET** (×2.2 damage, 36-round mag).
+  - Model: the modelled sidearm with a long magazine banded in yellow, a ported compensator past the muzzle and a fire-selector switch. A dedicated Blender model would be a later polish item.
+  - Tested: 13 rounds in the first second of holding the trigger, reload back to 24, reforge to MURDER HORNET with 36, shows in the crate.
+- **The Mourning Star (ghost ship), Saltmarrow only:** on round 25 and every 10th round after (35, 45, ...) a pale, see-through three-master with tattered sails rises out of the sea off Wreck Beach, glides across the southern horizon (turning back at either end), sounds a low horn now and then, and sinks away when the round is won. No lights, no collision, nothing to shoot; code-built. The Keeper has a line about his old ship.
+  - Tested: appears at round 25 (fully risen), sinks and is gone after the round ends, absent on 26, back on 35; frame time 16.6 ms with it, 16.7 ms without; never on the other maps (it is keyed to Saltmarrow).
+- **One name:** the build now says Beacon of the Dead everywhere it said Duskline Dead Tide: `package.json` product name, author (Scout Goat), app id `com.scoutgoat.beaconofthedead`, `BeaconOfTheDead.exe`, README, Steam build and store docs, credits, code comments.
+  - Kept on purpose: hidden save keys (`duskline.settings`, `duskline.profile.v1`, `deadtide.best…`, `deadtide.map`), so existing players keep settings, progress and records; and the in-world "DUSKLINE MARITIME" checkpoint sign (a fictional harbor company).
+  - The desktop app keeps using its old save folder (`%APPDATA%\Duskline Dead Tide`) if one exists, so a renamed install doesn't start over.
+  - Tested: `npm run desktop:build` → `release/win-unpacked/BeaconOfTheDead.exe`; the desktop app reports its name and window title as "Beacon of the Dead" and plays co-op with a browser both ways (host and join, round 2, voice).
+- Regression on this build: solo round 1 → 2 on all 4 maps (6 kills each, no errors); 2-player co-op test 30 / 30 on The Terminal.
+
+## Soggy Steve and the ammo-stealing gull (branch `critters`, built on `guns`)
+- **Soggy Steve (the fish):** a new Salvage Crate pull (1 in 22). Built in Blender (`tools/blender/make_fish.py`): fat orange harbor fish with a pale belly, huge googly eyes with droopy lids, and even bigger glossy pink lips; 8.4k triangles, 321 KB.
+  - He is useless on purpose: takes a weapon slot (swaps a gun out like any pull), never needs ammo, can't be reforged, and "fires" a limp overhand slap with a wet squelch: 0 damage, 0 points, a zombie in reach barely flinches.
+  - Held one-handed by the tail, side-on so his face looks at you; idle wiggle, and the slap is a big floppy swing that wobbles out.
+  - The Keeper heckles you for taking him and, now and then, for using him.
+- **The gull (read "Stiegel that steals your ammo" as a seagull):** from round 2, every 75-150 s (first one 35-75 s in), a gull circles in and dives at your head, snatches half the reserve of the gun in your hands (you see the ammo box in its feet) and flaps off. Shoot it within about 9 s and every stolen round comes back in a burst of feathers ("AMMO BACK"); let it go and it's gone ("IT GOT AWAY"). Never in hound rounds or the boss fight, never while you're down. Squawks, wing flaps, Keeper lines.
+  - It's a code-built gull (white body, grey wings with black tips, yellow beak with the red spot), not a Blender model.
+  - Co-op: each player has their own gull stealing their own ammo; teammates don't see each other's gull.
+- Tested on all 4 maps (production build, real GPU): a gull stole 90 of 180 rounds, a real shot through the crosshair hit it and all 90 came back; a second gull escaped with 50; the crate rolled Steve, he went into the slot, 4 slaps on a zombie did 0 damage and 0 points, the press would not reforge him, no errors. Solo round 1 → 2 on all 4 maps still passes (6 kills each).
+
+## Gun detail pass v3 (branch `guns`, built on `crate`)
+- `tools/build_weapons.mjs` micro-detail pass on all 8 guns: receiver seams, rail index marks, selector dots, stippled grips, handguard and carry-handle screws, trigger / hammer pins, butt-pad ribs, rivet rows (LMG), vent-rib cuts and checkered grip (revolver), checkering and engraved scroll (coach gun), pistol slide plate, loaded-chamber indicator, mag release and backstrap grooves.
+- Then the Blender pass per gun, one process at a time (`tools/blender/upgrade_guns.py`: clean geometry, weighted normals, baked AO / roughness / metal map), 26-86 s each, free memory steady at 6.6-6.8 GB. Arms re-posed onto the new guns (`make_arms.py --export`).
+  - Triangles: pistol 7.9k, revolver 9.0k, coach 7.7k, SMG 13.9k, shotgun 17.4k, rifle 19.9k, DMR 26.7k, LMG 27.8k.
+- Honest note: at normal first-person distance the change is subtle (it is small detail); it shows up close and in ADS.
+- Tested every gun in a round (production build, real GPU): loads with baked maps, fires (ammo, damage, sound), reloads (magazine / pump animate), upgraded camo glows and animates with its own shot sound. No errors. (Upgraded DMR / LMG sometimes read 0 damage in this test: recoil drifts the 3 test shots off the target; the build before this pass does the same.)
+- Load time, fresh browser, empty cache, title + playable, before → after: Terminal 15.5 → 13.8 s, Ashfall 14.3 → 14.0 s, Museum 13.6 → 15.3 s, Saltmarrow 15.5 → 14.9 s (run-to-run noise); download +1.2 MB per map.
+  - These runs were on a busy laptop (two other preview servers up); both columns were measured the same way.
+
+## Sea-chest Salvage Crate (branch `crate`, built on `coop`)
+- New mystery box model: a barnacled sea chest dredged out of the harbor (`tools/blender/make_crate_v3.py`, shared `kitlib.py`; built following the installed hard-surface / materials / export-pipeline skills: primary forms first, plank seams and iron bands as panel breaks, bevelled edges, one baked colour / normal / ORM set).
+  - Oak planks with plank seams, iron wrap straps and rim bands, brass corner caps with green patina, rope handles through iron eyes, a draped length of anchor chain, kelp and barnacles on the lower corners, a domed lid with iron bands and rivets, a hasp and padlock with a glowing keyhole, a glowing anchor in the lid.
+  - 19,580 triangles, `public/models/props/crate_v3.glb` 1.1 MB (one Blender process, 1 min 48 s, 6.8 GB free).
+- Hookup: the lid parts are modelled about the hinge, so the existing open / roll / reveal / sink animations run unchanged. The SALVAGE label sits on the chest's front nameboard. The old code-built crate stays as the fallback if the model is missing.
+  - The green locator beam now starts above the lid (it swallowed the chest up close), and the inner glow sits just under the rim so the open chest glows from inside.
+- Tested in a round (production build, real GPU), 3 pulls each on The Terminal, Ashfall Depot, Blackwood Museum and Saltmarrow Lighthouse: pays 950, lid opens, 13 guns roll through, reveal, take, fire; legendary pull turns gold. No errors.
+- Shipped download: 37.7 → 38.4 MB total.
+
+## Co-op, 2 to 4 players (branch `coop`)
+- **Menu:** the title has SOLO (offline, unchanged) and CO-OP. CO-OP: type a name, then HOST A GAME (gives a 5-letter join code) or type a code and JOIN. Lobby shows up to 4 players; the host can remove someone and presses START GAME.
+  - A friend on a different map is reloaded onto the host's map and rejoins by itself.
+  - Free: PeerJS's public matchmaking server only introduces the players; play is peer to peer (PeerJS's free relay if a direct path is blocked).
+- **How it runs:** the host runs the world (zombies, hounds, boss, rounds, power-ups) and sends snapshots 15 times a second. Joiners show copies and send their hits to the host, which pays the points.
+  - Shared: doors, power, traps, beacons, reactor, barriers, the crate (the opener's roll is shown to everyone; only the opener can take the gun), the hidden song, power-ups (any player grabs; everyone gets the effect).
+  - Personal: perks, wall guns, ammo lockers, the reforge press.
+  - Gas, traps and the boss shockwave hurt whoever stands in them.
+- **Scaling (co-op only):** zombies +50% count and +20% health per extra player, up to +25% more on the field at once per extra player; boss +50% health per extra player. Solo numbers unchanged.
+- **Downed:** in co-op you are not out at 0 health. You go down with your sidearm and a 30-second bleed-out bar. A teammate holds Use next to you for 1.5 s: a **slap revive** (open-hand swing in first person, the teammate's arm swings in third person, a slap sound, your camera jolts) gets you up with 60% health and your perks. Bleed out: watch a teammate (fire switches who) and come back next round, perks lost, guns kept. Everyone down = game over for everyone. Second Wind still works and can also be slapped.
+- **The Keeper:** subtitled roast lines over a crackly radio (synthesized grumble voice, no recordings) when you or a teammate go down, get slapped up, bleed out, blow yourself up, every 5th round and at game over. Solo too. Settings > Keeper roasts turns him off.
+- **Proximity voice chat:** free WebRTC calls between every pair of players. Full volume within 4 m, fading out by 30 m, panned left/right; the lobby and bled-out players sound like a radio. Settings: Push to talk (B, rebindable), Open mic, Off; voice volume. Talking teammates get a speaker icon by their name.
+- **HUD:** teammate panel (name, health, points, DOWN timer, OUT), name tags over teammates, a DOWN · REVIVE marker, revive progress bar.
+- **Pause in co-op** opens the menu but the game keeps running; QUIT becomes LEAVE GAME. After game over the host can PLAY AGAIN with the same crew. A host leaving sends everyone back to the co-op screen with the reason. Co-op best scores are kept apart from solo.
+- **Desktop (Steam) build:** microphone allowed (audio only) for voice chat.
+- **Tests (production build, real GPU):**
+  - Solo round 1 → 2 on all 4 maps: 6 kills each as before, no errors.
+  - 2-player test, 30 checks each, all pass on The Terminal, Ashfall Depot, Blackwood Museum and Saltmarrow Lighthouse: join code, lobby, round sync, joiner kills and points, voice call, down + slap revive, power-up grab, shared gate, power, crate roll/take, 30 s bleed-out, respawn next round, game over for both.
+  - 4-player test, 12 checks each, all pass on all 4 maps: joiner on another map auto-switches and rejoins, scaling (15 zombies at 160 health vs solo 6 at 100), hound round seen by all, boss bar and victory for all, a player dropping out, the host leaving.
+  - Desktop build hosting a browser player and the reverse: both reach round 2 with kills, points and voice.
+  - Fixed during testing: name tags were too small to read; a player whose machine froze compiling hound models was dropped (now the timeout is 20 s and a machine that froze itself does not drop the others).
+- **Noticed, not changed:** on The Terminal a plain white box and white scraps lie by the Checkpoint 3 sign (also in solo; a map prop).
+
+## Co-op plan (written 2026-12-01, before the build)
+- Work was stopped on request at a safe point.
+- **Done on this branch so far:** PeerJS 1.5.5 (MIT) added as the peer-to-peer library. Its free public signaling server answered from here. No game code has changed yet.
+- **Next: co-op milestone 1.**
+  - New module `src/net/coop.js`.
+  - **Joining:**
+    - The host gets a 5-letter join code; peer ids look like `beacon-dead-v1-<code>`.
+    - A joining player on a different map reloads onto the host's map.
+    - Menu: Solo (unchanged, fully offline) and Co-op (Host / Join).
+  - **Host-authoritative world:**
+    - The host owns zombies and sends snapshots about 15 times a second. Clients show copies of the zombies driven by those snapshots (a networked flag on `Zombie` plus a `_netUpdate`).
+    - Client hits go to the host as hit messages, and the host awards each player's points.
+    - Zombies target the nearest alive player (`g.targetFor`). Zombie hits on a remote player are sent to that player.
+  - **Interactions:**
+    - Shared ones (doors, power, traps) run on the host and are broadcast to everyone.
+    - Personal ones (perks, wall guns, ammo) stay local to the buyer.
+    - Crate: the host sends the open event with the rolled weapon; only the opener can take it.
+    - Power-ups: the host spawns them; any player can grab one, and the effect applies on everyone's game.
+  - **Downed:** a downed co-op player sits out until the next round. Game over when every player is down. The slap revive comes in a later step.
+  - **Scaling:** zombie count and health scale with player count, for example count ×(1 + 0.5 per extra player) and health ×(1 + 0.2 per extra player).
+- **After co-op:**
+  - Slap revive and the keeper's roast lines.
+  - Proximity voice chat over the same connection, if it can be done free.
+  - Then the mystery box rebuild, the gun detail pass, the code-built Blender rebuilds, the new pistol and the ghost ship.
+- **Other branches:**
+  - Finished: `legal-audit`, `perk-detail`, `load-time`, `release-candidate`, `lighting`, `feel`. The `coop` branch is built on `feel`.
+  - Work in progress: `gun-detail` (worktree `~/harbor-fps-guns`) and `crate-rebuild` (worktree `~/harbor-fps-crate`).
+  - `master` is untouched.
+
+
+## Feel: key rebinding and effects volume (branch `feel`, 2026-12-01)
+- **Already in the game and kept as they were:** hit markers, headshot feedback, zombie flinch, screen shake, the pause menu, gamepad play with menu navigation, and settings for sensitivity, FOV, quality presets and master/music volume.
+- **Added: key rebinding.**
+  - Settings > Key bindings: click an action, press a key; Escape cancels.
+  - A key already in use swaps places with it.
+  - "Reset keys to default" restores the originals.
+  - Bindings are saved in local storage.
+  - The alternate right-Shift sprint and left-Ctrl crouch still work.
+- **Added: effects volume slider.** World and UI sounds now go through their own bus, under the master volume.
+- **Tested in the browser:**
+  - Jump rebound to J jumps the player; Space no longer does.
+  - The effects slider sets the bus level.
+  - No errors.
+
+
+## Lighting, piece 1: Blackwood Museum readable (branch `lighting`, 2026-12-01)
+- The museum was close to pitch black. Its spawn view averaged 32/255 brightness against 63–73 on the other maps, and 73% of the perk machine view was near-black.
+- Real-time lighting raised, keeping the moonlit night look; no Blender bake needed:
+
+  | Light | Before | After |
+  |---|---|---|
+  | Moonlight | 1.7 | 2.6 |
+  | Sky / ambient fill | 0.85 | 2.7, slightly warmer |
+  | Warm lamp fill | 0.35 | 1.0 |
+  | Reflections | 0.35 | 0.55 |
+- Same-spot screenshots afterwards: average brightness 56–68 (spawn, title, perk machine, crate). Near-black area is down to 8–33%.
+
+
+## Release candidate (branch `release-candidate`, 2026-12-01)
+
+Built from `master` (which already contains `game-fixes`), with these finished branches merged in:
+
+| Branch | What it brings |
+|---|---|
+| `legal-audit` | LICENSES.md, original names and look |
+| `gun-upgrade` | Blender gun pass, upgrade glow and upgraded shot sounds |
+| `perk-detail` | Includes `perk-machines`: eight separate, detailed perk machines |
+| `load-time` | Faster loading and compressed shipped assets |
+
+- **Conflicts:** one, in the weapon loader. It now uses the shared meshopt/KTX2-aware loader and keeps the gun-upgrade per-gun maps.
+- **Not merged yet:** `gun-detail` and `crate-rebuild` are still work in progress.
+- **Tested on the compressed production build, real GPU:**
+  - A full round 1 to round 2 on all 4 maps: 6 kills each, no errors.
+  - All 8 perks buy and apply.
+  - The crate opens and gives working weapons.
+  - The frame rate matches `master`: Blackwood Museum 48–49 vs 48–53 FPS, The Terminal 47 vs 46.
+
+
+## Load time (branch `load-time`, 2026-12-01)
+
+Goal: title screen and any map playable in about 10 s on the test laptop (AMD Radeon integrated graphics, Windows 11),
+measured on a production build, not the dev server, with an empty cache on every run. Quality must stay the same.
+
+### Before and after
+
+Title = page start to title screen. Playable = title plus time to the first frame of a round.
+
+| Map | Before: Chrome title / playable | After: Chrome title / playable | After: Steam build title / playable | Download before → after |
+|---|---|---|---|---|
+| The Terminal | 42.4 s / 44.8 s | 11.1 s / 13.1 s | 7.9–9.7 s / 9.8–11.6 s | 59.7 → 24.7 MB |
+| Ashfall Depot | 34.5 s / 35.6 s | 9.1 s / 11.1 s | 4.8 s / 6.5–6.7 s | 65.8 → 32.0 MB |
+| Blackwood Museum | 37.2 s / 38.3 s | 9.8 s / 12.1 s | 4.6–4.7 s / 6.4–6.6 s | 60.9 → 23.6 MB |
+| Saltmarrow Lighthouse | 46.2 s / 47.3 s | 11.0 s / 13.2 s | 5.5–8.6 s / 7.4–10.7 s | 70.2 → 35.7 MB |
+
+- **"Chrome"** is the web build in Chrome on its default Direct3D 11 backend.
+- **"Steam build"** is the Electron desktop build, which now runs on Vulkan. It was not timed separately before these changes; it used the same backend as Chrome.
+- Ranges cover several runs. Timings on this laptop vary by a few seconds between runs because of background apps.
+- Repeat launches are faster again, because Chromium caches compiled shaders.
+
+### What changed
+- **Shaders were most of the wait.** About 28 of the 37 seconds were spent compiling GPU programs on the main thread. Now:
+  - They compile in parallel off the main thread (`compileAsync` with KHR_parallel_shader_compile).
+  - They compile for the path frames actually use. With bloom on, materials render into a linear target with tone mapping at the end, which is a different shader variant; the old warm-up compiled the wrong one.
+  - The render loop no longer draws the hidden scene behind the loading screen. Those hidden draws forced synchronous compiles.
+  - Material variants are unified (`src/matnorm.js`, no visual change):
+    - Every standard material gets the same set of maps, using shared 1×1 neutral textures where it had none.
+    - glTF materials that use no physical-only feature are converted from physical to standard.
+- **The Steam build runs on Vulkan.** Electron starts ANGLE on Vulkan, which compiles shaders in parallel far better than Direct3D 11 on this laptop. If WebGL can't start on Vulkan, the choice is remembered and the game relaunches on the default backend. `--angle=` overrides it.
+- **Background loading.** Synthesized sound effects, the hounds and the boss load after the title screen appears; they finish about 3 s later. A dog round or boss that comes first still forces them in.
+- **Off-thread decoding.** The tiling surface textures decode off the main thread (ImageBitmap).
+- **Smaller files.** After `vite build`, `tools/compress_assets.mjs` (run by `npm run build:ship` and the desktop build scripts) compresses the shipped copies only; source files are untouched. Models drop from 61 MB to 31.5 MB:
+  - Model geometry uses meshopt in FILTER mode, so code that reads mesh data still gets floats.
+  - Embedded textures become WebP: normal maps near-lossless, the rest at quality 92.
+- **Already in place:** only the chosen map's props and textures load, and the loading bar reports every stage, including shader warm-up.
+
+### Quality check
+- Each map was screenshotted from the same 4 spots (title view, spawn with the gun, a perk machine, the crate) on the uncompressed and the compressed build.
+- I diffed them against the noise floor of shooting the uncompressed build twice.
+- The remaining differences are camera drift and animation, not texture or model quality.
+- KTX2/Basis (`--ktx2`) is available but off. It cut GPU memory, but UASTC normal maps were larger to download than the JPGs, and ETC1S colour risks visible blocking.
+
+### Still to do
+- The Terminal on Chrome's Direct3D backend is still 11 s to the title. Its remaining cost is shader compilation, which only fewer distinct materials would cut further.

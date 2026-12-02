@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { fabricTexture, metalTexture, redDotReticle } from './textures.js';
+import { fabricTexture, metalTexture, redDotReticle, gunDetailNormals } from './textures.js';
 import { camoFor } from './progression.js';
 // knife swing timing and key poses for the free hand (position, rotation in the view-model's space)
 export const MELEE_T = 0.42, MELEE_HIT = 0.11;   // whole swing; when the blade connects (mid-slash)
@@ -9,6 +9,12 @@ const MELEE_POSE = {
   hidden: { p: [-0.2, -0.4, -0.24], r: [-0.6, 0.6, 0.4] },      // below the view, where the hand comes from and returns to
   wind: { p: [-0.36, -0.03, -0.25], r: [-0.45, 0.6, 0.95] },    // cocked back, up and to the side (yaw kept low: at 1.25 the forearm swept across the lens and covered half the screen)
   follow: { p: [0.17, -0.18, -0.36], r: [0.05, -1.2, -0.5] },   // across the body after the cut
+};
+// co-op slap revive: the free hand opens out wide to the left, then whips flat across the frame and drops away
+const SLAP_POSE = {
+  hidden: { p: [-0.24, -0.42, -0.26], r: [-0.5, 0.5, 0.3] },
+  wind: { p: [-0.42, -0.06, -0.3], r: [-0.15, 0.95, 1.35] },     // palm open, cocked out to the side
+  hit: { p: [0.16, -0.1, -0.42], r: [0.05, -0.55, 1.2] },       // the flat of the hand through the middle
 };
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOutCubic = (t) => 1 - (1 - t) ** 3;
@@ -35,21 +41,26 @@ Object.assign(WEAPONS, {
   tide: { id: 'tide', name: 'TIDECALLER', mag: 6, reserve: 36, maxReserve: 36, interval: 0.5, dmg: 1200, head: 1, pellets: 1, hip: 0.002, ads: 0.001, recoil: 0.03, yaw: 0.01, reload: 2.6, auto: false, kick: 0.09, sound: 'zap', adsFov: 0.85, chain: 5, wonder: true },
   // Spudbuster: a junkyard pipe cannon that lobs potatoes which burst on impact. Upgraded, each spud splits into a cluster.
   // Siren Can: tactical, not a gun. Comes three to a crate pull; thrown with T / D-pad down.
+  // Hornet: a full-auto machine pistol (original design and name): extended magazine, ported compensator, a buzzing rate of fire.
+  hornet: { id: 'hornet', name: 'HORNET', mag: 24, reserve: 168, maxReserve: 168, interval: 0.055, dmg: 27, head: 2.2, pellets: 1, hip: 0.024, ads: 0.005, recoil: 0.0105, yaw: 0.008, reload: 1.5, auto: true, kick: 0.03, sound: 'pistol_shot', rate: 1.15, adsFov: 0.85, cost: 1100 },
+  // Soggy Steve: the crate's joke pull. A fish. Takes a weapon slot, never runs out, and does nothing at all.
+  fish: { id: 'fish', name: 'SOGGY STEVE', joke: true, mag: 1, reserve: 0, maxReserve: 0, interval: 0.55, dmg: 0, head: 1, pellets: 0, hip: 0, ads: 0, recoil: 0, yaw: 0, reload: 1, auto: false, kick: 0, adsFov: 1 },
   siren: { id: 'siren', name: 'SIREN CANS ×3', tactical: true, mag: 0, reserve: 0, maxReserve: 0, interval: 1, dmg: 0, head: 1, pellets: 0, hip: 0, ads: 0, recoil: 0, yaw: 0, reload: 1, auto: false, kick: 0, adsFov: 1 },
   spud: { id: 'spud', name: 'SPUDBUSTER', mag: 4, reserve: 32, maxReserve: 32, interval: 0.55, dmg: 600, splash: 900, radius: 5.5, head: 1, pellets: 1, hip: 0.004, ads: 0.002, recoil: 0.05, yaw: 0.012, reload: 2.2, auto: false, kick: 0.14, sound: 'rl_shot', potato: true, projectile: true, adsFov: 0.85, wonder: true },
-  revolver: { id: 'revolver', name: 'WIDOWMAKER .44', mag: 6, reserve: 48, maxReserve: 48, interval: 0.28, dmg: 110, head: 3, pellets: 1, hip: 0.014, ads: 0.002, recoil: 0.05, yaw: 0.01, reload: 2.0, auto: false, kick: 0.09, sound: 'revolver_shot', rate: 0.7, adsFov: 0.8, cost: 0 },
+  revolver: { id: 'revolver', name: 'IRONWOOD .44', mag: 6, reserve: 48, maxReserve: 48, interval: 0.28, dmg: 110, head: 3, pellets: 1, hip: 0.014, ads: 0.002, recoil: 0.05, yaw: 0.01, reload: 2.0, auto: false, kick: 0.09, sound: 'revolver_shot', rate: 0.7, adsFov: 0.8, cost: 0 },
   dmr: { id: 'dmr', name: 'LONGSHOT DMR', mag: 15, reserve: 90, maxReserve: 90, interval: 0.2, dmg: 120, head: 2.5, pellets: 1, hip: 0.02, ads: 0.0008, recoil: 0.03, yaw: 0.006, reload: 2.2, auto: false, kick: 0.06, sound: 'dmr_shot', rate: 0.78, adsFov: 0.5, pierce: 2, cost: 0 },
   coach: { id: 'coach', name: 'COACH GUN', mag: 2, reserve: 40, maxReserve: 40, interval: 0.18, dmg: 24, head: 1.5, pellets: 12, hip: 0.07, ads: 0.05, recoil: 0.08, yaw: 0.015, reload: 2.0, auto: false, kick: 0.14, sound: 'sg_shot', rate: 0.85, adsFov: 0.85, cost: 0 },
   // Hailstorm: a .50 anti-materiel rifle with a bolted-on auto switch: full-auto, and every round punches through a line of Drowned
   // Nova-9: a sleek energy pistol. Fast plasma bolts that burst in a small green blast (pink once reforged).
-  ray: { id: 'ray', name: 'NOVA-9 RAY GUN', mag: 20, reserve: 160, maxReserve: 160, interval: 0.22, dmg: 1000, splash: 320, radius: 2.8, head: 1, pellets: 1, hip: 0.006, ads: 0.002, recoil: 0.02, yaw: 0.006, reload: 2.4, auto: false, kick: 0.06, sound: 'zap', rate: 1.35, projectile: true, ray: true, energy: '#5aff6a', adsFov: 0.85, wonder: true },
+  ray: { id: 'ray', name: 'NOVA-9 ARC CASTER', mag: 20, reserve: 160, maxReserve: 160, interval: 0.22, dmg: 1000, splash: 320, radius: 2.8, head: 1, pellets: 1, hip: 0.006, ads: 0.002, recoil: 0.02, yaw: 0.006, reload: 2.4, auto: false, kick: 0.06, sound: 'zap', rate: 1.35, projectile: true, ray: true, energy: '#4ab8ff', adsFov: 0.85, wonder: true },
   fifty: { id: 'fifty', name: 'HAILSTORM .50', mag: 10, reserve: 80, maxReserve: 80, interval: 0.14, dmg: 700, head: 2, pellets: 1, hip: 0.02, ads: 0.003, recoil: 0.03, yaw: 0.02, reload: 2.8, auto: true, kick: 0.12, sound: 'sg_shot', rate: 0.6, adsFov: 0.45, pierce: 4, wonder: true },
 });
 WEAPONS.ar.cost = 1200; WEAPONS.sg.cost = 1500; WEAPONS.rl.cost = 0;
 export const UPGRADES = {
+  hornet: { name: 'MURDER HORNET', dmg: 2.2, mag: 1.5, reserve: 1.6 },
   pistol: { name: 'GRAVEKEEPER', dmg: 3, mag: 2, reserve: 2, auto: true },
   smg: { name: 'BILGE RAT', dmg: 2.5, mag: 1.5, reserve: 1.5 },
-  ar: { name: 'STORMBREAKER', dmg: 2.5, mag: 1.67, reserve: 1.6 },
+  ar: { name: 'STORMFRONT', dmg: 2.5, mag: 1.67, reserve: 1.6 },
   sg: { name: 'HULL RIPPER', dmg: 2.5, mag: 1.5, reserve: 1.5 },
   lmg: { name: 'DEADWEIGHT', dmg: 2.4, mag: 1.33, reserve: 1.4 },
   rl: { name: 'DEPTH CHARGE', dmg: 2.5, mag: 2, reserve: 2 },
@@ -59,7 +70,7 @@ export const UPGRADES = {
   dmr: { name: 'LIGHTHOUSE', dmg: 2.5, mag: 1.34, reserve: 1.5, pierce: 4 },
   coach: { name: 'TWIN TIDES', dmg: 2.5, mag: 2, reserve: 1.5 },
   fifty: { name: 'WHITEOUT', dmg: 2, mag: 2, reserve: 1.5, pierce: 8 },
-  ray: { name: 'SUPERNOVA-X', dmg: 2, mag: 2, reserve: 1.5, radius: 1.3, energy: '#ff4ad8' },
+  ray: { name: 'SUPERNOVA-X', dmg: 2, mag: 2, reserve: 1.5, radius: 1.3, energy: '#ffb43a' },
 };
 // Tide Charges: a reforged gun's elemental mod; each hit has a chance to trigger it (handled in Zombie.applyCharge)
 export const CHARGES = {
@@ -73,7 +84,7 @@ export function weaponStats(id, up) {
   return { ...w, name: u.name, dmg: w.dmg * u.dmg, splash: w.splash ? w.splash * u.dmg : undefined, mag: Math.round(w.mag * u.mag), maxReserve: Math.round(w.maxReserve * u.reserve), reserve: Math.round(w.reserve * u.reserve), auto: u.auto ?? w.auto, chain: u.chain ?? w.chain, cluster: u.cluster ?? w.cluster, pierce: u.pierce ?? w.pierce, energy: u.energy ?? w.energy, radius: w.radius && w.radius * (u.radius || 1), up: true, interval: w.interval * 0.9 };
 }
 export const ORDER = ['ar', 'sg', 'rl'];
-export const CRATE_POOL = ['smg', 'ar', 'sg', 'lmg', 'rl', 'tide', 'spud', 'fifty', 'ray', 'siren', 'revolver', 'dmr', 'coach', 'revolver', 'dmr', 'coach', 'smg', 'lmg', 'ar', 'sg', 'siren'];
+export const CRATE_POOL = ['smg', 'ar', 'sg', 'lmg', 'rl', 'tide', 'spud', 'fifty', 'ray', 'siren', 'revolver', 'dmr', 'coach', 'revolver', 'dmr', 'coach', 'smg', 'lmg', 'ar', 'sg', 'siren', 'fish', 'hornet', 'hornet'];
 
 const gc = new Map();
 const rb = (w, h, d, r = 0.004) => { const k = `${w},${h},${d},${r}`; if (!gc.has(k)) gc.set(k, new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4))); return gc.get(k); };
@@ -107,6 +118,13 @@ function vmMats() {
     brass: new THREE.MeshStandardMaterial({ color: '#b8893a', roughness: 0.3, metalness: 0.9 }),
     shell: new THREE.MeshStandardMaterial({ color: '#8a1e18', roughness: 0.5 }),
   };
+  // fine surface detail (tiling normal maps on the box-projected UVs): brushed metal, polymer stippling, grain
+  const dn = gunDetailNormals();
+  VM.gun.normalMap = dn.brushed; VM.gun.normalScale.set(0.35, 0.35);
+  VM.gunDark.normalMap = dn.brushed; VM.gunDark.normalScale.set(0.22, 0.22);
+  VM.polymer.normalMap = dn.stipple; VM.polymer.normalScale.set(0.38, 0.38);
+  VM.fde.normalMap = dn.grain; VM.fde.normalScale.set(0.35, 0.35);
+  for (const k in VM) VM[k].userData.key = k;   // per-gun copies (baked maps) keep the key, so camo / finish swaps find them
   return VM;
 }
 
@@ -126,7 +144,7 @@ function hand(m, left) {
   P(th, rb(0.018, 0.018, 0.05, 0.007), m.glove, 0, 0, -0.022);
   return g;
 }
-const POSE_OF = { rl: 'ar', tide: 'ar', fifty: 'lmg', spud: 'ar', ray: 'pistol' }; // procedural guns borrow a modelled gun's hands
+const POSE_OF = { rl: 'ar', tide: 'ar', fifty: 'lmg', spud: 'ar', ray: 'pistol', fish: 'pistol', hornet: 'pistol' }; // procedural guns borrow a modelled gun's hands
 function showPose(a, key) { const p = a.userData.poses; if (p) for (const k in p) p[k].visible = k === key; }
 function arm(m, left) {
   const g = new THREE.Group(); const side = left ? 'l' : 'r';
@@ -330,13 +348,13 @@ function buildTide(m) {
   g.userData = Object.assign(g.userData, { sight: new THREE.Vector3(0, SH, 0.05), muzzle: new THREE.Vector3(0, 0.012, -0.62), adsZ: -0.24 });
   return g;
 }
-// Nova-9 ray gun: white ceramic shell over a dark frame, a glass plasma cell on top, a ringed emitter with three prongs
+// Nova-9 arc caster: white ceramic shell over a dark frame, a glass plasma cell on top, a ringed emitter with three prongs
 function buildRay(m) {
   const g = new THREE.Group();
   const ceramic = m.ceramic || (m.ceramic = new THREE.MeshStandardMaterial({ color: '#dfe3e0', roughness: 0.28, metalness: 0.15, envMapIntensity: 0.8 }));
   const chrome = m.chromeV || (m.chromeV = new THREE.MeshStandardMaterial({ color: '#d0d4d8', roughness: 0.12, metalness: 1, envMapIntensity: 0.9 }));
-  const energy = m.rayGlow || (m.rayGlow = new THREE.MeshStandardMaterial({ color: '#0c2a10', emissive: '#5aff6a', emissiveIntensity: 1.6 }));
-  const cell = m.rayCell || (m.rayCell = new THREE.MeshStandardMaterial({ color: '#2a8a3a', emissive: '#5aff6a', emissiveIntensity: 0.9, transparent: true, opacity: 0.7, roughness: 0.05 }));
+  const energy = m.rayGlow || (m.rayGlow = new THREE.MeshStandardMaterial({ color: '#0a1a2c', emissive: '#4ab8ff', emissiveIntensity: 1.6 }));
+  const cell = m.rayCell || (m.rayCell = new THREE.MeshStandardMaterial({ color: '#2a5a8a', emissive: '#4ab8ff', emissiveIntensity: 0.9, transparent: true, opacity: 0.7, roughness: 0.05 }));
   // chassis: ceramic upper shell, dark lower frame, chamfered rear cap
   P(g, rb(0.044, 0.046, 0.2, 0.014), ceramic, 0, 0.004, -0.07);
   P(g, rb(0.036, 0.026, 0.19, 0.006), m.gunDark, 0, -0.026, -0.065);
@@ -355,7 +373,7 @@ function buildRay(m) {
   for (let i = 0; i < 3; i++) P(g, new THREE.TorusGeometry(0.024 - i * 0.002, 0.0045, 10, 24), i === 1 ? energy : chrome, 0, 0, -0.175 - i * 0.022);
   for (const a of [Math.PI / 2, Math.PI / 2 + 2.094, Math.PI / 2 + 4.189]) P(g, rb(0.006, 0.006, 0.045, 0.002), chrome, Math.cos(a) * 0.02, Math.sin(a) * 0.02, -0.255, Math.sin(a) * 0.25, -Math.cos(a) * 0.25, 0);
   P(g, new THREE.SphereGeometry(0.009, 14, 10), energy, 0, 0, -0.25);
-  const bloom = m.rayBloom || (m.rayBloom = new THREE.MeshBasicMaterial({ color: '#5aff6a', transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  const bloom = m.rayBloom || (m.rayBloom = new THREE.MeshBasicMaterial({ color: '#4ab8ff', transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   P(g, new THREE.SphereGeometry(0.02, 14, 10), bloom, 0, 0, -0.25); // soft halo around the emitter tip
   // small swept fins near the emitter (rear fins filled the first-person view) and a chrome spine
   for (const s2 of [-1, 1]) P(g, rb(0.003, 0.022, 0.03, 0.001), ceramic, s2 * 0.022, 0.012, -0.15, 0.4, 0, s2 * 0.3);
@@ -522,23 +540,58 @@ function bakeGun(g) {
   }
   return g;
 }
-const BUILDERS = { revolver: buildRevolver, dmr: buildDMR, coach: buildCoach, fifty: buildFifty, ar: buildAR, sg: buildSG, rl: buildRL, pistol: buildPistol, smg: buildSMG, lmg: buildLMG, tide: buildTide, spud: buildSpud, siren: buildSirenCans, ray: buildRay };
+// stand-in fish if fish.glb is missing (tools/blender/make_fish.py builds the real one): tail at the hand, head forward
+function buildFish() {
+  const g = new THREE.Group(); const skin = new THREE.MeshStandardMaterial({ color: '#e07020', roughness: 0.35 }), lip = new THREE.MeshStandardMaterial({ color: '#f05080', roughness: 0.25 });
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), skin); b.scale.set(0.72, 1, 2); b.position.z = -0.26; g.add(b);
+  const l = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.03, 8, 16), lip); l.position.z = -0.47; g.add(l);
+  g.userData = { sight: new THREE.Vector3(0, 0.12, 0), muzzle: new THREE.Vector3(0, 0, -0.5), eject: new THREE.Vector3(0, 0, -0.2), adsZ: -0.32 }; return g;
+}
+const BUILDERS = { hornet: buildPistol, fish: buildFish, revolver: buildRevolver, dmr: buildDMR, coach: buildCoach, fifty: buildFifty, ar: buildAR, sg: buildSG, rl: buildRL, pistol: buildPistol, smg: buildSMG, lmg: buildLMG, tide: buildTide, spud: buildSpud, siren: buildSirenCans, ray: buildRay };
 // ---------------------------------------------------------------------------
 // Modelled guns + gloved arms (node tools/build_weapons.mjs -> public/models/weapons/<id>.glb), authored in the
 // procedural builders' frame so their sight / muzzle / eject anchors still apply. Material names are vmMats() keys
 // and get swapped for the shared materials (so the upgrade camo swap keeps working). Missing files -> procedural gun.
 // ---------------------------------------------------------------------------
 const GLB = {};
-const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms'];
+const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms', 'fish'];
 export async function preloadWeapons(vm) {
-  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); const L = new GLTFLoader();
-  await Promise.all(MODELLED.map(async (n) => { try { GLB[n] = (await L.loadAsync(`/models/weapons/${n}.glb`)).scene; } catch (e) { console.warn(`weapon model ${n} unavailable`, e); } }));
+  const L = (await import('./gltf.js')).gltfLoader();   // meshopt + KTX2 aware
+  const T = new THREE.TextureLoader();
+  await Promise.all(MODELLED.map(async (n) => {
+    try { GLB[n] = (await L.loadAsync(`/models/weapons/${n}.glb`)).scene; } catch (e) { console.warn(`weapon model ${n} unavailable`, e); }
+    // per-gun baked map (tools/blender/upgrade_guns.py): R ambient occlusion, G roughness, B metalness, on the 2nd UV set
+    if (n !== 'arms' && n !== 'fish' && GLB[n]) try { const t = await T.loadAsync(`/models/weapons/${n}_maps.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 4; GUNMAPS[n] = t; } catch { /* no map: shared materials */ }
+  }));
   vm?.buildGuns(); // the viewmodel was built before boot: rebuild it with the models
 }
-function useMats(o, m) { o.traverse((c) => { if (c.isMesh && m[c.material.name]) c.material = m[c.material.name]; }); return o; }
+const GUNMAPS = {}, GUNMATS = {};
+// the shared material, or (when the gun has a baked map and the mesh carries its UVs) that gun's copy of it with the map
+function gunMat(id, base, mesh) {
+  const map = GUNMAPS[id]; if (!map || !mesh.geometry.attributes.uv1 || base.transparent) return base;
+  const k = id + ':' + base.userData.key; if (GUNMATS[k]) return GUNMATS[k];
+  const c = base.clone(); c.aoMap = map; c.aoMapIntensity = 1; c.roughnessMap = map; c.metalnessMap = map;
+  c.roughness = Math.min(1, base.roughness / 0.85);   // the map's G averages ~0.85: keep the overall finish where it was
+  return (GUNMATS[k] = c);
+}
+function useMats(o, m, id) { o.traverse((c) => { if (c.isMesh && m[c.material.name]) c.material = gunMat(id, m[c.material.name], c); }); return o; }
+// Hornet: the modelled sidearm turned machine pistol: a long magazine with a yellow band, a ported compensator past the
+// muzzle (the slide's bore shows through it) and a fire-selector switch at the back of the slide
+function hornetModel(m) {
+  const g = GLB.pistol ? useMats(GLB.pistol.clone(), m, 'pistol') : bakeGun(buildPistol(m)); const ref = buildPistol(m);
+  const band = m.hornetBand || (m.hornetBand = new THREE.MeshStandardMaterial({ color: '#e8b818', roughness: 0.45, metalness: 0.2 }));
+  const mag = new THREE.Group(); mag.position.set(0, -0.118, 0.032); mag.rotation.x = 0.26; g.add(mag);
+  P(mag, rb(0.025, 0.07, 0.03, 0.003), m.polymer || m.gunDark, 0, -0.03, 0); P(mag, rb(0.0255, 0.012, 0.031, 0.002), band, 0, -0.02, 0); P(mag, rb(0.03, 0.009, 0.036, 0.003), m.gunDark, 0, -0.068, 0.001);
+  const comp = new THREE.Group(); comp.position.set(0, 0.002, -0.214); g.add(comp);
+  P(comp, rb(0.03, 0.028, 0.034, 0.004), m.gunDark, 0, 0, 0); P(comp, rb(0.0305, 0.006, 0.026, 0.001), band, 0, -0.01, 0.002);
+  for (const z of [-0.008, 0.004]) P(comp, rb(0.012, 0.004, 0.006, 0.001), m.bore || m.gunDark, 0, 0.0142, z);   // ports on top
+  P(g, rb(0.004, 0.006, 0.014, 0.001), band, 0.0155, 0.012, 0.012);                                                 // selector switch
+  g.userData = { ...ref.userData, muzzle: new THREE.Vector3(0, 0.002, -0.235) }; g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); return g;
+}
 function gunModel(id, m) {
+  if (id === 'hornet') return hornetModel(m);
   const g = BUILDERS[id](m); if (!GLB[id]) return bakeGun(g);
-  const out = useMats(GLB[id].clone(), m); g.updateMatrixWorld(true);
+  const out = useMats(GLB[id].clone(), m, id); g.updateMatrixWorld(true);
   // the see-through optic glass and reticle stay procedural (transparent, on the exact sight axis)
   const keep = []; g.traverse((o) => { if (o.isMesh && (o.material === m.lens || o.material === m.dot)) keep.push(o); });
   for (const o of keep) { o.matrixWorld.decompose(o.position, o.quaternion, o.scale); out.add(o); }
@@ -547,13 +600,38 @@ function gunModel(id, m) {
 }
 export function worldWeaponModel(id) { const g = gunModel(id, vmMats()); g.scale.setScalar(1.5); g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return g; }
 let CAMO;
+// Upgraded ("reforged") guns: dark metal with a glowing hex circuit that breathes, a rim glow on the silhouette and
+// an energy wave that runs stock -> muzzle. One shared material (one shader); emissive peaks pass the bloom threshold
+// on high quality. No lights are added (a new light recompiles every lit material: that was the power-up freeze).
+const CAMO_KEYS = new Set(['gun', 'polymer', 'rocketTube', 'fde']);
+const CAMO_U = { uTime: { value: 0 }, uGlow: { value: new THREE.Color('#3fe8e0') } };
 function camoMat() {
   if (CAMO) return CAMO;
-  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 128, 128);
-  x.strokeStyle = '#3ff'; x.lineWidth = 2; const r = 12;
-  for (let row = -1; row < 8; row++) for (let col = -1; col < 8; col++) { const cx = col * r * 1.75 + (row % 2) * r * 0.87, cy2 = row * r * 1.5; x.beginPath(); for (let k = 0; k <= 6; k++) { const a = k / 6 * Math.PI * 2 + Math.PI / 6; if (k) x.lineTo(cx + Math.cos(a) * r, cy2 + Math.sin(a) * r); else x.moveTo(cx + Math.cos(a) * r, cy2 + Math.sin(a) * r); } if (Math.random() < 0.6) x.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
-  CAMO = new THREE.MeshStandardMaterial({ color: '#1b2a30', metalness: 0.7, roughness: 0.3, emissive: '#3fe8e0', emissiveMap: t, emissiveIntensity: 0.55, envMapIntensity: 0.7 });
+  // seamless hex lattice: period 6 columns x 4 rows, every cell drawn with its wrapped copies; ~60% of edges lit
+  const r = 12, W = Math.round(6 * r * 1.75), H = Math.round(4 * r * 1.5);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#fff'; x.lineWidth = 2; x.shadowColor = '#fff'; x.shadowBlur = 3; let s = 9;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 6; col++) {
+    const cx = col * r * 1.75 + (row % 2) * r * 0.87, cy = row * r * 1.5;
+    for (let k = 0; k < 6; k++) { if (rnd() > 0.6) continue; const a0 = k / 6 * Math.PI * 2 + Math.PI / 6, a1 = a0 + Math.PI / 3;
+      for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) { x.beginPath(); x.moveTo(cx + ox + Math.cos(a0) * r, cy + oy + Math.sin(a0) * r); x.lineTo(cx + ox + Math.cos(a1) * r, cy + oy + Math.sin(a1) * r); x.stroke(); } }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3 * W / H); t.colorSpace = THREE.SRGBColorSpace;
+  CAMO = new THREE.MeshStandardMaterial({ color: '#141c22', metalness: 0.75, roughness: 0.28, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1, envMapIntensity: 0.7 });
+  CAMO.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, CAMO_U);
+    sh.vertexShader = 'varying vec3 vCamoPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCamoPos = position;');
+    sh.fragmentShader = 'varying vec3 vCamoPos;\nuniform float uTime;\nuniform vec3 uGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float camoPulse = 0.72 + 0.28 * sin( uTime * 3.6 );
+      float camoRim = pow( 1.0 - clamp( abs( dot( normal, normalize( vViewPosition ) ) ), 0.0, 1.0 ), 2.4 );
+      float camoHead = fract( uTime * 0.55 ) * 1.4 - 0.45;                                  // the wave, stock (+z) -> muzzle (-z)
+      float camoWave = exp( -pow( ( -vCamoPos.z - camoHead ) * 11.0, 2.0 ) );
+      float camoFlick = 0.88 + 0.12 * sin( uTime * 21.0 + vCamoPos.z * 37.0 );
+      totalEmissiveRadiance *= uGlow * ( 1.1 + 0.9 * camoPulse ) * ( 1.0 + camoWave * 1.5 );   // circuit lines breathe, flare as the wave passes
+      totalEmissiveRadiance += uGlow * ( camoRim * 1.3 * camoPulse + camoWave * 0.9 ) * camoFlick;`);
+  };
+  CAMO.customProgramCacheKey = () => 'camoGlow2';
   return CAMO;
 }
 
@@ -587,13 +665,15 @@ export class Viewmodel {
       tide: { r: [0.005, -0.09, 0.07, 0.35, 0.55, 0.15], l: [-0.015, -0.06, -0.3, 0.3, -0.7, -0.45] },
       revolver: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
       ray: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
+      fish: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
+      hornet: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
       dmr: { r: [0.005, -0.085, 0.07, 0.35, 0.55, 0.15], l: [-0.012, -0.058, -0.36, 0.3, -0.7, -0.45] },
       coach: { r: [0.005, -0.09, 0.08, 0.38, 0.55, 0.15], l: [-0.012, -0.06, -0.26, 0.3, -0.7, -0.5] },
       fifty: { r: [0.005, -0.1, 0.09, 0.35, 0.55, 0.15], l: [-0.015, -0.065, -0.4, 0.3, -0.7, -0.45] },
       spud: { r: [0.005, -0.1, 0.06, 0.35, 0.55, 0.15], l: [-0.02, -0.04, -0.32, 0.3, -0.7, -0.4] },
     };
     this.cur = null; this.hip = new THREE.Vector3(0.13, -0.135, -0.3);
-    this.state = { inject: 0, ads: 0, kick: 0, kickRot: 0, swap: 0, reload: 0, reloadDur: 1, sprint: 0, bobT: 0, swayX: 0, swayY: 0, melee: 0, throw: 0, pump: 0, slide: 0, land: 0, inspect: 0 };
+    this.state = { inject: 0, ads: 0, kick: 0, kickRot: 0, swap: 0, reload: 0, reloadDur: 1, sprint: 0, bobT: 0, swayX: 0, swayY: 0, melee: 0, throw: 0, pump: 0, slide: 0, land: 0, inspect: 0, slap: 0 };
     this.root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; } });
   }
   // (re)build every gun and the arms; preloadWeapons() calls it again once the GLB models have loaded
@@ -601,6 +681,7 @@ export class Viewmodel {
     const m = vmMats();
     for (const o of [...Object.values(this.models || {}), this.rArm, this.lArm, this.freeArm]) o?.removeFromParent();
     this.models = {}; for (const k in BUILDERS) { this.models[k] = gunModel(k, m); this.models[k].visible = false; this.weaponPivot.add(this.models[k]); }
+    const fish = this.models.fish; if (fish) { fish.rotation.set(0.1, 1.3, 0.22); fish.position.set(0.0, -0.028, -0.02); fish.scale.setScalar(0.55); }   // held by the tail, sideways: Steve looks at you
     this.rArm = arm(m, false); this.lArm = arm(m, true); this.weaponPivot.add(this.rArm, this.lArm);
     this.freeArm = arm(m, true); this.freeArm.visible = false; this.lHandFree.add(this.freeArm); showPose(this.freeArm, 'free');
     const pz = GLB.arms?.getObjectByName('sleeve_r')?.userData.poses; this.armPoses = pz ? JSON.parse(pz) : null; this.gripCache = {};
@@ -608,6 +689,13 @@ export class Viewmodel {
     if (this.cur) this.setWeapon(this.cur, this.curUp);
   }
   // compile every gun's shaders (and the upgrade camo) up front: invisible models are skipped by renderer.compile
+  async precompileAsync(game) {
+    (await import('./matnorm.js')).unifyScene(this.scene);
+    for (const k in this.models) this.models[k].visible = true;
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), camoMat()); this.root.add(c);
+    await game.warmShaders(this.scene, this.camera); this.root.remove(c); c.geometry.dispose();
+    for (const k in this.models) this.models[k].visible = k === this.cur;
+  }
   precompile(renderer) {
     for (const k in this.models) this.models[k].visible = true;
     const c = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), camoMat()); this.root.add(c);
@@ -616,17 +704,17 @@ export class Viewmodel {
   }
   setWeapon(id, up = false) {
     for (const k in this.models) this.models[k].visible = k === id; this.cur = id; this.curUp = up;
-    const camo = camoMat(); const MM = vmMats(); const fin = !up && camoFor(id); // earned finish (progression); reforged guns keep the reforge camo
+    const camo = camoMat(); const fin = !up && camoFor(id); // earned finish (progression); reforged guns keep the reforge camo
     this.models[id].traverse((o) => {
       if (!o.isMesh) return; if (o.userData.base === undefined) o.userData.base = o.material; const b = o.userData.base;
-      if (up && (b === MM.gun || b === MM.polymer || b === MM.rocketTube || b === MM.fde)) o.material = camo;
+      if (up && CAMO_KEYS.has(b.userData.key)) o.material = camo;   // by key: per-gun copies (baked maps) count too
       else if (fin && b.color && !b.transparent && !(b.emissiveIntensity > 1)) o.material = o.userData['fin_' + fin.id] || (o.userData['fin_' + fin.id] = finishMat(b, fin)); // one tinted copy per part per finish, reused on every swap
       else o.material = b;
     });
     const gp = this.gp = this.gripFor(id);
     this.rArm.position.set(gp.r[0], gp.r[1], gp.r[2]); this.rArm.rotation.set(gp.r[3], gp.r[4], gp.r[5]);
     this.lArm.position.set(gp.l[0], gp.l[1], gp.l[2]); this.lArm.rotation.set(gp.l[3], gp.l[4], gp.l[5]);
-    showPose(this.rArm, gp.pose); showPose(this.lArm, gp.pose);
+    showPose(this.rArm, gp.pose); showPose(this.lArm, gp.pose); this.lArm.visible = id !== 'fish';   // one hand is plenty for a fish
   }
   // arm transforms for a gun: the pose baked onto that gun in arms.glb, else (procedural guns) the pose of a similar
   // modelled gun shifted by how far apart the two sit in the hand-tuned table; no arms.glb -> the hand-tuned table
@@ -671,12 +759,18 @@ export class Viewmodel {
     const ry = s.sprint * 0.6 + s.swayX * 4 * (1 - s.ads);
     const rz = s.sprint * 0.25 + rl * 0.5 + s.slide * 0.35 + Math.sin(s.bobT * 0.5) * 0.01 * bobAmt;
     this.weaponPivot.rotation.set(rx, ry, rz);
+    if (id === 'fish') { // Steve: a lazy idle wiggle, and on a slap a big limp flop that wobbles out
+      s.flop = Math.max(0, (s.flop || 0) - dt * 1.8); const k = s.flop, u = 1 - k, t = performance.now() * 0.001;
+      const whack = k > 0 ? Math.sin(Math.min(1, u / 0.25) * Math.PI * 0.5) * (u < 0.25 ? 1 : Math.max(0, 1 - (u - 0.25) / 0.3)) : 0;   // overhand swing down and back
+      const wob = k > 0 ? Math.sin(u * Math.PI * 7) * k * 0.5 : 0;                                                                    // the body keeps flapping after
+      w.rotation.set(0.1 - whack * 1.3, 1.3 + wob * 0.4, 0.22 + Math.sin(t * 2.3) * 0.06 + wob); w.position.y = -0.028 - whack * 0.05;
+    }
     // magazine / pump / shells animation
     if (ud.mag) { const k = p.reloadT > 0 ? 1 - p.reloadT / p.reloadDur : 0; const out = k > 0.15 && k < 0.6 ? Math.min(1, (k - 0.15) / 0.12) : k >= 0.6 && k < 0.78 ? 1 - (k - 0.6) / 0.18 : 0; ud.mag.position.y = -0.08 - out * 0.25; ud.mag.visible = out < 0.95; this.lArm.position.y = this.gp.l[1] - out * 0.15; this.lArm.position.z = this.gp.l[2] + out * 0.22; }
     if (ud.pump) { s.pump = Math.max(0, s.pump - dt * 5.5); const k = s.pump > 0 ? Math.sin((1 - s.pump) * Math.PI) : 0; ud.pump.position.z = -0.32 + k * 0.07; this.lArm.position.z = this.gp.l[2] + k * 0.07 + (p.reloadT > 0 ? 0.1 : 0); }
     if (ud.warhead) ud.warhead.visible = p.loaded;
     if (ud.core) ud.core.material.emissiveIntensity = 0.9 + Math.sin(performance.now() * 0.012) * 0.4;
-    if (CAMO) CAMO.emissiveMap.offset.y = (performance.now() * 0.00008) % 1;
+    if (CAMO) { const t = performance.now() * 0.001; CAMO.emissiveMap.offset.y = (t * 0.08) % 1; CAMO_U.uTime.value = t; CAMO_U.uGlow.value.setHSL(0.5 + 0.06 * Math.sin(t * 0.6), 0.85, 0.55); }   // cyan drifting toward blue and back
     // free-hand actions (melee / grenade)
     const fh = this.lHandFree;
     if (s.melee > 0) {
@@ -706,6 +800,16 @@ export class Viewmodel {
       const stab = k < 0.4 ? k / 0.4 : k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
       fh.position.set(-0.12 + stab * 0.14, -0.16 + stab * 0.03, -0.32 + stab * 0.08); fh.rotation.set(0.2, 0.9 - stab * 0.5, 0.3);
       this.injector.position.set(0, 0.02, -0.08); this.weaponPivot.position.y -= 0.25 * Math.sin(Math.min(1, k * 1.3) * Math.PI);
+    } else if (s.slap > 0) {
+      s.slap = Math.max(0, s.slap - dt / 0.62); const k = 1 - s.slap, P = SLAP_POSE; let a, b, e;
+      fh.visible = true; this.freeArm.visible = true; this.knife.visible = false; this.nade.visible = false; this.injector.visible = false;
+      if (k < 0.3) { a = P.hidden; b = P.wind; e = easeOutCubic(k / 0.3); }                    // wind out wide
+      else if (k < 0.42) { a = P.wind; b = P.hit; e = easeInOutQuint((k - 0.3) / 0.12); }       // the slap: fast and flat
+      else if (k < 0.56) { a = P.hit; b = P.hit; e = 0; }                                       // follow-through
+      else { a = P.hit; b = P.hidden; e = easeInOutCubic((k - 0.56) / 0.44); }                  // drop away
+      fh.position.set(lerp(a.p[0], b.p[0], e), lerp(a.p[1], b.p[1], e), lerp(a.p[2], b.p[2], e)); fh.rotation.set(lerp(a.r[0], b.r[0], e), lerp(a.r[1], b.r[1], e), lerp(a.r[2], b.r[2], e));
+      const dip = Math.sin(Math.min(1, k / 0.56) * Math.PI * 0.5) * (k < 0.56 ? 1 : 1 - easeInOutCubic((k - 0.56) / 0.44));   // gun tucks down and right
+      this.weaponPivot.position.x += 0.08 * dip; this.weaponPivot.position.y -= 0.16 * dip; this.weaponPivot.rotation.z -= 0.2 * dip;
     } else { fh.visible = false; this.injector.visible = false; }
     this.camera.fov = 64 * (1 - s.ads * 0.15);
     this.camera.updateProjectionMatrix();

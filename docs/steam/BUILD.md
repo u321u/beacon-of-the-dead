@@ -1,4 +1,4 @@
-# Building Duskline: Dead Tide for Windows / Steam
+# Building Beacon of the Dead for Windows / Steam
 
 ## Commands
 
@@ -9,7 +9,7 @@
 | `npm run preview` | Serve `dist/` locally for a quick check. |
 | `npm run desktop:dev` | Electron window against the running Vite dev server (start `npm run dev` first). DevTools allowed. |
 | `npm run desktop:start` | Build `dist/` and run it in Electron unpackaged (the real `app://` path, no installer). |
-| `npm run desktop:build` | `vite build` + electron-builder `dir` target -> `release/win-unpacked/DusklineDeadTide.exe`. **This folder is what you upload to Steam.** |
+| `npm run desktop:build` | `vite build` + electron-builder `dir` target -> `release/win-unpacked/BeaconOfTheDead.exe`. **This folder is what you upload to Steam.** |
 | `npm run desktop:dist` | NSIS installer + portable `.exe` in `release/` (for itch.io / direct download; Steam does not need these). |
 
 ## How the desktop build works
@@ -17,7 +17,7 @@
 - `desktop/main.cjs` registers a privileged `app://game/` scheme mapped to `dist/`, so the game's root-absolute
   asset URLs (`/models/...`, `/textures/pbr/...`) resolve exactly as they do on the web. No source changes needed
   when new assets are added under `public/`.
-- Window: titled "Duskline: Dead Tide", starts fullscreen, **F11 or Alt+Enter** toggles windowed, no menu bar,
+- Window: titled "Beacon of the Dead", starts fullscreen, **F11 or Alt+Enter** toggles windowed, no menu bar,
   single instance, DevTools disabled when packaged.
 - Security: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, navigation locked to the app
   origin, popups denied, only `pointerLock`/`fullscreen` permissions granted. The preload exposes only
@@ -51,7 +51,7 @@ The Steamworks native module (`steamworks.js`, includes `steam_api64.dll`) is un
 ## Uploading with SteamCMD (high level)
 
 1. Steamworks partner site: create the app, then under *SteamPipe > Depots* note the depot ID (usually AppID+1).
-   Under *Installation > General*, add a launch option: executable `DusklineDeadTide.exe`, OS Windows.
+   Under *Installation > General*, add a launch option: executable `BeaconOfTheDead.exe`, OS Windows.
 2. Download the Steamworks SDK; use `sdk/tools/ContentBuilder/`.
 3. `npm run desktop:build`, then copy `release/win-unpacked/*` into `ContentBuilder/content/windows/`.
 4. Scripts in `ContentBuilder/scripts/`:
@@ -61,7 +61,7 @@ The Steamworks native module (`steamworks.js`, includes `steam_api64.dll`) is un
    "AppBuild"
    {
      "AppID" "<APPID>"
-     "Desc" "Duskline 1.0.0"
+     "Desc" "Beacon of the Dead 1.0.0"
      "ContentRoot" "..\content\"
      "BuildOutput" "..\output\"
      "Depots" { "<DEPOTID>" "depot_build_<DEPOTID>.vdf" }

@@ -75,9 +75,9 @@ export const houndReady = () => !!VARIANTS;
 
 export async function loadHoundModels(base = '/models/') {
   try {
-    const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-    const L = new GLTFLoader(), tl = new THREE.TextureLoader();
+    const L = (await import('../gltf.js')).gltfLoader(), tl = new THREE.TextureLoader();
     const [hg, tg] = await Promise.all([L.loadAsync(base + 'hounds.glb'), L.loadAsync(base + 'hound_turret.glb')]);
+    const { standardizeScene } = await import('../matnorm.js'); standardizeScene(hg.scene); standardizeScene(tg.scene);
     const found = [];
     hg.scene.updateMatrixWorld(true);
     hg.scene.traverse((o) => {

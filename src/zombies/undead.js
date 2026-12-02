@@ -116,8 +116,9 @@ const MIX_BONES = { hips: ['Hips', 'Spine'], spine: ['Spine', 'Spine2'], chest: 
   lUpper: ['LeftArm', 'LeftForeArm'], lFore: ['LeftForeArm', 'LeftHand'], lHand: ['LeftHand'], rUpper: ['RightArm', 'RightForeArm'], rFore: ['RightForeArm', 'RightHand'], rHand: ['RightHand'],
   lThigh: ['LeftUpLeg', 'LeftLeg'], lShin: ['LeftLeg', 'LeftFoot'], lFoot: ['LeftFoot'], rThigh: ['RightUpLeg', 'RightLeg'], rShin: ['RightLeg', 'RightFoot'], rFoot: ['RightFoot'] };
 async function loadMixamo(base) {
-  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js'); const L = new GLTFLoader();
+  const L = (await import('../gltf.js')).gltfLoader();
   const [chars, clips] = await Promise.all([Promise.all([0, 1, 2, 3].map((v) => L.loadAsync(`${base}zombie${v}.glb`))), Promise.all(MIX_CLIPS.map((n) => L.loadAsync(`${base}clip_${n}.glb`)))]);
+  const { standardizeScene } = await import('../matnorm.js'); for (const c of chars) standardizeScene(c.scene); // cheaper shaders
   return chars.map(({ scene }) => {
     scene.updateMatrixWorld(true); const cRest = scene.getObjectByName('mixamorigHips').position.toArray();
     const box = new THREE.Box3().setFromObject(scene); const norm = 1.8 / (box.max.y - box.min.y);
@@ -186,8 +187,7 @@ export async function loadZombieModels(url = '/models/zombies.glb') {
   try { MIX = await loadMixamo(url.slice(0, url.lastIndexOf('/') + 1) + 'mixamo/'); return true; }
   catch (e) { MIX = null; console.warn('mixamo zombies unavailable, using the baked ones', e); }
   try {
-    const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-    const L = new GLTFLoader(), M = [[], [], [], []], mats = [];
+    const L = (await import('../gltf.js')).gltfLoader(), M = [[], [], [], []], mats = [];
     // one file per outfit (zombies0..3.glb, baked as separate jobs) or a single combined zombies.glb
     const parts = (await Promise.all([0, 1, 2, 3].map((v) => L.loadAsync(url.replace('.glb', `${v}.glb`)).catch(() => null)))).filter(Boolean);
     for (const gl of parts.length ? parts : [await L.loadAsync(url)]) { gl.scene.updateMatrixWorld(true); gl.scene.traverse((o) => {
@@ -440,7 +440,8 @@ export class Zombie {
     this.game = game; this.id = NEXT++; this.type = 'zombie'; this.team = 'enemy'; this.isPlayer = false; this.kills = 0; this.deaths = 0; this.name = 'Drowned';
     this.hot = !!opts.hot;
     this.kind = opts.kind || 'drowned';
-    this.rig = zombieRig(opts.variant ?? Math.floor(Math.random() * 4), { hot: this.hot, scale: this.kind === 'runt' ? 0.84 : undefined }); this.J = this.rig.userData.joints; this.S = this.rig.userData.scale;
+    this.variant = opts.variant ?? Math.floor(Math.random() * 4);   // kept: co-op joiners build the same body
+    this.rig = zombieRig(this.variant, { hot: this.hot, scale: this.kind === 'runt' ? 0.84 : undefined }); this.J = this.rig.userData.joints; this.S = this.rig.userData.scale;
     this.cfg = { hp: opts.hp, score: 0, name: 'Drowned' }; this.hp = opts.hp; this.maxHp = opts.hp;
     this.gait = opts.gait; this.speed = (opts.gait === 'sprint' ? 5.3 : opts.gait === 'jog' ? 3.3 : 1.35 + Math.random() * 0.5) * (0.92 + Math.random() * 0.16);
     this.dmg = opts.dmg || 50; this.radius = 0.38; this.height = 1.8; this.crawler = false;
@@ -473,6 +474,7 @@ export class Zombie {
   partMultiplier(part) { return part === 'head' ? 2.0 : part === 'limb' ? 0.85 : 1; }
   onHit(dmg, info) {
     const g = this.game;
+    if (this.net) { this.flinch = Math.min(1, this.flinch + dmg / Math.max(80, this.maxHp * 0.6)); const k = Math.min(1, Math.max(0.35, dmg / Math.max(60, this.maxHp * 0.35))); const d = info.dir; const side = d ? Math.sign(d.x * Math.cos(this.yaw) - d.z * Math.sin(this.yaw)) || 1 : 1; const dur = this.rig.userData.mix ? 0.45 : 0.3; this.react = { part: info.part || 'body', t: dur, dur, k, side, fb: d ? (d.x * Math.sin(this.yaw) + d.z * Math.cos(this.yaw) < 0 ? -1 : 1) : -1 }; return; }
     // diver helmet: absorbs most of a headshot until it cracks off
     if (this.helmet > 0 && info.part === 'head') {
       this.hp += dmg * 0.8; this.helmet -= dmg;
@@ -520,16 +522,16 @@ export class Zombie {
     this.game.fx.gore(p, dir || new THREE.Vector3(0, 1, 0), big);
   }
   // Tide Charge effects from a reforged gun (rolled per hit in game.damage)
-  applyCharge(kind, amount) {
+  applyCharge(kind, amount, src = this.game.player) {
     const g = this.game, c = this.center(new THREE.Vector3());
     if (kind === 'shock') { // lightning jumps to up to 3 Drowned nearby
       let n = 0;
       for (const o of g.bots) {
         if (n >= 3) break; if (o === this || !o.alive || o.type !== 'zombie' || o.pos.distanceToSquared(this.pos) > 36) continue;
-        const oc = o.center(new THREE.Vector3()); g.fx.tracer(c, oc, 'b'); g.damage(o, amount * 0.6, { source: g.player, kind: 'charge', part: 'body', zap: true, point: oc, dir: oc.clone().sub(c).normalize() }); n++;
+        const oc = o.center(new THREE.Vector3()); g.fx.tracer(c, oc, 'b'); g.damage(o, amount * 0.6, { source: src, kind: 'charge', part: 'body', zap: true, point: oc, dir: oc.clone().sub(c).normalize() }); n++;
       }
       g.fx.flash(c, 4, 5, 0.08, '#6fe0ff'); g.audio.play('zap', { pos: c, vol: 0.6, max: 3, rate: 1.3 });
-    } else if (kind === 'ember') { this.burnT = 3; this.burnDps = Math.max(this.burnDps || 0, amount * 0.35); }
+    } else if (kind === 'ember') { this.burnT = 3; this.burnDps = Math.max(this.burnDps || 0, amount * 0.35); this.burnSrc = src; }
     else if (kind === 'undertow') this.slowT = 2.5;
   }
   _charges(dt) { // burn ticks and the undertow's drag; returns false if the burn killed it
@@ -539,7 +541,7 @@ export class Zombie {
       this.burnT -= dt; const c = this.center(_tip);
       if (Math.random() < dt * 30) g.fx.add.spawn(c.x + (Math.random() - 0.5) * 0.5, c.y + (Math.random() - 0.4) * 1.3, c.z + (Math.random() - 0.5) * 0.5, 0, 1.5 + Math.random(), 0, 0.5, 0.09, 1, 0.5, 0.12, 1, { drag: 1 });
       this.burnTick = (this.burnTick || 0) - dt;
-      if (this.burnTick <= 0) { this.burnTick = 0.5; g.damage(this, this.burnDps * 0.5, { source: g.player, kind: 'burn', part: 'body' }); if (!this.alive) return false; }
+      if (this.burnTick <= 0) { this.burnTick = 0.5; if (!this.net) g.damage(this, this.burnDps * 0.5, { source: this.burnSrc || g.player, kind: 'burn', part: 'body' }); if (!this.alive) return false; }
     }
     return true;
   }
@@ -549,8 +551,12 @@ export class Zombie {
     const c = this.center(new THREE.Vector3()); c.y = 0.6; this.game.fx.blood(c, new THREE.Vector3(0, 1, 0), 2.2); this.game.audio.play('zscream', { pos: this.pos, vol: 0.9, ref: 7, rate: 0.75 });
   }
   update(dt) {
-    const g = this.game, W = g.world, P = g.player; const A = this.anim; A.t += dt;
+    if (this.net) return this._netUpdate(dt);
+    const g = this.game, W = g.world; const A = this.anim; A.t += dt;
     if (!this.alive) return this._dead(dt);
+    this.tgtT = (this.tgtT || 0) - dt;
+    if (!this.tgt || this.tgtT <= 0 || !this.tgt.alive || this.tgt.downed > 0) { this.tgt = g.targetFor ? g.targetFor(this) : g.player; this.tgtT = 0.5; }
+    const P = this.tgt;
     this.flinch = Math.max(0, this.flinch - dt * 4); this.atkCD -= dt;
     if (!this._charges(dt)) return;
     // voices: runts shriek high, bloaters gurgle low, divers boom inside the helmet
@@ -611,9 +617,33 @@ export class Zombie {
     if (this.hot && this.rig.userData.mix && Math.random() < dt * 14) { const c = this.center(_tip); g.fx.add.spawn(c.x + (Math.random() - 0.5) * 0.5, c.y + (Math.random() - 0.3) * 1.2, c.z + (Math.random() - 0.5) * 0.5, 0, 1.2 + Math.random(), 0, 0.6 + Math.random() * 0.4, 0.05, 1, 0.45, 0.1, 1, { drag: 1 }); } // smouldering embers mark the hot ones
     if (sp > 0.5) { this.stepT -= dt * sp * 0.5; if (this.stepT <= 0) { this.stepT = 1; g.audio.play(Math.random() < 0.5 ? 'step0' : 'step1', { pos: this.pos, vol: 0.35, ref: 4, max: 6, rate: 0.8 }); } }
   }
+  _netUpdate(dt) {
+    const g = this.game, A = this.anim; A.t += dt;
+    if (!this.alive) return this._dead(dt);
+    const f = this.netF || 0, k = 1 - Math.exp(-dt * 12), ox = this.pos.x, oz = this.pos.z;
+    this.state = f & 2 ? 'rise' : f & 4 ? 'climb' : f & 8 ? 'breach' : 'chase';
+    this.pos.lerp(this.netT, this.state === 'rise' || this.state === 'climb' ? Math.min(1, k * 1.5) : k);
+    let dy = this.netYaw - this.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; this.yaw += dy * k;
+    if (dt > 0) { this.vel.x += ((this.pos.x - ox) / dt - this.vel.x) * Math.min(1, dt * 10); this.vel.z += ((this.pos.z - oz) / dt - this.vel.z) * Math.min(1, dt * 10); }
+    if (f & 1 && !this.crawler) this.makeCrawler();
+    if (f & 16 && this.J.helmet && this.J.helmet.visible) { this.helmet = 0; this.J.helmet.visible = false; for (const e of this.J.eyes) e.visible = true; g.audio.play('armor_break', { pos: this.pos, vol: 1, ref: 8 }); }
+    this.burnT = f & 32 ? 0.6 : 0; this.slowT = f & 64 ? 0.6 : 0; this._charges(dt);
+    this.flinch = Math.max(0, this.flinch - dt * 4);
+    A.rise = this.state === 'rise' ? 1 : 0; A.climb = this.state === 'climb' ? this.netA : 0;
+    if (this.state !== 'climb') { if (this.netA > A.attack + 0.05 && A.attack < 0.05) g.audio.play('zattack', { pos: this.pos, vol: 0.8, ref: 5, max: 4 }); A.attack = this.netA; }
+    A.speed += (this.netSp - A.speed) * Math.min(1, dt * 8); const sp = Math.hypot(this.vel.x, this.vel.z); A.mps = sp;
+    A.phase += dt * (this.gait === 'sprint' ? 11 : this.gait === 'jog' ? 8.5 : 5.2) * Math.max(0.2, A.speed);
+    const vr = this.kind === 'runt' ? 1.45 : this.kind === 'bloater' ? 0.6 : this.kind === 'diver' ? 0.72 : this.crawler ? 0.8 : 1;
+    this.groanT -= dt; if (this.groanT <= 0) { this.groanT = (this.kind === 'runt' ? 1.5 : 3) + Math.random() * 6; g.audio.play(this.gait === 'sprint' && Math.random() < 0.5 ? 'zscream' : 'zgroan' + Math.floor(Math.random() * 4), { pos: this.pos, vol: this.kind === 'bloater' ? 0.9 : 0.7, ref: 6, max: 5, rate: vr * (0.85 + Math.random() * 0.3) }); }
+    this.rig.position.copy(this.pos);
+    if (this.crawler && !this.rig.userData.mix) { this.rig.rotation.set(1.42 - this.flinch * 0.1, this.yaw, 0); this.rig.position.y += 0.22; }
+    else this.rig.rotation.set(-this.flinch * 0.15, this.yaw, 0);
+    animateZombie(this.rig, A, dt); this._react(dt); this.rig.updateMatrixWorld(true);
+    if (sp > 0.5) { this.stepT -= dt * sp * 0.5; if (this.stepT <= 0) { this.stepT = 1; g.audio.play(Math.random() < 0.5 ? 'step0' : 'step1', { pos: this.pos, vol: 0.35, ref: 4, max: 6, rate: 0.8 }); } }
+  }
   _swipe(reach) { this.attackT = 0.7; this.atkCD = 1.15; this.hitDone = false; this.reach = reach; this.game.audio.play('zattack', { pos: this.pos, vol: 0.8, ref: 5, max: 4 }); }
   _landHit() {
-    const P = this.game.player; if (!P.alive) return;
+    const P = this.tgt || this.game.player; if (!P.alive) return;
     const d = Math.hypot(P.pos.x - this.pos.x, P.pos.z - this.pos.z);
     if (d < (this.reach || 1.6) && Math.abs(P.pos.y - this.pos.y) < 1.5) { this.game.damage(P, this.dmg, { source: this, kind: 'melee', dir: _v.set(P.pos.x - this.pos.x, 0, P.pos.z - this.pos.z).normalize().clone(), knock: 1.5 }); this.game.audio.play('melee_hit', { pos: P.pos, vol: 0.5, max: 3, rate: 0.8 }); }
   }

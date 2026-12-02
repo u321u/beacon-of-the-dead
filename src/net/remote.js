@@ -1,0 +1,89 @@
+// A teammate in co-op as seen on this machine: an operator body driven by the state messages they send
+// (position, look, stance, weapon, downed), a name tag, and a pulsing marker when they are down.
+import * as THREE from 'three';
+import { buildHumanoid, animateHumanoid } from '../characters.js';
+import { SLOT_COLORS } from './coop.js';
+
+function tagTexture(text, color, sub = '') {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
+  x.font = '700 54px "Chakra Petch", "Segoe UI", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineWidth = 10; x.strokeStyle = 'rgba(0,0,0,0.75)'; x.strokeText(text, 256, sub ? 46 : 64); x.fillStyle = color; x.fillText(text, 256, sub ? 46 : 64);
+  if (sub) { x.font = '600 34px "Chakra Petch", "Segoe UI", sans-serif'; x.lineWidth = 8; x.strokeText(sub, 256, 100); x.fillStyle = '#ff6a5a'; x.fillText(sub, 256, 100); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+// speaker with sound waves, drawn (an emoji is not in every canvas font)
+function talkTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#5affc0'; x.strokeStyle = '#5affc0'; x.lineWidth = 9; x.lineCap = 'round'; x.shadowColor = 'rgba(0,0,0,0.8)'; x.shadowBlur = 8;
+  x.beginPath(); x.moveTo(18, 48); x.lineTo(40, 48); x.lineTo(66, 24); x.lineTo(66, 104); x.lineTo(40, 80); x.lineTo(18, 80); x.closePath(); x.fill();
+  for (const r of [22, 40]) { x.beginPath(); x.arc(70, 64, r, -0.8, 0.8); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function sprite(tex, w, h) {
+  const m = new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false, toneMapped: false });
+  const s = new THREE.Sprite(m); s.scale.set(w, h, 1); s.renderOrder = 20; s.frustumCulled = false; return s;
+}
+
+export class RemotePlayer {
+  constructor(game, pid, name) {
+    this.game = game; this.pid = pid; this.name = name; this.color = SLOT_COLORS[pid % SLOT_COLORS.length];
+    this.isPlayer = true; this.isRemote = true; this.team = 'player'; this.id = `R${pid}`; this.fieldKey = `R${pid}`;
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.vis = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.visYaw = 0;
+    this.alive = true; this.downed = 0; this.dead = false; this.crouchAmt = 0; this.crouched = false; this.sliding = 0; this.airborne = false;
+    this.radius = 0.38; this.height = 1.8; this.weapon = 'pistol'; this.points = 500; this.kills = 0; this.hpFrac = 1; this.bleed = 1; this.got = false;
+    this.anim = { phase: 0, speed: 0, aimPitch: 0, recoil: 0, crouch: 0, kind: 'operator' }; this.slapT = 0; this.talkT = 0;
+    this.rig = buildHumanoid('operator', pid % 2); this.rig.visible = false;
+    // slot colour on the shoulders and chest so teammates tell each other apart at a glance
+    const band = new THREE.MeshStandardMaterial({ color: this.color, emissive: this.color, emissiveIntensity: 0.35, roughness: 0.6 });
+    const J = this.rig.userData.joints;
+    for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.19), band); b.position.set(s * 0.2, 0.22, 0); J.chest.add(b); }
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.012), band); st.position.set(0, 0.1, 0.13); J.chest.add(st);
+    game.scene.add(this.rig);
+    // screen-sized labels (they stay readable at any distance): about 150 px wide at 720p
+    this.tag = sprite(tagTexture(name, this.color), 0.32, 0.08); game.scene.add(this.tag);
+    this.downTag = sprite(tagTexture(name, this.color, 'DOWN · REVIVE'), 0.4, 0.1); this.downTag.visible = false; game.scene.add(this.downTag);
+    this.talkMark = sprite(talkTexture(), 0.045, 0.045); this.talkMark.center.set(2.6, 0.5); this.talkMark.visible = false; game.scene.add(this.talkMark);   // anchored to the left of the name
+  }
+  center(out = new THREE.Vector3()) { return out.set(this.pos.x, this.pos.y + this.height * 0.62, this.pos.z); }
+  eyePos(out = new THREE.Vector3()) { return out.set(this.pos.x, this.pos.y + (this.downed > 0 ? 0.55 : 1.65 - this.crouchAmt * 0.6), this.pos.z); }
+  // s: { x, y, z, yw, pt, vx, vz, a, d, c, w, b, hp, pts, k }
+  applyState(s) {
+    const first = !this.got; this.got = true;
+    this.pos.set(s.x, s.y, s.z); this.vel.set(s.vx || 0, 0, s.vz || 0); this.yaw = s.yw; this.pitch = s.pt;
+    if (first) { this.vis.copy(this.pos); this.visYaw = this.yaw; }
+    this.dead = !s.a; this.alive = !!s.a; this.downed = s.d ? 1 : 0; this.crouchAmt = s.c || 0; this.crouched = this.crouchAmt > 0.5;
+    this.weapon = s.w || this.weapon; this.bleed = s.b ?? 1; this.hpFrac = s.hp ?? 1; this.points = s.pts ?? this.points; this.kills = s.k ?? this.kills;
+    this.height = this.downed ? 0.8 : 1.8 - Math.min(1, this.crouchAmt) * 0.65;
+  }
+  slap() { this.slapT = 0.5; }
+  fired() { this.anim.recoil = 1; }
+  update(dt, camPos) {
+    const show = this.got && !this.dead; this.rig.visible = show; this.tag.visible = show && !this.downed; this.downTag.visible = show && !!this.downed;
+    this.talkMark.visible = show && this.talkT > 0; this.talkT = Math.max(0, this.talkT - dt);
+    if (!show) return;
+    // smooth toward the latest report (messages arrive 20 times a second)
+    const k = 1 - Math.exp(-dt * 14); this.vis.lerp(this.pos, k);
+    let dy = this.yaw - this.visYaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; this.visYaw += dy * k;
+    const A = this.anim, R = this.rig, J = R.userData.joints; const sp = Math.hypot(this.vel.x, this.vel.z);
+    A.speed += (Math.min(1, sp / 6) - A.speed) * Math.min(1, dt * 8); A.phase += dt * sp * 1.35; A.crouch = Math.min(1, this.crouchAmt); A.aimPitch = this.pitch; A.recoil *= Math.exp(-dt * 14);
+    R.position.copy(this.vis); R.rotation.set(0, this.visYaw + Math.PI, 0);
+    animateHumanoid(R, A, dt);
+    if (this.downed) { // on the ground, propped on one arm, sidearm still up
+      J.hips.position.y = 0.32; J.lThigh.rotation.x = -1.45; J.rThigh.rotation.x = -1.25; J.lShin.rotation.x = 0.25; J.rShin.rotation.x = 0.55;
+      J.spine.rotation.x = -0.35; J.chest.rotation.x = -0.15 - this.pitch * 0.4; J.lUpper.rotation.set(0.5, 0, -0.5); J.lFore.rotation.set(-0.2, 0, 0);
+      R.rotation.z = Math.sin(performance.now() * 0.004) * 0.04;
+    }
+    if (this.slapT > 0) { // a wide open-hand swing with the left arm
+      this.slapT = Math.max(0, this.slapT - dt); const t = 1 - this.slapT / 0.5; const sw = t < 0.4 ? -t / 0.4 : t < 0.6 ? -1 + (t - 0.4) / 0.2 * 2.2 : 1.2 - (t - 0.6) / 0.4 * 1.2;
+      J.lUpper.rotation.set(-1.3, sw * 0.9, -0.2 + sw * 0.6); J.lFore.rotation.set(-0.15, 0, 0); J.chest.rotation.y = -sw * 0.25;
+    }
+    R.updateMatrixWorld(true);
+    const top = this.downed ? 1.25 : 2.15 - this.crouchAmt * 0.5;
+    this.tag.position.set(this.vis.x, this.vis.y + top, this.vis.z); this.downTag.position.copy(this.tag.position);
+    this.talkMark.position.copy(this.tag.position);
+    if (this.downed) { const p = 0.75 + 0.25 * Math.sin(performance.now() * 0.008); this.downTag.material.opacity = p; }
+    // far teammates keep a readable tag; very close ones fade it so it never covers their body
+    const d = camPos ? camPos.distanceTo(this.vis) : 10; this.tag.material.opacity = Math.min(1, Math.max(0.25, (d - 1.5) / 3));
+  }
+  dispose() { for (const o of [this.rig, this.tag, this.downTag, this.talkMark]) this.game.scene.remove(o); for (const s of [this.tag, this.downTag, this.talkMark]) { s.material.map.dispose(); s.material.dispose(); } }
+}
