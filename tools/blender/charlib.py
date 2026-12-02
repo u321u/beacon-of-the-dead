@@ -180,17 +180,19 @@ class Clay(Prim):
             Q = P[idx]; dc = d[idx]
             if kind == 'disp': d[idx] = dc - mat(Q); continue
             if isinstance(p, Garment):          # garments share their form: evaluate it once per batch
-                key = id(p.form)
+                # look past the form's box by the garment's offset too: with the mesher's small margin a thick garment
+                # (Fenwick's 16.5 mm cap brim) otherwise found no form there, which cut it flat and holed the mesh
+                fm = margin + max(0.03, float(abs(p.off)) + 0.01); key = (id(p.form), fm)
                 if key not in cache:
-                    fv = np.full(N, 1.0, F32); fl, fh = p.form.lo - margin, p.form.hi + margin
+                    fv = np.full(N, 1.0, F32); fl, fh = p.form.lo - fm, p.form.hi + fm
                     j = np.nonzero(np.all((P >= fl) & (P <= fh), 1))[0]
-                    if j.size: fv[j] = p.form.eval(P[j], margin=margin)[0] if isinstance(p.form, Clay) else p.form(P[j])
+                    if j.size: fv[j] = p.form.eval(P[j], margin=fm)[0] if isinstance(p.form, Clay) else p.form(P[j])
                     cache[key] = fv
                 dv = None
                 if p.disp is not None:           # and their fold displacement
                     dk = ('d', id(p.disp))
                     if dk not in cache:
-                        dfull = np.zeros(N, F32); fl, fh = p.form.lo - margin - 0.02, p.form.hi + margin + 0.02
+                        dfull = np.zeros(N, F32); fl, fh = p.form.lo - fm - 0.02, p.form.hi + fm + 0.02
                         j = np.nonzero(np.all((P >= fl) & (P <= fh), 1))[0]
                         if j.size: dfull[j] = p.disp(P[j])
                         cache[dk] = dfull

@@ -610,8 +610,8 @@ def fenwick():
     MAT.define('trousers', (0.07, 0.068, 0.06), 0.88, kind='fabric'); MAT.define('boots', (0.03, 0.026, 0.02), 0.5, kind='leather')
     MAT.define('bsole', (0.03, 0.028, 0.026), 0.75, kind='rubber'); MAT.define('lace', (0.05, 0.045, 0.03), 0.85, kind='fabric'); MAT.define('snap', (0.4, 0.4, 0.42), 0.35, 1.0, kind='metal')
     MAT.define('weed', (0.09, 0.15, 0.04), 0.55, kind='hair'); MAT.define('reed', (0.42, 0.37, 0.21), 0.7, kind='canvas')
-    MAT.define('cattail', (0.2, 0.11, 0.05), 0.9, kind='knit'); MAT.define('moss', (0.15, 0.22, 0.05), 0.95, kind='fabric')
-    MAT.define('mud', (0.12, 0.095, 0.06), 0.75, kind='leather'); MAT.define('bark', (0.16, 0.11, 0.065), 0.85, kind='leather')
+    MAT.define('cattail', (0.2, 0.11, 0.05), 0.9, kind='knit'); MAT.define('moss', (0.055, 0.075, 0.02), 0.95, kind='fabric')
+    MAT.define('mud', (0.05, 0.036, 0.02), 0.75, kind='leather'); MAT.define('bark', (0.16, 0.11, 0.065), 0.85, kind='leather')
     MAT.define('barnacle', (0.6, 0.58, 0.5), 0.7, kind='plastic')
     # a big beard, matted grey-green: strands run down and out from the face
     B = Clay()
@@ -723,13 +723,14 @@ def colorize_fenwick(P_, m, names, col, rough, N):
     wd = nm == 'weed'; col[wd] *= (0.6 + 0.8 * np.clip(fbm(P_[wd], 50, 2, 6.0) + 0.5, 0, 1))[:, None]
     for name, s in (('moss', 7.0), ('reed', 8.0), ('cattail', 9.0), ('bark', 10.0), ('barnacle', 11.0)):
         k = nm == name; col[k] *= (0.75 + 0.45 * np.clip(fbm(P_[k], 90, 2, s) + 0.5, 0, 1))[:, None]
-    mo = nm == 'moss'; tip = np.clip(perlin(P_[mo] * 400), 0, 1)[:, None]; col[mo] = col[mo] * (1 - 0.5 * tip) + V3((0.3, 0.33, 0.08)) * 0.5 * tip
+    mo = nm == 'moss'; tip = np.clip(perlin(P_[mo] * 400), 0, 1)[:, None]; col[mo] = col[mo] * (1 - 0.5 * tip) + V3((0.11, 0.13, 0.03)) * 0.5 * tip
     md = nm == 'mud'; wet = ss(0.1, -0.2, fbm(P_[md], 25, 2, 13.0)); col[md] *= (1 - 0.35 * wet)[:, None]; rough[md] -= 0.4 * wet
+    silt = ss(0.0, 0.35, fbm(P_[md], 9, 2, 14.0))[:, None]; col[md] = col[md] * (1 - 0.4 * silt) + V3((0.05, 0.06, 0.025)) * 0.4 * silt   # green-grey silt in the mud
     # the waterline: below it the coat and trousers are soaked olive-brown; above it, green streaks run down from the moss
     line = 1.0 + 0.03 * fbm(P_, 6, 2, 17.0)
     cloth = np.isin(nm, ['wool', 'trousers', 'cap', 'lace'])
     under = (ss(line + 0.01, line - 0.01, zw) * cloth)[:, None]
-    col = col * (1 - 0.6 * under) + V3((0.075, 0.07, 0.04)) * 0.6 * under
+    col = col * (1 - 0.7 * under) + V3((0.04, 0.036, 0.02)) * 0.7 * under
     rough = rough - 0.2 * under[:, 0]
     streak = np.clip(perlin(P_ * V3((70.0, 70.0, 5.0)) + 2.0) * 2.2 - 0.5, 0, 1) * ss(1.0, 1.15, zw) * ss(1.62, 1.4, zw) * (nm == 'wool')
     col = col * (1 - 0.5 * streak[:, None]) + V3((0.1, 0.16, 0.05)) * 0.5 * streak[:, None]

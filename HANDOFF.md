@@ -15,10 +15,10 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 |---|---|---|
 | 0 | Hank Duarte | **Built and committed** with all fixes below. |
 | 1 | Mara Quill | **Built and committed** (neck, collar, scarf, face, belt, coat skirt fixes). Jaw a bit heavy in close-ups. |
-| 2 | Old Fenwick | **Redesigned as half man, half swamp** (Manny, 2026-12-02; name stays "Old Fenwick"). Code written, not yet run: probe, quick head, then full build. |
+| 2 | Old Fenwick | **Built and committed**, half man, half swamp (Manny, 2026-12-02; name stays "Old Fenwick"). |
 | 3 | Tully Roe | Not built. |
 
-Next: Fenwick, then Tully, one at a time: probe for poke-through (pitfall 1), build, render, game check, commit.
+Next: Tully, one at a time: probe for poke-through (pitfall 1), build, render, game check, commit.
 After all four: two menu fixes Manny approved ("Yes, after survivors"): Esc closes the Test Controller screen like Back and
 returns focus to the Test Controller button; Settings shows a brief "Saved" next to a setting (e.g. Quality) when it changes.
 
@@ -66,6 +66,8 @@ Writes `<name>_body/back/face/face34.png` (~20 s). (Paths are made absolute now;
    region change run the layer probe over the full height, not just where you changed it.
 7. **Mara's neck**: the body form's yoke climbs the neck to z 1.63, so a thick layer offset from it (coat, cape) covers the
    chin and any scarf. Above z 1.52 her coat keeps 82 mm off the neck axis and the cape 108 mm; the collar is cut low in front.
+9. **Garments far off their form** were cut flat (fixed in `Clay.eval`, see CHANGELOG step 3). A flat, axis-aligned patch on a
+   garment or a black square in the bake means a lookup box is too small: cast rays at it (`closest_point_on_mesh` on the hi meshes).
 8. Faces: the nasolabial fold fades below age 0.5, and `fill` > 0 also fills the hollow between muzzle and jaw (Mara's lower
    face read as melting). Check a new face with `--quick head` (3 min) before a full build.
 
