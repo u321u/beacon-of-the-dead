@@ -1,6 +1,12 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 13: Hank weathered to match the others (2026-12-02, Manny: check the other Blender work and upgrade where warranted)
+- Next to the rebuilt three, Hank looked brand new. `make_hank_mh.py`: the overalls get denim faded at the knees, grime,
+  grease smears (glossier) and mud up the cuffs, and the reflective tape is dulled; the helmet (`hat_mat`) gets dirt and
+  faint scuffs and scratches through the gloss; the boots get dried mud at the welt. Shader-only: the mesh is unchanged.
+- `public/models/characters/survivor_0.glb` rebaked: 39.9k triangles, 3.9 MB. In game (animtest, slot 0): fine, no errors.
+
 ### Step 12: Tully rebuilt on the MakeHuman body (2026-12-02, same request)
 - `tools/blender/make_tully_mh.py` (~2.5 min full, ~15 s `--stage look`; `--game 1` hides the strands to preview the game's
   hair). A young man (1.79 m) with a tanned, wind-burnt face, stubble, blue-green eyes and short dark-brown hair: strands at

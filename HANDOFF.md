@@ -61,7 +61,8 @@ rays round the skull; its grid closes at the back so the bake seam is hidden). C
 make_mara_mh and make_fenwick_mh. New there: `knit_uv` (a pattern UV layer in metres, cylindrical round the torso and each arm,
 for knits whose garment UVs are stretched), `cable_knit`, `rib_mat`, `bucket_hat`. Compare sheets: `compare/tully_before_after_*.jpg`.
 
-**Next:** a check of the other Blender work (all four survivor bodies are now on the MakeHuman body). Open for Manny: the
+**Next:** a check of the other Blender work (all four survivor bodies are now on the MakeHuman body). Done so far: Hank
+weathered (step 13). Open for Manny: the
 scientist's name ("Doc Halloran" is a placeholder) and whether he should replace a slot default instead of being pick-only. MPFB2 still waits for Manny's yes.
 Blender MCP (`ahujasid/mcp-for-blender` 2.4.1) is installed: add-on in Blender's user add-ons (auto-starts its server on port
 9876 when Blender's window opens; headless builds use `--factory-startup` and are unaffected), registered in Claude Code's user

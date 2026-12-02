@@ -206,9 +206,33 @@ def suit_mat(tex, nrm, ao):
     for z0, z1 in TAPE:
         bnd = M.math('MULTIPLY', M.math('GREATER_THAN', z, z0), M.math('LESS_THAN', z, z1)); band = bnd if band is None else M.math('MAXIMUM', band, bnd)
     tape = M.math('MULTIPLY', band, M.math('GREATER_THAN', t.outputs['Alpha'], 0.5))
-    col = M.mix(tape, col, (0.62, 0.64, 0.66))
+    from make_scientist import noise, ss
+    # a working man's wear: denim faded at the knees and seat, general grime, grease smears, mud up the cuffs; tape dulled
+    knee = M.math('MULTIPLY', ss(M, 0.09, 0.0, M.math('ABSOLUTE', M.math('SUBTRACT', z, 0.5))), ss(M, 0.4, 0.7, noise(M, 7.0, 4.0)))
+    col = M.mix(M.math('MULTIPLY', knee, 0.2), col, (0.2, 0.24, 0.4))
+    col = M.mix(M.math('MULTIPLY', ss(M, 0.52, 0.78, noise(M, 5.0, 5.0)), 0.35), col, (0.09, 0.08, 0.065))
+    grease = M.math('MULTIPLY', ss(M, 0.64, 0.7, noise(M, 13.0, 3.0)), 0.7)
+    col = M.mix(grease, col, (0.03, 0.028, 0.025))
+    mud = M.math('MULTIPLY', ss(M, 0.2, 0.08, M.math('ADD', z, M.math('MULTIPLY', noise(M, 9.0, 4.0), 0.1))), 0.6)
+    col = M.mix(mud, col, (0.075, 0.06, 0.04))
+    col = M.mix(M.math('MULTIPLY', tape, M.math('MULTIPLY', ss(M, 0.45, 0.7, noise(M, 30.0, 4.0)), 0.6)), col, (0.3, 0.29, 0.25))
+    rough = M.math('SUBTRACT', M.math('ADD', 0.86, M.math('MULTIPLY', tape, -0.5)), M.math('MULTIPLY', grease, 0.35))
     nm = M.node('ShaderNodeNormalMap', uv_map='UVMap'); M.link(M.img(nrm, 'Non-Color').outputs['Color'], nm.inputs['Color'])
-    return M.finish(col, M.math('ADD', 0.86, M.math('MULTIPLY', tape, -0.5)), M.math('MULTIPLY', tape, 0.55), nm.outputs['Normal'])
+    return M.finish(col, rough, M.math('MULTIPLY', tape, 0.55), nm.outputs['Normal'])
+
+def hat_mat():
+    """a site helmet that has seen years: dirt in the grain, pale scuffs and scratches through the gloss"""
+    from make_scientist import noise, ss
+    M = Mat('hat'); col = M.mix(ss(M, 0.3, 0.7, noise(M, 40.0, 3.0)), (0.78, 0.27, 0.01), (0.88, 0.32, 0.015))
+    dirt = M.math('MULTIPLY', ss(M, 0.5, 0.78, noise(M, 9.0, 5.0)), 0.55); col = M.mix(dirt, col, (0.22, 0.13, 0.045))
+    mp = M.node('ShaderNodeMapping', vector_type='POINT'); M.link(M.node('ShaderNodeTexCoord').outputs['Object'], mp.inputs['Vector'])
+    mp.inputs['Scale'].default_value = (1.0, 1.0, 14.0)
+    sc = M.node('ShaderNodeTexNoise', i_Scale=70.0, i_Detail=2.0); M.link(mp.outputs['Vector'], sc.inputs['Vector'])
+    scratch = M.math('MULTIPLY', ss(M, 0.695, 0.71, sc.outputs['Fac']), 0.5); scuff = M.math('MULTIPLY', ss(M, 0.68, 0.76, noise(M, 22.0, 4.0)), 0.45)
+    wear = M.math('MAXIMUM', scratch, scuff); col = M.mix(wear, col, (0.7, 0.42, 0.16))
+    rough = M.math('ADD', 0.26, M.math('ADD', M.math('MULTIPLY', dirt, 0.45), M.math('MULTIPLY', wear, 0.35)))
+    bp = M.node('ShaderNodeBump', i_Strength=0.25, i_Distance=0.0006); M.link(M.math('SUBTRACT', 0.0, wear), bp.inputs['Height'])
+    return M.finish(col, rough, 0.0, bp.outputs['Normal'])
 
 # ------------------------------------------------------------------ gloves and hard hat (made here)
 def shell_from(P, faces, sel, off, thick):
@@ -305,7 +329,10 @@ def build_high():
     # clothes and eyes from the pack
     suit_tex = recolor_suit(PX['suit'].mhmat('diffuseTexture'), os.path.join(OUT, 'hank_overalls_col.png'))
     mats = {'suit': suit_mat(suit_tex, PX['suit'].mhmat('normalmapTexture'), PX['suit'].mhmat('aomapTexture'))}
-    bt = Mat('boots'); t = bt.img(PX['boots'].mhmat('diffuseTexture')); mats['boots'] = bt.finish(t.outputs['Color'], 0.55)
+    from make_scientist import noise, ss, pos
+    bt = Mat('boots'); c = bt.img(PX['boots'].mhmat('diffuseTexture')).outputs['Color']
+    c = bt.mix(bt.math('MULTIPLY', ss(bt, 0.045, 0.015, bt.math('ADD', pos(bt, 'Z'), bt.math('MULTIPLY', noise(bt, 14.0, 4.0), 0.03))), 0.6), c, (0.1, 0.08, 0.055))   # dried mud
+    mats['boots'] = bt.finish(c, 0.62)
     ey = Mat('eyes'); t = ey.img(PX['eyes'].mhmat('diffuseTexture')); hs = ey.node('ShaderNodeHueSaturation', i_Saturation=0.55, i_Value=0.8)
     ey.link(t.outputs['Color'], hs.inputs['Color']); mats['eyes'] = ey.finish(hs.outputs['Color'], 0.08)
     for n in ('suit', 'boots', 'eyes'):
@@ -324,7 +351,7 @@ def build_high():
     o.data.materials.append(bw.m); hi.append((o, WP['brows']))
     # hard hat
     hp = Pw[bidx][head & (Pw[bidx][:, 2] > eye[2] + 0.03)]
-    hm = Mat('hat'); hat = hard_hat(hp, eye[2] + 0.052, hm.finish((0.85, 0.3, 0.012), 0.28).m)
+    hat = hard_hat(hp, eye[2] + 0.052, hat_mat().m)
     hw = np.zeros((len(hat.data.vertices), len(BN)), F32); hw[:, BN.index('head')] = 1; hi.append((hat, hw))
     log('high model:', ', '.join('%s %d' % (o.name, len(o.data.polygons)) for o, _ in hi))
     return hi, T
