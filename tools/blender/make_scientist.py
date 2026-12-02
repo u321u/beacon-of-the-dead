@@ -468,7 +468,8 @@ def tuck(trous, boots, btop, T):
 
 def lengthen_coat(coat, w, Pw, bi, body, z_end=0.40, ragged=True, flare=0.006):
     """casualsuit05's jacket grown into a lab coat: its hem extruded in rows down to below the knee, flaring a little and kept
-    clear of the legs, the last rows torn into ragged strips. Skirt vertices ride the hips, more the thigh on their side lower down."""
+    clear of the legs, the last rows torn into ragged strips (ragged: 0 a plain hem, 1 the lab coat's long tatters, between: shorter).
+    Skirt vertices ride the hips, more the thigh on their side lower down."""
     bm = bmesh.new(); bm.from_mesh(coat.data)
     skirt = bm.verts.layers.float.new('skirt'); row = bm.verts.layers.int.new('row')   # before taking any vertex: new layers invalidate them
     bm.verts.ensure_lookup_table(); zmin = min(v.co.z for v in bm.verts)
@@ -494,10 +495,10 @@ def lengthen_coat(coat, w, Pw, bi, body, z_end=0.40, ragged=True, flare=0.006):
     # ragged hem: the last rows vary in length and split into strips
     for v in (newverts if ragged else []):
         th = math.atan2(v.co.y - cy, v.co.x)
-        if v[row] >= R - 3: v.co.z += 0.035 * math.sin(th * 23.0 + 1.3) + 0.025 * math.sin(th * 51.0) + (0.02 if v[row] == R else 0.0) * math.sin(th * 9)
+        if v[row] >= R - 3: v.co.z += float(ragged) * (0.035 * math.sin(th * 23.0 + 1.3) + 0.025 * math.sin(th * 51.0) + (0.02 if v[row] == R else 0.0) * math.sin(th * 9))
     kill = []
     for f in bm.faces:
-        if ragged and all(v[row] >= R - 5 for v in f.verts):
+        if ragged and all(v[row] >= R - max(2, round(5 * float(ragged))) for v in f.verts):
             th = math.atan2(f.calc_center_median().y - cy, f.calc_center_median().x)
             if (int((th + math.pi) * 15) * 2654435761) % 7 < 2: kill.append(f)
     bmesh.ops.delete(bm, geom=kill, context='FACES_ONLY')

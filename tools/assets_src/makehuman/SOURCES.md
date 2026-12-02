@@ -23,3 +23,8 @@ Mara (`make_mara_mh.py`) uses the female macro targets `caucasian-female-{young,
 from the pack `clothes/female_casualsuit01` (undershirt, trousers), `clothes/male_casualsuit05` (jacket, lengthened into the
 coat), `clothes/shoes03`, `eyes/high-poly` with `eyes/materials/green_eye.png`, `eyebrows/eyebrow009`, `eyelashes/eyelashes01`
 and `skins/young_caucasian_female`.
+
+Old Fenwick (`make_fenwick_mh.py`) uses the male macro targets with `maxweight` (same repo folder), and from the pack
+`clothes/male_casualsuit03` (shirt, trousers), `clothes/male_casualsuit05` (jacket, grown into the pea coat),
+`clothes/shoes03`, `eyes/high-poly` with `eyes/materials/grey_eye.png`, `eyebrows/eyebrow010`, `eyelashes/eyelashes01` and
+`skins/old_caucasian_male`.

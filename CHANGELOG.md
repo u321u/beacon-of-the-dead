@@ -1,6 +1,20 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 11: Old Fenwick rebuilt on the MakeHuman body (2026-12-02, same request)
+- `tools/blender/make_fenwick_mh.py` (~3 min full, ~25 s `--stage look`; `--game 1` previews the game's hair). Still half man,
+  half swamp: an old MakeHuman body with grey-green, algae-mottled skin and barnacles at his temple, yellowed eyes, white brows.
+- A big matted white beard (380 locks, ~7,000 strands) going green and muddy toward the tips, with weed through it, over a
+  dense volume that is also the game's beard. White hair hangs from under a knitted red watch cap (ribbed, rotted brown and
+  green, rolled cuff, weed hanging from it, a reed with a cattail stuck through it); the game gets separate hair locks there.
+- A navy pea coat to mid-thigh (`lengthen_coat` now takes `ragged` as a strength; his hem is torn short) with brass buttons
+  gone green, one lost; moss on the shoulders; barnacles on the left shoulder and right sleeve; soaked dark below a tide line
+  with mud and green silt; a dull shirt; trousers caked in dried silt, tucked into muddy boots.
+- `public/models/characters/survivor_2.glb`: 41.1k triangles, 4.9 MB. In game (animtest, slot 2): every pose fine, no errors.
+  Before/after sheets: `tools/blender/survivors/compare/fenwick_before_after_{body,back,face,face34}.jpg` (old | high | game).
+- Tried and dropped: rot holes cut in the cap and moss tufts cut from the coat (both cut along quads and showed stair-step
+  edges); a remeshed volume for the under-cap hair (merged into one plank).
+
 ### Step 10: Mara rebuilt on the MakeHuman body (2026-12-02, Manny: upgrade all four bodies, "extremely detailed")
 - `tools/blender/make_mara_mh.py` (~4 min full, ~25 s `--stage look`), using Hank's pipeline and the scientist's garment
   helpers: the CC0 MakeHuman body morphed young female (`mhlib.morph(..., sex='female')`, female macro targets added),
