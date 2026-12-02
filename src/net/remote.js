@@ -5,7 +5,30 @@ import * as THREE from 'three';
 import { buildHumanoid, animateHumanoid } from '../characters.js';
 import { SLOT_COLORS } from './coop.js';
 import { loadSurvivor, dressRig } from './survivor.js';
-import { RV, liftK, headJolt, slapsBetween, stagger, swing, smooth, lerp, yawTo } from './revive.js';
+import { RV, liftK, headJolt, bodyJolt, slapsBetween, stagger, swing, smooth, smoother, lerp, yawTo } from './revive.js';
+
+// ---- two-bone arm IK for the revive: put the wrist on a world point, elbow bent down and out to its own side.
+// `wt` blends from the arm's current (animated) rotation to the solved one, so the arms ease in and out of the grip.
+const _up = new THREE.Vector3(0, 1, 0), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _S = new THREE.Vector3(), _E = new THREE.Vector3(), _T = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3();
+const _dir = new THREE.Vector3(), _rest = new THREE.Vector3(), _sc = new THREE.Vector3(), _qp = new THREE.Quaternion(), _qa = new THREE.Quaternion();
+function aimJoint(j, child, from, to, wt) {
+  _dir.subVectors(to, from).normalize(); j.parent.getWorldQuaternion(_qp); _dir.applyQuaternion(_qp.invert());
+  _qa.setFromUnitVectors(_rest.copy(child.position).normalize(), _dir); j.quaternion.slerp(_qa, wt); j.updateMatrixWorld(true);
+}
+function solveArm(upper, fore, hand, target, right, side, wt) {
+  const sc = upper.getWorldScale(_sc).x, L1 = fore.position.length() * sc, L2 = hand.position.length() * sc;
+  upper.getWorldPosition(_S); _d.subVectors(target, _S);
+  // soft reach: near full extension the distance eases toward the arm's length instead of hitting it, so the elbow never
+  // snaps straight (plain two-bone IK pops there: the elbow's offset changes infinitely fast as the arm locks)
+  const Lm = (L1 + L2) * 0.999, soft = Lm * 0.08, raw = _d.length();
+  const D = Math.max(Math.abs(L1 - L2) + 1e-3, raw > Lm - soft ? Lm - soft + soft * (1 - Math.exp(-(raw - (Lm - soft)) / soft)) : raw); _d.normalize();
+  const a = (L1 * L1 + D * D - L2 * L2) / (2 * D), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  _p.set(0, -0.8, 0).addScaledVector(right, 0.6 * side); _p.addScaledVector(_d, -_p.dot(_d)).normalize();   // the elbow's bend direction
+  _E.copy(_S).addScaledVector(_d, a).addScaledVector(_p, h); _T.copy(_S).addScaledVector(_d, D);
+  aimJoint(upper, fore, _S, _E, wt);
+  aimJoint(fore, hand, fore.getWorldPosition(_E), _T, wt);
+}
 
 function tagTexture(text, color, sub = '') {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
@@ -99,36 +122,65 @@ export class RemotePlayer {
     // far teammates keep a readable tag; very close ones fade it so it never covers their body
     const d = camPos ? camPos.distanceTo(this.vis) : 10; this.tag.material.opacity = Math.min(1, Math.max(0.25, (d - 1.5) / 3));
   }
+  // where the reviver's hands go on partner P (k: how far they are hauled up): fwd/right are this player's horizontal
+  // frame facing P; head is the middle of P's face, collar the front of P's collar. From P's own rig when it has one (a
+  // teammate on this machine), else from where the local player's camera is (this machine's player being revived).
+  _rvFrame(P, k) {
+    const me = this.vis, pp = P.vis || P.pos, F = this._F || (this._F = { fwd: new THREE.Vector3(), right: new THREE.Vector3(), collar: new THREE.Vector3(), head: new THREE.Vector3() });
+    F.fwd.set(pp.x - me.x, 0, pp.z - me.z); if (F.fwd.lengthSq() < 1e-6) F.fwd.set(0, 0, -1); F.fwd.normalize();
+    F.right.crossVectors(F.fwd, _up);
+    const PJ = P.rig && P.rig.userData && P.rig.userData.joints;
+    if (PJ && PJ.head) {
+      P.rig.updateMatrixWorld(true);
+      // from the neck base, which the slap's head snap does not move (the hand must not chase the head it just hit)
+      PJ.neck.getWorldPosition(F.collar); F.head.copy(F.collar); F.head.y += 0.15;
+      F.collar.y -= 0.07; F.collar.addScaledVector(F.fwd, -0.1);
+    } else {
+      const eye = typeof P.eye === 'number' ? P.eye : lerp(0.55, 1.65, k);
+      F.head.set(pp.x, pp.y + eye - 0.04, pp.z);
+      F.collar.set(pp.x, pp.y + lerp(0.45, 1.48, k), pp.z).addScaledVector(F.fwd, -0.11);
+    }
+    return F;
+  }
   // Third-person revive. The rig's 'r' arm is the player's left (the first-person free hand); 'l' is their right.
   _revivePose(J, t, t0) {
     const rv = this.rv || { role: 'target' }, w = 1 - smooth(RV.RELEASE, RV.LEN - 0.2, t);   // back to the normal pose at the end
     const set = (o, k, v) => { o[k] = lerp(o[k], v, w); };
     if (J.gun) J.gun.visible = w < 0.35;
     if (rv.role === 'reviver') {
-      // bend down to them, fists in their collar, haul up; the left hand then does the slapping while the right holds on
-      const bend = smooth(0, 0.3, t) * (1 - smooth(0.4, 0.88, t)), up = smooth(0.35, 0.88, t);
-      set(J.hips.position, 'y', 0.98 - 0.26 * bend); set(J.spine.rotation, 'x', 0.75 * bend + 0.05);
-      for (const n of ['lThigh', 'rThigh']) set(J[n].rotation, 'x', -0.75 * bend);
-      for (const n of ['lShin', 'rShin']) set(J[n].rotation, 'x', 1.3 * bend);
-      for (const n of ['lFoot', 'rFoot']) set(J[n].rotation, 'x', -0.55 * bend);
-      set(J.chest.rotation, 'x', 0.1 * bend);
-      // the collar hand (right)
-      set(J.lUpper.rotation, 'x', lerp(-0.75, -1.25, up)); set(J.lUpper.rotation, 'y', -0.28); set(J.lUpper.rotation, 'z', 0);
-      set(J.lFore.rotation, 'x', lerp(-0.25, -0.75, up)); set(J.lFore.rotation, 'y', 0); set(J.lFore.rotation, 'z', 0);
-      // the slapping hand (left): collar grip during the lift, then the swing (revive.js SWING)
-      const sk = smooth(0.62, 0.86, t), u = (swing(t) + 1) / 2.1;
-      set(J.rUpper.rotation, 'x', lerp(lerp(-0.75, -1.25, up), -1.5, sk)); set(J.rUpper.rotation, 'y', lerp(0.28, lerp(0.95, -0.75, u), sk)); set(J.rUpper.rotation, 'z', 0);
-      set(J.rFore.rotation, 'x', lerp(lerp(-0.25, -0.75, up), -0.2, sk)); set(J.rFore.rotation, 'y', 0); set(J.rFore.rotation, 'z', 0);
-      set(J.chest.rotation, 'y', sk * lerp(0.28, -0.32, u));
+      // squat down to them, both fists in their collar, stand up hauling them with you; the left hand then lets go and
+      // slaps (revive.js SWING) while the right keeps hold. The hands are placed by IK on points of the other body (its
+      // collar, its cheek), so they really grip and really land, whatever the distance the network left between the two.
+      const reach = smoother(0, 0.3, t), k = liftK(t), bend = reach * (1 - k), sk = smoother(0.62, 0.86, t), s = swing(t), u = (s + 1) / 2.1;
+      set(J.hips.position, 'y', 0.98 - 0.24 * bend); set(J.spine.rotation, 'x', 1.05 * bend + 0.05 + 0.12 * sk);   // a hip hinge: knees stay clear of their legs
+      for (const n of ['lThigh', 'rThigh']) set(J[n].rotation, 'x', -0.72 * bend);
+      for (const n of ['lShin', 'rShin']) set(J[n].rotation, 'x', 1.25 * bend);
+      for (const n of ['lFoot', 'rFoot']) set(J[n].rotation, 'x', -0.53 * bend);
+      set(J.chest.rotation, 'x', 0.15 * bend); set(J.chest.rotation, 'y', sk * lerp(0.3, -0.34, u));   // the shoulders turn into each slap
+      // after the last slap the left hand drops away first, then the right lets go of the collar and the rifle comes back up
+      const ikR = reach * (1 - smoother(RV.RELEASE + 0.05, RV.RELEASE + 0.45, t)), ikL = reach * (1 - smoother(RV.RELEASE - 0.12, RV.RELEASE + 0.3, t));
+      if (Math.max(ikR, ikL) > 0.001 && rv.partner) {
+        this.rig.updateMatrixWorld(true);
+        const F = this._rvFrame(rv.partner, k), collar = F.collar, face = F.head;
+        // right fist (rig 'l'): the collar, its own side
+        const gripR = _v1.copy(collar).addScaledVector(F.right, 0.075);
+        solveArm(J.lUpper, J.lFore, J.lHand, gripR, F.right, 1, ikR);
+        // left hand (rig 'r'): the collar, then out to the wind-up and through the face: the wrist sweeps across in front
+        // of the face, far out and drawn back at the ends of each swing, palm-on-cheek as it crosses the middle
+        const gripL = _v2.copy(collar).addScaledVector(F.right, -0.075);
+        const slap = _v3.copy(face).addScaledVector(F.right, s * 0.42).addScaledVector(F.fwd, -(0.16 + 0.14 * s * s)).addScaledVector(_up, -0.03 + 0.05 * s * s);
+        gripL.lerp(slap, sk);
+        solveArm(J.rUpper, J.rFore, J.rHand, gripL, F.right, -1, ikL);
+      }
     } else {
       // lying propped on an arm -> hauled upright by the collar, limp; the head snaps with each slap, then a wobble
-      const k = liftK(t), j = headJolt(t), st = stagger(t), wob = Math.sin(t * 7) * 0.08 * (1 - k * 0.5);
+      const k = liftK(t), j = headJolt(t), bj = bodyJolt(t), st = stagger(t), wob = Math.sin(t * 7) * 0.08 * (1 - k * 0.5);
       set(J.hips.position, 'y', lerp(0.32, 0.98, k));
       set(J.lThigh.rotation, 'x', lerp(-1.45, 0.05, k) + 0.12 * st); set(J.rThigh.rotation, 'x', lerp(-1.25, -0.05, k) - 0.12 * st);
       set(J.lShin.rotation, 'x', lerp(0.25, 0.12, k)); set(J.rShin.rotation, 'x', lerp(0.55, 0.12, k));
       for (const n of ['lFoot', 'rFoot']) set(J[n].rotation, 'x', 0);
-      set(J.spine.rotation, 'x', lerp(-0.35, -0.12, k)); set(J.spine.rotation, 'z', 0.13 * st);
-      set(J.chest.rotation, 'x', lerp(-0.15, 0.04, k)); set(J.chest.rotation, 'y', 0.16 * j);
+      set(J.spine.rotation, 'x', lerp(-0.35, -0.12, k)); set(J.spine.rotation, 'z', 0.13 * st - 0.05 * bj);
+      set(J.chest.rotation, 'x', lerp(-0.15, 0.04, k)); set(J.chest.rotation, 'y', 0.2 * bj);
       set(J.neck.rotation, 'y', 0.75 * j); set(J.neck.rotation, 'z', -0.2 * j); set(J.neck.rotation, 'x', lerp(0.35, 0.1, k));
       J.lUpper.rotation.set(lerp(J.lUpper.rotation.x, 0.12 + wob, w), lerp(J.lUpper.rotation.y, 0, w), lerp(J.lUpper.rotation.z, -0.1, w));
       J.rUpper.rotation.set(lerp(J.rUpper.rotation.x, 0.12 - wob, w), lerp(J.rUpper.rotation.y, 0, w), lerp(J.rUpper.rotation.z, 0.1, w));

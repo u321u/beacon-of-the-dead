@@ -6,7 +6,7 @@ import { LAYOUT } from '../maps/layouts.js';
 import { achieve, achieveRound } from '../steam.js';
 import { prog } from '../progression.js';
 import { BLEED_OUT, REVIVE_HOLD } from '../net/sync.js';
-import { RV, liftK, headJolt, slapsBetween, stagger, lerp, yawTo } from '../net/revive.js';
+import { RV, liftK, headJolt, slapsBetween, stagger, smoother, lerp, yawTo } from '../net/revive.js';
 import { Gull } from './gull.js';
 import { GhostShip, ghostRound } from '../maps/ghostship.js';
 
@@ -343,6 +343,9 @@ export class ZombiesMode {
     } else {
       // being hauled up: the camera rises off the floor to the reviver's face; each slap snaps it aside, shakes and flashes red
       P.eyeTo = lerp(0.55, 1.65, liftK(t));
+      // let go after the last slap: stumble back a step (the move collides with the world like any other step)
+      const back = 0.3 * smoother(RV.RELEASE, RV.RELEASE + 0.5, t), db = back - (S.back || 0); S.back = back;
+      if (op && db > 0) { const bx = P.pos.x - op.x, bz = P.pos.z - op.z, bd = Math.hypot(bx, bz) || 1; P.pos.x += bx / bd * db; P.pos.z += bz / bd * db; }
       if (op) S.yaw += angle(S.yaw, yawTo(P.pos, op)) * Math.min(1, dt * 8);
       const eye = P.pos.y + P.eye, head = op ? op.y + 1.62 : eye, hd = op ? Math.max(0.4, Math.hypot(P.pos.x - op.x, P.pos.z - op.z)) : 1;
       S.pitch = ease(S.pitch, Math.atan2(head - eye, hd) * (1 - 0.6 * liftK(t)), 9);
