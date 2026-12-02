@@ -148,7 +148,7 @@ export class Input {
     A.talk = k.has(BIND.talk);
     // menu navigation (gamepad / keyboard)
     A.navUp = pp(12) || P.has('ArrowUp'); A.navDown = pp(13) || P.has('ArrowDown'); A.navLeft = pp(14) || P.has('ArrowLeft'); A.navRight = pp(15) || P.has('ArrowRight');
-    A.navOk = pp(0) || P.has('Enter'); A.navBack = pp(1);
+    A.navOk = pp(0) || P.has('Enter'); A.navBack = pp(1); A.esc = P.has('Escape');
     A.padPause = pp(9);
     if (gp) this.pad.prev = gp.buttons.map((b) => b.pressed);
     P.clear();

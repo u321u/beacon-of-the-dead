@@ -73,6 +73,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0809; col
 .srow input[type=range] { accent-color: var(--amber); width: 100%; }
 .srow select { background: #221418; color: var(--ink); border: 1px solid var(--line); font: 500 16px var(--body); padding: 4px; }
 .srow output { text-align: right; color: var(--amber); font-family: var(--head); }
+.srow .saved { text-align: right; color: #5affc0; font: 600 14px var(--body); opacity: 0; transition: opacity 0.25s; }
+.srow .saved.on { opacity: 1; transition: none; }
+@media (prefers-reduced-motion: reduce) { .srow .saved { transition: none; } }
 .ctable { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; padding: 14px 18px; background: var(--panel); font: 500 18px var(--body); }
 .ctable b { color: var(--amber); font-family: var(--head); font-weight: 600; margin-right: 8px; }
 #augcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }

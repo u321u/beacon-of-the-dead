@@ -136,6 +136,10 @@ export class Game {
   // ---------- menus ----------
   _show(id) { for (const s of ['title', 'pause', 'settings', 'controls', 'augments', 'gameover', 'clicktoplay', 'padtest', 'barracks', 'coop']) $(s).classList.toggle('hidden', s !== id); this.menuFocus = 0; this._focusables(); }
   _hideMenus() { this._show(null); }
+  _focusAction(action) {   // move menu focus (pad highlight and keyboard focus) to a visible button by its action
+    const list = this._focusables(); const i = list.findIndex((b) => b.dataset.action === action); if (i < 0) return;
+    this.menuFocus = i; this._focusables(); list[i].focus({ preventScroll: true });
+  }
   _focusables() { const vis = [...document.querySelectorAll('.screen:not(.hidden) .mbtn, .screen:not(.hidden) .aug, .screen:not(.hidden) .srow input, .screen:not(.hidden) .srow select')]; vis.forEach((b, i) => b.classList.toggle('focus', i === this.menuFocus && this.input.lastDevice === 'pad')); if (this.input.lastDevice === 'pad' && vis[this.menuFocus]) vis[this.menuFocus].scrollIntoView({ block: 'nearest' }); return vis; }
   _bindMenus() {
     document.body.addEventListener('click', (e) => {
@@ -157,7 +161,11 @@ export class Game {
       if (kind === 'tab') this.bkTab = id; else if (!prog.select(kind, id)) this.audio.ui('denied');
       renderBarracks($('bk-root'), this.bkTab); this.menuFocus = f; this._focusables();
     }
-    else if (a === 'back') { this._show(this.menuReturn || 'title'); if (this.state === 'title') renderTitleCard($('pcard')); }
+    else if (a === 'back') {
+      const fromPadTest = !$('padtest').classList.contains('hidden');
+      this._show(this.menuReturn || 'title'); if (this.state === 'title') renderTitleCard($('pcard'));
+      if (fromPadTest) this._focusAction('padtest');   // back on the button that opened it
+    }
     else if (a === 'resume' || a === 'continue') this.resume();
     else if (a === 'restart') { if (!this.net) this.startMode('zombies'); else if (this.net.isHost) this.net.startMatch(); }
     else if (a === 'quit') { this.leaveCoop(); this.toTitle(); }
@@ -227,9 +235,16 @@ export class Game {
     this._bgT = setInterval(() => { if (!this.net || !document.hidden) { clearInterval(this._bgT); this._bgT = null; return; } const now = performance.now(); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (this.live) this._play(dt, dt, neutral()); else if (this.net) this.net.s.checkTimeouts(); }, 33);
   }
   _bindSettings() {
-    const bind = (id, key, fmt = (v) => v) => { const el = $(id); const out = el.parentElement.querySelector('output'); el.addEventListener('input', () => { const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value); this.settings[key] = v; if (out) out.textContent = fmt(v); this._applySettings(key); }); };
+    const bind = (id, key, fmt = (v) => v) => { const el = $(id); const out = el.parentElement.querySelector('output'); el.addEventListener('input', () => { const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value); this.settings[key] = v; if (out) out.textContent = fmt(v); this._applySettings(key); this._flashSaved(el); }); };
     bind('s-sens', 'sens', (v) => v.toFixed(2)); bind('s-adssens', 'adssens', (v) => v.toFixed(2)); bind('s-master', 'master', (v) => Math.round(v * 100)); bind('s-music', 'music', (v) => Math.round(v * 100)); bind('s-sfx', 'sfx', (v) => Math.round(v * 100)); bind('s-fov', 'fov'); bind('s-quality', 'quality'); bind('s-invert', 'invert'); bind('s-assist', 'aimAssist'); bind('s-holdsprint', 'holdSprint');
     bind('s-keeper', 'keeper'); bind('s-voice', 'voice'); bind('s-voicevol', 'voiceVol', (v) => Math.round(v * 100));
+  }
+  // A brief "Saved" beside a dropdown or toggle when it changes (sliders already show their value there)
+  _flashSaved(el) {
+    const row = el.closest('.srow'); if (!row || row.querySelector('output')) return;
+    let tag = row.querySelector('.saved');
+    if (!tag) { tag = document.createElement('span'); tag.className = 'saved'; tag.setAttribute('role', 'status'); tag.textContent = 'Saved'; row.appendChild(tag); }
+    tag.classList.add('on'); clearTimeout(tag._t); tag._t = setTimeout(() => tag.classList.remove('on'), 1500);
   }
   // Settings > Key bindings: click an action, press the new key (Escape cancels); a key already in use swaps places
   _keyBindingsUI() {
@@ -711,11 +726,12 @@ export class Game {
     const rawDt = Math.min(0.05, this.clock.getDelta()); this.frame++;
     const A = this.input.poll(this.settings.sens, this.settings.adssens, this.settings.invert, this.vm.state.ads > 0.5);
     this._menuNav(A);
-    if (!$('padtest').classList.contains('hidden')) this._padTestUpdate();
+    const padTest = !$('padtest').classList.contains('hidden');
+    if (padTest) { this._padTestUpdate(); if (A.esc) this._action('back'); }   // Esc leaves the controller test like Back
     if (this.state === 'loading') return;   // the opaque loading screen covers the canvas: rendering here forced synchronous shader compiles and texture uploads mid-load
     if (this.state === 'title') this._titleUpdate(rawDt);
     if (this.state === 'playing' && (A.pause || A.padPause)) this.pause();
-    else if (this.state === 'paused' && A.pause && this.input.lastDevice === 'kbm') this.resume();
+    else if (this.state === 'paused' && A.pause && this.input.lastDevice === 'kbm' && !padTest) this.resume();
     if (this.state === 'playing') {
       let dt = rawDt; if (this.stopT > 0) { this.stopT -= rawDt; dt = rawDt * (this.net ? 0.35 : 0.06); }   // co-op: no near-freeze hit-stop, the others keep moving
       this._play(dt, rawDt, A);
