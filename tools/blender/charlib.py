@@ -457,11 +457,42 @@ def chain(z, cuts, names):
         W[top] += up * t; up = up * (1 - t)
     W[names[-1]] += up
     return W
-def skin_weights(P, S, rigid_mask, tau=0.007):
+def skin_weights(P, S, rigid_mask, tau=0.007, edges=None):
     """group by the nearest tagged body part (soft), then blend along each group's chain by height"""
     G = list(S.groups); D = np.stack([np.min(np.stack([p(P) for p in S.groups[g]]), 0) for g in G], 1)
-    E = np.exp(-(D - D.min(1, keepdims=True)) / tau); E[E < 0.04] = 0; E /= E.sum(1, keepdims=True)
+    E = np.exp(-(D - D.min(1, keepdims=True)) / tau); E[E < 0.04] = 0
     z, x = P[:, 2], P[:, 0]
+    # below the armpits nothing blends between an arm and the body: the hanging hands are only ~2 cm from the hips, and any share
+    # of arm weight on the body (or body weight on a cuff) stretched strands from the hands to the hips when the arms lift.
+    # Nearest-tag distance cannot settle the waist between the hanging forearms, so the mesh decides: below z 1.2 the sculpt
+    # leaves air between arm and body (Hank: >= 11 mm), so each connected piece there is wholly one arm or wholly body.
+    ai = [i for i, g in enumerate(G) if g in ('AL', 'AR')]
+    if ai:
+        near = np.argmin(D, 1); low = z < 1.2; allow = np.ones(E.shape, bool)
+        if edges is not None:
+            par = np.arange(len(P))
+            def root(i):
+                while par[i] != i: par[i] = par[par[i]]; i = par[i]
+                return i
+            for a, b in edges:
+                if low[a] and low[b]:
+                    ra, rb = root(a), root(b)
+                    if ra != rb: par[ra] = rb
+            comp = np.array([root(i) for i in range(len(P))]); narm = 0; sizes = []
+            for c in np.unique(comp[low]):
+                m = low & (comp == c); votes = np.bincount(near[m], minlength=len(G))
+                arm = max(ai, key=lambda i: votes[i]) if votes[ai].sum() * 2 > m.sum() else None
+                narm += arm is not None; sizes.append(int(m.sum()))
+                for gi in range(len(G)):
+                    if (gi != arm) if arm is not None else (gi in ai): allow[m, gi] = False
+            log(f'skin split below z 1.2: {len(sizes)} pieces, {narm} on the arms; largest {sorted(sizes)[-3:]}')
+        else:
+            arm_near = np.isin(near, ai)
+            for gi in range(len(G)): allow[low & (arm_near != (gi in ai)), gi] = False
+        E[~allow] = 0
+        empty = np.nonzero(E.sum(1) == 0)[0]   # every group it had was cut: the nearest allowed group, outright
+        if len(empty): E[empty, np.argmin(np.where(allow[empty], D[empty], np.inf), 1)] = 1
+    E /= E.sum(1, keepdims=True)
     W = {j: np.zeros(len(P), F32) for j in JOINTS}
     for gi, g in enumerate(G):
         e = E[:, gi]
@@ -486,8 +517,37 @@ def skin_weights(P, S, rigid_mask, tau=0.007):
     return order, top
 
 # ------------------------------------------------------------------ the whole build
+# Collapse decimation treats a vertex-group weight as "how freely this may collapse", and it is very sensitive (Hank, 2 mm
+# mesh: 1 - 0.008 on the face put 26 % of the game vertices there, 1 - 0.03 put 40 %). So the face weight is searched per
+# build: decimate plainly, then find the weight that gives the face DETAIL_GAIN times its plain vertex count.
+DETAIL_GAIN = 2.5
+def decimate(src, tris, detail=None):
+    """decimated copy of src's mesh (a new Mesh) at about tris triangles; with detail(P)->0..1, denser where it is ~1"""
+    ntri = 2 * len(src.data.polygons); V = verts(src); fw = None if detail is None else np.clip(detail(V), 0, 1)
+    def run(keep):
+        x = src.copy(); x.data = src.data.copy(); bpy.context.scene.collection.objects.link(x)
+        m = x.modifiers.new('dec', 'DECIMATE'); m.ratio = min(1.0, tris / ntri); m.use_collapse_triangulate = True
+        if keep > 0:
+            w = 1.0 - keep * fw; g = x.vertex_groups.new(name='detail')
+            for val in np.unique(np.round(w, 5)): g.add(np.nonzero(np.round(w, 5) == val)[0].tolist(), float(val), 'REPLACE')
+            m.vertex_group = 'detail'; m.vertex_group_factor = 1.0
+        dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(x.evaluated_get(dg))
+        old = x.data; bpy.data.objects.remove(x); bpy.data.meshes.remove(old)
+        n = np.zeros(len(me.vertices) * 3, F32); me.vertices.foreach_get('co', n)
+        return me, int((detail(n.reshape(-1, 3)) > 0.5).sum()) if detail is not None else 0
+    me0, f0 = run(0.0)
+    if detail is None or f0 == 0: return me0
+    goal = DETAIL_GAIN * f0; lo, hi = 0.0, 0.03; best = (abs(f0 - goal), me0, 0.0, f0)
+    for _ in range(7):                       # bisection on the weight: the face count grows with it
+        k = (lo + hi) / 2; m2, f = run(k)
+        if abs(f - goal) < best[0]: bpy.data.meshes.remove(best[1]); best = (abs(f - goal), m2, k, f)
+        else: bpy.data.meshes.remove(m2)
+        if abs(f - goal) < 0.12 * goal: break
+        lo, hi = (k, hi) if f < goal else (lo, k)
+    log(f'face detail: plain {f0} face verts, weight {best[2]:.5f} -> {best[3]} (goal {goal:.0f})')
+    return best[1]
 def build(tag, S, colorize, out_glb, src_dir, fine_boxes, body_box, h_body=0.002, h_fine=0.001, tris=36000,
-          size=2048, samples=16, rigid_mats=(), iris=(0.25, 0.17, 0.08), quick=None, eyes=()):
+          size=2048, samples=16, rigid_mats=(), iris=(0.25, 0.17, 0.08), quick=None, eyes=(), detail=None):
     os.makedirs(src_dir, exist_ok=True)
     sc = bpy.context.scene
     if quick == 'head':      # fast look at the face: the fine head mesh with vertex colours only
@@ -504,8 +564,7 @@ def build(tag, S, colorize, out_glb, src_dir, fine_boxes, body_box, h_body=0.002
     # the game mesh: a decimated copy of the 2 mm figure
     low = coarse.copy(); low.data = coarse.data.copy(); low.name = 'survivor'; sc.collection.objects.link(low)
     ntri = 2 * len(coarse.data.polygons)
-    dm = low.modifiers.new('dec', 'DECIMATE'); dm.ratio = min(1.0, tris / ntri); dm.use_collapse_triangulate = True
-    dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(low.evaluated_get(dg)); low.modifiers.clear(); low.data = me
+    me = decimate(low, tris, detail); old = low.data; low.data = me; bpy.data.meshes.remove(old)
     me.shade_smooth()
     log('game mesh', len(me.polygons), 'tris')
     inner = [shrink(b, 0.004) for b in fine_boxes]
@@ -552,10 +611,14 @@ def unwrap(low, fine_boxes, boost=1.9):
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.pack_islands(margin=0.004, rotate=True); bpy.ops.object.mode_set(mode='OBJECT')
 
+# Bake rays start BAKE_CAGE outside the game mesh. The decimated game mesh lies at most ~3 mm inside the sculpt (measured on
+# Hank), so 5 mm clears it; the old 12 mm made rays start under the jaw and inside the eye corners near the collar rim and
+# lids, which baked dark skin spots onto the collar and smears into the eye corners.
+BAKE_CAGE, BAKE_RAY = 0.005, 0.012
 def bake(low, his, mt, socks, size, samples):
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False
     sc.render.bake.margin = 8; sc.render.bake.margin_type = 'EXTEND'
-    sc.render.bake.use_selected_to_active = True; sc.render.bake.cage_extrusion = 0.012; sc.render.bake.max_ray_distance = 0.03
+    sc.render.bake.use_selected_to_active = True; sc.render.bake.cage_extrusion = BAKE_CAGE; sc.render.bake.max_ray_distance = BAKE_RAY
     sc.world = sc.world or bpy.data.worlds.new('w'); sc.world.light_settings.distance = 0.08
     img = bpy.data.images.new('bake', size, size, alpha=False, float_buffer=True)
     lm = bpy.data.materials.new('low_target'); lm.use_nodes = True
@@ -589,6 +652,38 @@ def save_img(rgb, path, colorspace, q=88):
     except TypeError: im.save()
     return path
 
+def reskin(tag, S, src_dir, out_glb, rigid_mats=()):
+    """skin weights and export again from <src_dir>/<tag>.blend (no bake, ~1 min): for skinning changes"""
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(src_dir, f'{tag}.blend'))
+    low = bpy.data.objects['survivor']
+    for o in [o for o in bpy.data.objects if o.type == 'ARMATURE']: bpy.data.objects.remove(o)
+    low.parent = None; low.modifiers.clear(); low.vertex_groups.clear(); low.hide_set(False); low.hide_render = False
+    Pl = verts(low); _, ml = S.eval(Pl, mats=True, margin=0.01)
+    rigid = np.isin(np.array(MAT.names, dtype=object)[ml], list(rigid_mats))
+    rig_and_export(low, src_dir, tag, out_glb, S, rigid)
+    return low
+
+def rebake(tag, S, src_dir, out_glb, size=2048, samples=16, rigid_mats=(), iris=(0.25, 0.17, 0.08), colorize=None, eyes=()):
+    """bake and export again from the meshes saved in <src_dir>/<tag>.blend (no remeshing): for bake, material and colour
+    changes that leave the clay's shape alone (the materials and colours are evaluated again from S)"""
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(src_dir, f'{tag}.blend'))
+    low = bpy.data.objects['survivor']
+    his = sorted((o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('hi_')), key=lambda o: o.name)
+    for o in [o for o in bpy.data.objects if o.type == 'ARMATURE']: bpy.data.objects.remove(o)
+    low.parent = None; low.modifiers.clear(); low.vertex_groups.clear()
+    for o in his + [low]: o.hide_set(False); o.hide_render = False
+    log('rebake', tag, [o.name for o in his])
+    if colorize is not None:
+        for o in his: surface_attrs(o, S, colorize); eye_attr(o, eyes)
+        log('materials and colours evaluated again')
+    Pl = verts(low); _, ml = S.eval(Pl, mats=True, margin=0.01)
+    rigid = np.isin(np.array(MAT.names, dtype=object)[ml], list(rigid_mats))
+    mt, socks = bake_material(iris)
+    for o in his: o.data.materials.clear(); o.data.materials.append(mt)
+    maps = bake(low, his, mt, socks, size, samples)
+    finish_glb(low, maps, src_dir, tag, out_glb, S, rigid)
+    return low
+
 def finish_glb(low, maps, src_dir, tag, out_glb, S, rigid):
     ao = 0.35 + 0.65 * np.clip(maps['ao'], 0, 1) ** 0.8
     p_col = save_img(lin2srgb(maps['col'] * ao[:, :, None]), os.path.join(src_dir, f'{tag}_col.webp'), 'sRGB')
@@ -604,7 +699,10 @@ def finish_glb(low, maps, src_dir, tag, out_glb, S, rigid):
     nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(tn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
     low.data.materials.clear(); low.data.materials.append(fm)
     for a in ('visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission', 'visible_volume_scatter'): setattr(low, a, True)
-    # skeleton: one bone per game joint, mesh weighted by body part
+    rig_and_export(low, src_dir, tag, out_glb, S, rigid)
+
+def rig_and_export(low, src_dir, tag, out_glb, S, rigid):
+    """skeleton: one bone per game joint, the game mesh weighted by body part; export the GLB and save the .blend"""
     arm = bpy.data.armatures.new('rig'); ao_ = bpy.data.objects.new('rig', arm); bpy.context.scene.collection.objects.link(ao_)
     bpy.ops.object.select_all(action='DESELECT'); ao_.select_set(True); bpy.context.view_layer.objects.active = ao_
     bpy.ops.object.mode_set(mode='EDIT')
@@ -613,7 +711,8 @@ def finish_glb(low, maps, src_dir, tag, out_glb, S, rigid):
     for j in JOINTS:
         if JPARENT[j]: arm.edit_bones[j].parent = arm.edit_bones[JPARENT[j]]
     bpy.ops.object.mode_set(mode='OBJECT')
-    P = verts(low); order, w = skin_weights(P, S, rigid)
+    P = verts(low); ed = np.empty(len(low.data.edges) * 2, np.int32); low.data.edges.foreach_get('vertices', ed)
+    order, w = skin_weights(P, S, rigid, edges=ed.reshape(-1, 2))
     for j in JOINTS: low.vertex_groups.new(name=j)
     for jx in range(len(JOINTS)):
         g = low.vertex_groups[JOINTS[jx]]

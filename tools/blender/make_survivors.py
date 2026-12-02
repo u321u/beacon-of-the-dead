@@ -1,6 +1,7 @@
 """Co-op player characters: four original harbor survivors, one per co-op slot (slot colour in the outfit).
     "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python tools/blender/make_survivors.py -- <0-3>
-        [--quick head|body] [--size 2048] [--samples 16] [--tris 36000]
+        [--quick head|body] [--rebake] [--size 2048] [--samples 16] [--tris 36000]
+    --reskin weights and exports again from the saved .blend (~1 min); --rebake bakes and exports again from tools/blender/survivors/survivor_<n>.blend without remeshing (~5 min)
 Sculpted as signed-distance clay with charlib (head and hands meshed at 1 mm, the figure at 2 mm), baked onto a ~36k-triangle
 game mesh, skinned to the game's humanoid joints (characters.js buildHumanoid) and written to
 public/models/characters/survivor_<n>.glb. Rest pose: standing, arms straight down, hips joint at 0.98 m, shoulders at
@@ -86,6 +87,10 @@ def head(S, P, skin='skin'):
         S.add(Sph(c, er), 'eye', 0, g='H')
         S.add(lid(c, er, P['lid_t'], P['lid_up'], P['lid_lo'], 0.62, 0.48, s * P['tilt']), skin, 0.0038)   # lids blend into brow and cheek
         S.add(Ell(hp(s * (ex + 0.002), ey + 0.0045, ez - 0.001), (0.0195, 0.0105, 0.0145), rot=(0, 0, -s * 10)), skin, 0.006, g='H')   # orbital fill round the lids
+        # the lid-to-eyeball fillet is skin: only the eyeball's own surface keeps the eye material (else glossy crescents
+        # of sclera baked into the eye corners)
+        S.paint(Fn(lambda Q, c=V3(c), r=er: np.maximum((r + 0.0007) - np.sqrt(((Q - c) ** 2).sum(1)), np.sqrt(((Q - c) ** 2).sum(1)) - (r + 0.004)),
+                   V3(c) - (er + 0.005), V3(c) + (er + 0.005)), skin)   # a shell 0.7-4 mm off the eyeball
     for s in (-1, 1):
         pts = [(s * ex + s * dx, surf_y(S, s * ex + s * dx, H0 + ez + dz) + 0.0009, H0 + ez + dz) for dx, dz in ((-0.012, 0.0075), (-0.004, 0.0105), (0.005, 0.0105), (0.0125, 0.0068))]
         S.sub(Tube(pts, [0.0005, 0.0009, 0.0009, 0.0005]), 0.0018)
@@ -155,9 +160,13 @@ def hairline(P, front=0.072, side=0.03, burn=-0.015, back=-0.07):
     return Fn(f, (-0.2, -0.2, H0 - 0.12), (0.2, 0.2, H0 + 0.2))
 
 # ================================================================== hands, boots
-def hand(S, s, mat='skin', glove=0.0, nails=True):
+def hand(S, s, mat='skin', glove=0.0, nails=True, splay=8.0):
     g = 'AL' if s < 0 else 'AR'
-    W = V3((s * 0.252, 0.0, 1.035)); fw, nv, dn = V3((0, -1, 0)), V3((-s, 0, 0)), V3((0, 0, -1))
+    # the hand hangs splayed out by `splay` degrees about the wrist: straight down, the palm and curled fingers touched the
+    # hips, the sculpt fused hand and jacket, and the bridge stretched when the arms lifted
+    a = math.radians(splay)
+    W = V3((s * 0.252, 0.0, 1.035)); fw = V3((0, -1, 0))
+    nv, dn = V3((-s * math.cos(a), 0, -math.sin(a))), V3((s * math.sin(a), 0, -math.cos(a)))
     at = lambda a, b, c: W + a * fw + b * nv + c * dn
     gl = glove
     S.add(RCone(at(0, 0, -0.035), at(0, 0.0, 0.012), 0.027 + gl, 0.025 + gl, sq=(0.78, 1.0), side=(1, 0, 0)), mat, 0.01, g=g)  # wrist
@@ -310,8 +319,13 @@ def hank():
     jreg = U(I(Above(0.79), XIn(0.205)), I(Above(1.075), XOut(0.2)))
     jdisp = combine(noise_disp(0.0018, 8, 1.0), elbow_folds(0.003), gate(folds(None, 1.09, 0.035, 0.04, 0.0018, 9.0), XIn(0.2)))
     S.wear(UF, 0.011, 'jacket', jreg, k=0.004, kr=0.004, disp=jdisp)
+    # the jacket below the waist hangs on upper_form's drop, which carries no tag (so the trousers stay with the legs); without
+    # one its nearest tags were the hanging hands and forearms, and it stretched up with them. Skirt weights, down to the hem:
+    S.tag(I(RCone((0, 0.008, 0.97), (0, 0.012, 0.55), 0.166 * 1.14, 0.17 * 1.14, sq=(1.0, 0.72)), Above(0.78), Below(0.97)), 'SK')   # capped: the round top reached the cuffs
     # stand-up collar
     col = RCone((0, 0.008, 1.50), (0, 0.004, 1.65), 0.082, 0.075); S.add(I(Onion(col, 0.012), Below(1.65), Above(1.5), k=0.003), 'jacket', 0.006); S.tag(col, 'T')
+    # lining fills the collar up to 5 mm below the rim: an 8 mm groove between collar and neck baked dark skin onto the collar
+    S.add(I(col, Below(1.645), Above(1.5), k=0.003), 'jacket', 0.006)
     # reflective tape: two hoops round the body, two round each sleeve, braces over the shoulders
     for z0 in (1.0, 1.1): patch(S, UF, 0.0122, 'tape', I(slab(z0, z0 + 0.034), XIn(0.205)), disp=jdisp)
     for z0 in (1.15, 1.215): patch(S, UF, 0.0122, 'tape', I(slab(z0, z0 + 0.03), XOut(0.2)), disp=jdisp)
@@ -693,16 +707,27 @@ SURV = [(hank, colorize_hank, (0.16, 0.09, 0.035), ((-0.13, -0.17, 1.52), (0.13,
         (fenwick, colorize_fenwick, (0.16, 0.22, 0.28), ((-0.13, -0.17, 1.44), (0.13, 0.16, 1.97))),
         (tully, colorize_tully, (0.06, 0.12, 0.24), ((-0.17, -0.2, 1.52), (0.17, 0.19, 2.0)))]
 RIGID = ('hardhat', 'hair', 'brow', 'eye', 'decal', 'beard', 'cap', 'hat')
+def face_detail(eyes):
+    """1 over the front of the face (brows to chin, cheek to cheek), fading out over ~2 cm: the game mesh keeps more triangles there"""
+    c = np.mean([V3(e[0]) for e in eyes], 0) + V3((0, -0.011, -0.035))
+    def f(P):
+        q = (P - c) / np.array((0.06, 0.045, 0.06), F32); return np.clip((1.3 - np.sqrt((q ** 2).sum(1))) / 0.3, 0, 1)
+    return f
 if __name__ == '__main__' and not os.environ.get('SURV_NOMAIN'):
   build, colorize, iris, headbox = SURV[V]
   S, eyes, P = build(); BROWS[:] = P['brow_pts']
   tag = f'survivor_{V}'
   FINE = [headbox, ((-0.33, -0.11, 0.78), (-0.17, 0.08, 1.1)), ((0.17, -0.11, 0.78), (0.33, 0.08, 1.1))]
   BODY = ((-0.42, -0.3, -0.02), (0.42, 0.25, 2.0))
-  if not QUICK:
+  if '--reskin' in argv:   # skin weights + export again from the saved .blend (no bake)
+    C.reskin(tag, S, OUT, os.path.join(ROOT, 'public', 'models', 'characters', f'{tag}.glb'), rigid_mats=RIGID)
+  elif '--rebake' in argv:   # bake + export again from the saved .blend (no remeshing)
+    C.rebake(tag, S, OUT, os.path.join(ROOT, 'public', 'models', 'characters', f'{tag}.glb'), size=opt('--size', 2048),
+             samples=opt('--samples', 16), rigid_mats=RIGID, iris=iris, colorize=colorize, eyes=eyes)
+  elif not QUICK:
     glb = os.path.join(ROOT, 'public', 'models', 'characters', f'{tag}.glb')
     C.build(tag, S, colorize, glb, OUT, FINE, BODY, tris=opt('--tris', 36000), size=opt('--size', 2048), samples=opt('--samples', 16),
-            rigid_mats=RIGID, iris=iris, eyes=eyes)
+            rigid_mats=RIGID, iris=iris, eyes=eyes, detail=face_detail(eyes))
   if QUICK:
     o = C.build(tag, S, colorize, None, OUT, [headbox], ((-0.42, -0.3, -0.02), (0.42, 0.25, 2.0)),
                 quick=QUICK, iris=iris, eyes=eyes)

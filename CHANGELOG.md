@@ -1,14 +1,18 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
-### Step 2: Hank's fixes, before the other three (2026-12-01, in progress)
-- Hank rebuilt with the mesher fix (10.7 min, Blender peak 3.74 GB, 36k tris, 3.8 MB). The renders showed three faults, now fixed in the script:
-  - **Eyes** (shared face code, so Mara, Fenwick and Tully get it too): they read hollow, too big and goggle-like. Smaller eyeball (radius 12.2 → 11.4 mm), a soft shallow socket no wider than the lids instead of a deep carve that left a trench round a proud eyeball dome, lids blended into the face, and an orbital fill round the lids. Checked with the fast head build.
-  - **Jacket hem notch**: at the hips the trousers were 1-2 cm wider than the jacket and showed through its sides. The jacket hips are now 1.14 wide; a probe confirms the trousers stay at least 5 mm inside everywhere at the hem.
-  - **Pale spots on the collar** (looked like holes): the bake casts from 12 mm outside the game mesh, and the silver braces ran 6 mm from the collar, so their colour baked onto it. The braces now keep 20 mm clear of the collar.
+### Step 2: Hank rebuilt with his fixes (2026-12-01)
+- `survivor_0.glb` (Hank) rebuilt and committed: 36k tris, 3.8 MB (2.5 MB compressed). Full build 11.4 min, Blender peak 3.6 GB. Renders in `tools/blender/survivors/renders/hank_*.png`; in the game he loads dressed with no errors. Fixes, most of them shared so Mara, Fenwick and Tully get them:
+  - **Eyes** (shared face code): they read hollow, too big and goggle-like. Smaller eyeball (radius 12.2 → 11.4 mm), a soft shallow socket no wider than the lids instead of a deep carve that left a trench round a proud eyeball dome, lids blended into the face, an orbital fill round the lids, and a skin-coloured shell over the lid fillet (the eyeball material had crept onto it as glossy crescents at the inner corners). A faint bright arc along the upper lid remains in close-ups; it comes from the normal map.
+  - **Face detail** (shared): decimation now keeps about 2.5 times as many vertices on the face (Hank: 496 → 1224). The weight that does it is searched per build, since Blender's collapse decimation is very sensitive to it.
+  - **Jacket hem notch**: the trousers were 1-2 cm wider than the jacket at the hips and showed through its sides. Jacket hips now 1.14; probed: no poke-through.
+  - **Dark spots on the collar** (looked like holes): bake rays at the collar rim dipped into an 8 mm groove between collar and neck and baked neck skin onto the collar. A lining fills the groove (found by casting camera rays at the spots). The braces also moved clear of the collar.
+  - **Bake cage** (shared): rays now cast from 5 mm outside the game mesh (was 12 mm), searching 12 mm, so nearby parts don't bake onto thin shells. The game mesh sits at most 2.8 mm inside the sculpt.
+  - **Strands from the hands to the hips when the arms lift** (shared skinning fix): nearest-part weighting gave the jacket hem hand weight (bat wings) and then gave the inner cuff hip weight. Below the waist (z 1.2) the sculpt leaves air between arm and body, so each connected piece of the game mesh there now follows one arm or the body, never both. The hands also hang 8° out from the hips (they touched the jacket).
   - Cuffs on Mara, Fenwick and Tully: each side gets its own cuff (`XSide`); before, both cuffs landed on each side.
   - `render_survivor.py` makes its paths absolute (relative paths rendered nowhere without an error).
-- The full rebuild with these fixes was stopped during the bake by Claude Code's low-memory guard (other apps open). Not rebuilt yet; the GLB on disk is from before the fixes and stays uncommitted.
+- New build modes: `--rebake` (bake and export again from the saved .blend, ~5 min) and `--reskin` (weights and export only, seconds).
+- The first rebuild was stopped by Claude Code's low-memory guard while other apps were open; with Discord, ChatGPT, Epic and Edge closed it ran with 3.8 GB to spare.
 
 ### Step 1: survivor pipeline, game hookup, revive (2026-12-01)
 - **New Blender pipeline** (`tools/blender/charlib.py`, `make_survivors.py`): each survivor is sculpted as signed-distance "clay" (head and hands at 1 mm, body at 2 mm), meshed with OpenVDB, baked onto a ~36k-triangle game mesh (colour, roughness/metal, normal, AO), skinned to the game's humanoid joints and exported to `public/models/characters/survivor_<slot>.glb`. `render_survivor.py` renders a built GLB for review.

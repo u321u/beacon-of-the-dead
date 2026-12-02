@@ -10,25 +10,29 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 - **One Blender process at a time, and nothing else heavy while it runs** (no vite build, no browser). Files stay LF.
   `tools/` is in `.git/info/exclude`, so use `git add -f`.
 
-## Status (2026-12-01, late)
+## Status (2026-12-01)
 | Slot | Survivor | State |
 |---|---|---|
-| 0 | Hank Duarte | Script fixed (eyes, hem, collar). **Full rebuild not finished**: it was stopped twice for low system memory. `public/models/characters/survivor_0.glb` on disk is the build from before these fixes (uncommitted). |
-| 1 | Mara Quill | Not built. Cuff fix in the script. |
-| 2 | Old Fenwick | Not built. Cuff fix in the script. |
-| 3 | Tully Roe | Not built. Cuff fix in the script. |
+| 0 | Hank Duarte | **Built and committed** with all fixes below. |
+| 1 | Mara Quill | Not built. |
+| 2 | Old Fenwick | Not built. |
+| 3 | Tully Roe | Not built. |
 
-Next: rebuild Hank, check renders + game, commit the GLB; then Mara, Fenwick, Tully, one at a time, same loop.
+Next: Mara, Fenwick, Tully, one at a time: probe for poke-through (pitfall 1), build, render, game check, commit.
+After all four: two menu fixes Manny approved ("Yes, after survivors"): Esc closes the Test Controller screen like Back and
+returns focus to the Test Controller button; Settings shows a brief "Saved" next to a setting (e.g. Quality) when it changes.
 
 ## Build one survivor
 ```
 "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python tools/blender/make_survivors.py -- <0-3>
 ```
-- About 11 min. Blender peaks at ~3.7 GB (meshing 1 mm head + hands, 2 mm body, then the bake; the AO bake alone is ~3 min).
-  It needs roughly 4 GB free; close Discord/ChatGPT/Epic/browser windows first. The last run was killed by Claude Code's
+- About 11 min. Blender peaks at ~3.6 GB (meshing 1 mm head + hands, 2 mm body, then the bake; the AO bake alone is ~3 min).
+  It needs roughly 4.5 GB free; close Discord/ChatGPT/Epic/browser windows first. A run was once killed by Claude Code's
   low-memory reaper during the bake while other apps were open.
-- A memory-watching wrapper (samples Blender's peak, stops it below 0.6 GB free) was used this session; it lives in the session
-  scratchpad, so rewrite it if needed: Start-Process blender, poll `WorkingSet64` and `Win32_OperatingSystem.FreePhysicalMemory`.
+- A memory-watching wrapper was used: refuse to start below 4.5 GB free, stop Blender below 1.0 GB free, log Blender's peak.
+  It lives in the session scratchpad, so rewrite it if needed: Start-Process blender, poll `WorkingSet64` and
+  `Win32_OperatingSystem.FreePhysicalMemory` every 2 s.
+- `--rebake`: bake + export again from the saved .blend (~5 min, no remeshing). `--reskin`: skin weights + export only (seconds).
 - Output: `public/models/characters/survivor_<n>.glb` plus `tools/blender/survivors/survivor_<n>.blend` and the baked webp maps.
 - **Fast face check** (~1.7 min, head only, no bake): add `--quick head --out <dir>`; `--quick body` for a 4 mm body preview.
 
@@ -42,16 +46,22 @@ Writes `<name>_body/back/face/face34.png` (~20 s). (Paths are made absolute now;
 1. **Inner layers poking through.** At the hips, Hank's trousers were 1-2 cm wider than the jacket, which showed as a notch at the
    jacket's sides. Fixed with `upper_form(..., hips=1.14)`. Coats (Mara, Fenwick) and Tully's sweater under the waders can do the same.
    Check before building: rays from outside round the middle report the outermost material per height (probe below).
-2. **Bake cage picks up nearby parts.** `bake()` casts from 12 mm outside the game mesh (`cage_extrusion 0.012`). A differently
-   coloured part within ~12 mm *outside* a thin shell bakes onto it: Hank's silver braces passed 6 mm from the collar and left pale
-   spots with dark rims that looked like holes. Fixed by keeping the braces clear (`neckclear` 0.108, braces at x ±0.10).
-   Watch Mara's scarf, Fenwick's beard and lapels, Tully's bib edge and braces.
+2. **Bake picks up nearby parts and grooves.** `bake()` now casts from 5 mm outside the game mesh (`BAKE_CAGE`, was 12 mm) over
+   12 mm (`BAKE_RAY`). Hank's collar showed dark spots like holes: rays at the rim dipped into an 8 mm collar-neck groove and baked
+   neck skin. Fixed by a lining that fills the groove. To find such faults, cast rays from the render camera at the bad pixels and
+   list the surfaces hit (probe idea below). Watch Mara's scarf, Fenwick's beard and lapels, Tully's bib edge and braces.
 3. **Eyes** (shared `head()`, fixed for everyone): eyeball radius 0.0114 (was 0.0122); the socket carve is a soft shallow hollow no
    wider than the lids (the old one left a trench round a proud eyeball dome = goggle look); lids blend with k 0.0038; an orbital
    fill ellipsoid smooths the lids into brow and cheek.
+   A shell of skin paint 0.7-4 mm off the eyeball stops the eye material creeping onto the lid fillet. Face detail: decimation
+   keeps ~2.5x the face vertices, with its weight bisected per build (log line `face detail: ...`).
 4. Cuff patches use `XSide(sx, 0.2)` per side (the old `XOut` put both cuffs on each side).
+5. **Arms tearing strands off the body.** Below z 1.2 each connected piece of the game mesh follows one arm or the body
+   (`skin_weights`, log line `skin split below z 1.2: N pieces, 2 on the arms`). This needs air between a hanging forearm and
+   the body in the sculpt; Hank has >= 11 mm. If a survivor's log shows fewer than 2 arm pieces, the arm is fused to the body:
+   splay the hands (`hand(..., splay=)`) or slim the coat there. In the game, check the front shot (arms raised) for strands.
 
-Probe for pitfall 1 (rewrite into a scratch file if gone): with `SURV_NOMAIN=1`, import `make_survivors as M`,
+Probes (rewrite into scratch files if gone). Pitfall 1 (rewrite into a scratch file if gone): with `SURV_NOMAIN=1`, import `make_survivors as M`,
 `S, eyes, P = M.SURV[slot][0]()`, cast rays inward at each height, `S.eval(Q)` for the first hit, `S.eval(hit, mats=True)` for its
 material, and print the counts per height (`M.MAT.names`).
 
