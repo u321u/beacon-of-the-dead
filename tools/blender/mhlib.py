@@ -22,16 +22,16 @@ def target(nv, name):
         if len(p) == 4 and not ln.startswith('#'): T[int(p[0])] = [float(x) for x in p[1:]]
     return T
 
-def morph(V, race, age, muscle, weight):
+def morph(V, race, age, muscle, weight, sex='male'):
     """race: {'caucasian': w, 'african': w}; age: {'young': w, 'old': w}; muscle: {'averagemuscle': w, 'maxmuscle': w};
-    weight: {'averageweight': w, 'maxweight': w} (male only; MakeHuman's macro blending)"""
+    weight: {'averageweight': w, 'maxweight': w}; sex 'male' or 'female' (MakeHuman's macro blending at gender 1 or 0)"""
     M = V.copy()
     for r, rw in race.items():
-        for a, aw in age.items(): M += rw * aw * target(len(V), f'{r}-male-{a}')
+        for a, aw in age.items(): M += rw * aw * target(len(V), f'{r}-{sex}-{a}')
     for a, aw in age.items():
         for m, mw in muscle.items():
             for w, ww in weight.items():
-                if a and m and w: M += aw * mw * ww * target(len(V), f'universal-male-{a}-{m}-{w}')
+                if a and m and w: M += aw * mw * ww * target(len(V), f'universal-{sex}-{a}-{m}-{w}')
     return M
 
 def to_blender(M):

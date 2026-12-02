@@ -466,7 +466,7 @@ def tuck(trous, boots, btop, T):
     gone = [f for f in bm.faces if all(v.co.z < btop - 0.02 for v in f.verts)]; bmesh.ops.delete(bm, geom=gone, context='FACES_ONLY')
     bm.to_mesh(trous.data); bm.free(); log('trousers tucked into the boots: %d vertices drawn in, %d faces cut' % (moved, len(gone)))
 
-def lengthen_coat(coat, w, Pw, bi, body):
+def lengthen_coat(coat, w, Pw, bi, body, z_end=0.40, ragged=True, flare=0.006):
     """casualsuit05's jacket grown into a lab coat: its hem extruded in rows down to below the knee, flaring a little and kept
     clear of the legs, the last rows torn into ragged strips. Skirt vertices ride the hips, more the thigh on their side lower down."""
     bm = bmesh.new(); bm.from_mesh(coat.data)
@@ -475,7 +475,7 @@ def lengthen_coat(coat, w, Pw, bi, body):
     hem = [e for e in bm.edges if e.is_boundary and all(v.co.z < zmin + 0.07 for v in e.verts)]
     hv = {v for e in hem for v in e.verts}; cy = float(np.mean([v.co.y for v in hv]))
     legs = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
-    z_end, R = 0.40, 22
+    R = 22
     bmesh.ops.subdivide_edges(bm, edges=hem, cuts=2)   # finer round the hem, for folds
     hem = [e for e in bm.edges if e.is_boundary and all(v.co.z < zmin + 0.07 for v in e.verts)]; cur = hem
     newverts = []
@@ -486,18 +486,18 @@ def lengthen_coat(coat, w, Pw, bi, body):
             radial = Vector((v.co.x, v.co.y - cy, 0)); rl = radial.length; radial = radial / max(rl, 1e-6)
             zt = v.co.z - (v.co.z - z_end) / (R - r + 1)
             th = math.atan2(v.co.y - cy, v.co.x); fold = 0.011 * (r / R) * math.sin(th * 15 + 0.8 * math.sin(th * 4))   # hanging folds deepen down the skirt
-            co = Vector((v.co.x, v.co.y, zt)) + radial * (0.006 + fold / (R - r + 1))
+            co = Vector((v.co.x, v.co.y, zt)) + radial * (flare + fold / (R - r + 1))
             loc, nor, _, dist = legs.find_nearest(co)
             if loc is not None and dist < 0.045: co = co + radial * (0.045 - dist)
             v.co = co; v[skirt] = 1.0; v[row] = r; newverts.append(v)
         cur = [x for x in g['geom'] if isinstance(x, bmesh.types.BMEdge) and all(vv in nv for vv in x.verts)]
     # ragged hem: the last rows vary in length and split into strips
-    for v in newverts:
+    for v in (newverts if ragged else []):
         th = math.atan2(v.co.y - cy, v.co.x)
         if v[row] >= R - 3: v.co.z += 0.035 * math.sin(th * 23.0 + 1.3) + 0.025 * math.sin(th * 51.0) + (0.02 if v[row] == R else 0.0) * math.sin(th * 9)
     kill = []
     for f in bm.faces:
-        if all(v[row] >= R - 5 for v in f.verts):
+        if ragged and all(v[row] >= R - 5 for v in f.verts):
             th = math.atan2(f.calc_center_median().y - cy, f.calc_center_median().x)
             if (int((th + math.pi) * 15) * 2654435761) % 7 < 2: kill.append(f)
     bmesh.ops.delete(bm, geom=kill, context='FACES_ONLY')
@@ -709,4 +709,5 @@ def main():
     K.finish(low, maps, hi)
     log('rendered', K.render(os.path.join(OUT, TAG + '_mh'), ('body', 'back', 'face', 'face34')))
 
-main()
+if __name__ == '__main__':   # make_mara_mh.py imports this file for its helpers
+    main()

@@ -14,7 +14,7 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 | Slot | Survivor | State |
 |---|---|---|
 | 0 | Hank Duarte | **Rebuilt on the CC0 MakeHuman body** (`make_hank_mh.py`, step 8). The old build script stays for reference. |
-| 1 | Mara Quill | **Built and committed** (neck, collar, scarf, face, belt, coat skirt fixes). Jaw a bit heavy in close-ups. |
+| 1 | Mara Quill | **Rebuilt on the CC0 MakeHuman body** (`make_mara_mh.py`, step 10). |
 | 2 | Old Fenwick | **Built and committed**, half man, half swamp (Manny, 2026-12-02; name stays "Old Fenwick"). |
 | 3 | Tully Roe | **Built and committed** (sweater kept above z 1.12 under the waders; hat brim fixed). |
 | 4 | Doc Halloran (placeholder name) | **New: the mad scientist**, on the MakeHuman body (`make_scientist.py`, step 9). Worn by lobby pick only. |
@@ -46,7 +46,13 @@ No flask on his belt: his rest-pose hand hangs by the hip and baked its glow ont
 Compare sheets: `tools/blender/survivors/compare/scientist_*.jpg`. In game (animtest, survivor 4): all poses fine, no errors.
 In co-op he is worn only by picking him in the lobby's new Survivor list ("By slot" keeps the old slot -> survivor mapping).
 
-**Next:** Mara, Old Fenwick and Tully rebuilt the same way as Hank, and a check of the other Blender work. Open for Manny: the
+**Mara rebuilt (2026-12-02, CHANGELOG step 10).** `tools/blender/make_mara_mh.py` imports make_hank_mh.py and make_scientist.py
+(whose `main()` is now guarded so it can be imported). Female morph via `mhlib.morph(..., sex='female')`. Her hair: strands for
+close renders; for the game it is painted into the skin shader (`cphi`/`pol` comb coordinates round the bun's axis, `hedge`
+mask), since a lifted shell z-fought the scalp in the bake. `--shell 1` with `--stage look` previews the game's hair.
+Extra views for head checks: `--views headside,headback`. Compare sheets: `compare/mara_before_after_*.jpg`.
+
+**Next:** Old Fenwick and Tully rebuilt the same way as Hank, and a check of the other Blender work. Open for Manny: the
 scientist's name ("Doc Halloran" is a placeholder) and whether he should replace a slot default instead of being pick-only. MPFB2 still waits for Manny's yes.
 Blender MCP (`ahujasid/mcp-for-blender` 2.4.1) is installed: add-on in Blender's user add-ons (auto-starts its server on port
 9876 when Blender's window opens; headless builds use `--factory-startup` and are unaffected), registered in Claude Code's user

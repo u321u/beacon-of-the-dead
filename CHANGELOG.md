@@ -1,6 +1,20 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 10: Mara rebuilt on the MakeHuman body (2026-12-02, Manny: upgrade all four bodies, "extremely detailed")
+- `tools/blender/make_mara_mh.py` (~4 min full, ~25 s `--stage look`), using Hank's pipeline and the scientist's garment
+  helpers: the CC0 MakeHuman body morphed young female (`mhlib.morph(..., sex='female')`, female macro targets added),
+  shoulders brought in from Hank's docker build, green eyes, lashes, freckles and wind-reddened cheeks.
+- She wears casualsuit05's jacket grown into a teal oilskin coat to below the knee (`lengthen_coat` now takes length, flare and
+  a plain hem), with a double row of brass buttons, a leather belt with a brass buckle, a cream undershirt, charcoal trousers
+  tucked into laced brown boots with brass eyelets, and a red knit scarf: two soft rolls round the neck (kept clear of the coat
+  collar, raised at the back) and two fringed tails that hang straight off her chest.
+- Hair: ~5,200 strands combed back along the head into a bun wound as a twisted rope coil (~700 strands) over a domed core.
+  The game shows the same hair painted on the scalp, streaked along each strand's path to the bun, plus the coil-textured
+  bun core (a separate hair shell fought the scalp in the bake and was dropped).
+- `public/models/characters/survivor_1.glb`: 41.6k triangles, 4.5 MB. In game (animtest, slot 1): every pose fine, no errors.
+  Before/after sheets: `tools/blender/survivors/compare/mara_before_after_{body,back,face,face34}.jpg` (old | new high | new game).
+
 ### Step 9: a new survivor, the mad scientist (2026-12-02, Manny: "make a remake of him in Blender ... to add to the game")
 - Built from Manny's reference on the CC0 MakeHuman body (`tools/blender/make_scientist.py`): an old, lean man with wild grey-white
   frizzy hair, brass goggles with green lenses on his forehead, a cord necklace, a filthy open lab coat to below the knee (ragged
