@@ -1,6 +1,17 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 14: the scientist's game hair and coat fixed (2026-12-02, same check)
+- His game hair (the remeshed hair volume) looked like crumpled paper, with a blocky smear by his left cheek, and spread over his
+  cheeks; the lengthened coat flared out behind like a tutu (6 mm per row over 22 rows). Fixes in `make_scientist.py`:
+  - the volume is remeshed coarser and smoothed harder (voxel 11 mm, 20 passes) and slimmed beside the face;
+  - `game_mesh` (make_hank_mh.py) takes optional `more_detail` and `more_fine`, so the mane keeps triangles (the 12 mm bake
+    rays reach it: no facets) and gets the face's texel boost; and `angle` for the unwrap (charlib `unwrap(..., angle)`),
+    78 degrees for him, as the mane and tatters split into specks at 62. Other survivors are unchanged (defaults);
+  - the coat hangs nearly straight (`flare=0.0015`) with shorter tatters (`ragged=0.6`).
+- `--game 1` with `--stage look` previews the game's hair. `public/models/characters/survivor_4.glb`: 45.0k triangles,
+  5.8 MB. In game (animtest, slot 4): every pose fine, no errors.
+
 ### Step 13: Hank weathered to match the others (2026-12-02, Manny: check the other Blender work and upgrade where warranted)
 - Next to the rebuilt three, Hank looked brand new. `make_hank_mh.py`: the overalls get denim faded at the knees, grime,
   grease smears (glossier) and mud up the cuffs, and the reflective tape is dulled; the helmet (`hat_mat`) gets dirt and

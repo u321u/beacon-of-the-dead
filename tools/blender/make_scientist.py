@@ -282,7 +282,7 @@ def build_high():
     trous, wtr = part_obj('hi_trousers', 'suit3', trous_ids, mt.m); solidify(trous, 0.002); hi.append((trous, wtr))
     # coat
     coat, wco = part_obj('hi_coat', 'suit5', coat_ids, None)
-    wco = lengthen_coat(coat, wco, Pw, bi, body)
+    wco = lengthen_coat(coat, wco, Pw, bi, body, ragged=0.6, flare=0.0015)   # hangs nearly straight; shorter tatters
     open_coat(coat, under_bvh := bvh_of(np.concatenate([coords(body), coords(shirt), coords(trous)]), [list(p.vertices) for p in body.data.polygons] +
               [[v + len(body.data.vertices) for v in p.vertices] for p in shirt.data.polygons] +
               [[v + len(body.data.vertices) + len(shirt.data.vertices) for v in p.vertices] for p in trous.data.polygons]))
@@ -643,7 +643,8 @@ def grow_hair(body, scalp, eye, obstacles):
             d = (d + Vector((0, 0, -grav)) + Vector(RNG.normal(0, 0.12, 3))).normalized()
             pts.append(collide(pts[-1] + d * L / seg))
         guides.append(pts)
-        tube(mass, pts, 0.015, 0.007, 6)   # about as wide as the strands fan out
+        near = float(sm(0.03, -0.01, rel.y)) * float(sm(0.13, 0.09, abs(rel.x)))   # beside the face: a slimmer volume, off the cheek
+        tube(mass, pts, 0.017 * (1 - 0.5 * near), 0.008 * (1 - 0.5 * near), 6)   # about as wide as the strands fan out
         for c in range(22):
             fly = RNG.uniform() < 0.12
             o0 = Vector(RNG.normal(0, 0.004, 3)); u = Vector(RNG.normal(0, 1, 3)).normalized(); lk = RNG.uniform(0.65, 1.05)
@@ -663,9 +664,9 @@ def grow_hair(body, scalp, eye, obstacles):
     M.finish(col, 0.42); o.data.materials.append(M.m)
     # the volume: guide tubes remeshed into one smooth mass, decimated, pulled in a little under the strands
     mo = mesh_from_bm('hair_mass_src', mass, None)
-    r = mo.modifiers.new('rm', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = 0.009
-    s_ = mo.modifiers.new('sm', 'SMOOTH'); s_.factor = 0.8; s_.iterations = 8
-    dm = mo.modifiers.new('dec', 'DECIMATE'); dm.ratio = 0.3
+    r = mo.modifiers.new('rm', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = 0.011   # coarse and well smoothed, so the game
+    s_ = mo.modifiers.new('sm', 'SMOOTH'); s_.factor = 0.9; s_.iterations = 20         # mesh can keep its shape and bake clean
+    dm = mo.modifiers.new('dec', 'DECIMATE'); dm.ratio = 0.25
     hm = K.applied_copy(mo); bpy.data.objects.remove(mo); hm.name = 'hi_hairmass'
     hm.visible_camera = False   # in renders it only shades the strands; the game's hair is this volume with the strands baked on
     hm.data.polygons.foreach_set('use_smooth', np.ones(len(hm.data.polygons), bool))
@@ -700,11 +701,15 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(OUT, exist_ok=True)
     hi, TJ = build_high()
+    if K.arg('--game', ''): bpy.data.objects['hi_hair'].hide_render = True; bpy.data.objects['hi_hairmass'].visible_camera = True   # preview the game's hair
     if STAGE == 'look':
         log('rendered', render_showcase(os.path.join(OUT, 'sci_look'), hi)); return
     log('rendered', render_showcase(os.path.join(OUT, 'sci_high'), hi))
     bpy.data.objects['hi_hairmass'].visible_camera = True
-    low = K.game_mesh([x for x in hi if x[0].name != 'hi_hair'], TJ, int(K.arg('--tris', 50000)))
+    def hair_detail(P, hx):   # the mane round the head: enough triangles that the bake rays reach the volume (no facets)
+        q = (P - hx - np.array((0, 0.04, -0.03))) / np.array((0.2, 0.19, 0.24)); return 0.8 * np.clip((1.15 - np.sqrt((q ** 2).sum(1))) / 0.3, 0, 1)
+    low = K.game_mesh([x for x in hi if x[0].name != 'hi_hair'], TJ, int(K.arg('--tris', 50000)), hair_detail,
+                      [lambda hx: ((-0.24, hx[1] - 0.12, hx[2] - 0.3), (0.24, hx[1] + 0.26, hx[2] + 0.2))], angle=float(K.arg('--angle', 78)))   # wider: the mane and tatters split into specks at 62
     maps = K.bake_all(low, [o for o, _ in hi if o.name != 'hi_hair'],   # fine strands bake as specks: the volume's own streaks instead
                         int(K.arg('--size', 2048)), int(K.arg('--samples', 16)), glow=('vial',))
     K.finish(low, maps, hi)

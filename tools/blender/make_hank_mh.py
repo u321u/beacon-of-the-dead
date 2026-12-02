@@ -361,7 +361,8 @@ def applied_copy(o):
     dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
     x = bpy.data.objects.new(o.name + '_c', me); bpy.context.scene.collection.objects.link(x); return x
 
-def game_mesh(hi, T, tris):
+def game_mesh(hi, T, tris, more_detail=None, more_fine=(), angle=62):
+    """more_detail(P, hx)->0..1 keeps more triangles there (beside the face's own); more_fine adds boxes that get the face's texel boost"""
     import charlib as C
     parts = [applied_copy(o) for o, _ in hi]
     for p in parts:
@@ -372,14 +373,15 @@ def game_mesh(hi, T, tris):
     bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join(); src = parts[0]; src.name = 'joined'
     eye = (T['l-eye'] + T['r-eye']) / 2 + np.array([0, -0.01, -0.03])
     def detail(P):
-        q = (P - eye) / np.array((0.075, 0.07, 0.085)); return np.clip((1.3 - np.sqrt((q ** 2).sum(1))) / 0.3, 0, 1)
+        q = (P - eye) / np.array((0.075, 0.07, 0.085)); d = np.clip((1.3 - np.sqrt((q ** 2).sum(1))) / 0.3, 0, 1)
+        return d if more_detail is None else np.maximum(d, more_detail(P, (T['l-eye'] + T['r-eye']) / 2))
     me = C.decimate(src, tris, detail); low = bpy.data.objects.new('survivor', me); bpy.context.scene.collection.objects.link(low)
     bpy.data.objects.remove(src)
     me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
     hx = (T['l-eye'] + T['r-eye']) / 2
     fine = [((-0.13, hx[1] - 0.14, hx[2] - 0.2), (0.13, hx[1] + 0.16, hx[2] + 0.06)),
-            ((-0.33, -0.12, 0.8), (-0.18, 0.1, 1.07)), ((0.18, -0.12, 0.8), (0.33, 0.1, 1.07))]
-    C.unwrap(low, fine, boost=2.2)
+            ((-0.33, -0.12, 0.8), (-0.18, 0.1, 1.07)), ((0.18, -0.12, 0.8), (0.33, 0.1, 1.07))] + [b(hx) for b in more_fine]
+    C.unwrap(low, fine, boost=2.2, angle=angle)
     log('game mesh: %d tris' % sum(len(p.vertices) - 2 for p in me.polygons))
     return low
 

@@ -593,7 +593,7 @@ def eye_attr(o, eyes):
 def preview_mat(o, iris):
     mt, s = bake_material(iris); o.data.materials.clear(); o.data.materials.append(mt)
 
-def unwrap(low, fine_boxes, boost=1.9):
+def unwrap(low, fine_boxes, boost=1.9, angle=62):
     me = low.data; c = np.zeros(len(me.polygons) * 3, F32); me.polygons.foreach_get('center', c); c = c.reshape(-1, 3)
     fine = np.any([in_box(c, a, b) for a, b in fine_boxes], 0)
     bpy.ops.object.select_all(action='DESELECT'); low.select_set(True); bpy.context.view_layer.objects.active = low
@@ -601,7 +601,7 @@ def unwrap(low, fine_boxes, boost=1.9):
     me.uv_layers.new(name='UVMap')
     for grp in (fine, ~fine):
         me.polygons.foreach_set('select', grp)
-        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=0.002, area_weight=0.0, scale_to_bounds=False)
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.smart_project(angle_limit=math.radians(angle), island_margin=0.002, area_weight=0.0, scale_to_bounds=False)
         bpy.ops.object.mode_set(mode='OBJECT')
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
