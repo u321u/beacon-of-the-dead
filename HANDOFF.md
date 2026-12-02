@@ -14,11 +14,11 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 | Slot | Survivor | State |
 |---|---|---|
 | 0 | Hank Duarte | **Built and committed** with all fixes below. |
-| 1 | Mara Quill | Script fixed (neck, collar, scarf, face, belt, coat skirt); probes clean. **Full build not finished**: stopped by Claude Code's low-memory guard at the bake. `survivor_1.glb` on disk is a bad build (coat missing): don't commit it. |
+| 1 | Mara Quill | **Built and committed** (neck, collar, scarf, face, belt, coat skirt fixes). Jaw a bit heavy in close-ups. |
 | 2 | Old Fenwick | **Redesigned as half man, half swamp** (Manny, 2026-12-02; name stays "Old Fenwick"). Code written, not yet run: probe, quick head, then full build. |
 | 3 | Tully Roe | Not built. |
 
-Next: rebuild Mara (`build.ps1 -Slot 1` or the plain command), then Fenwick, Tully, one at a time: probe for poke-through (pitfall 1), build, render, game check, commit.
+Next: Fenwick, then Tully, one at a time: probe for poke-through (pitfall 1), build, render, game check, commit.
 After all four: two menu fixes Manny approved ("Yes, after survivors"): Esc closes the Test Controller screen like Back and
 returns focus to the Test Controller button; Settings shows a brief "Saved" next to a setting (e.g. Quality) when it changes.
 
