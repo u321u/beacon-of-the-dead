@@ -19,7 +19,19 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 | 3 | Tully Roe | **Built and committed** (sweater kept above z 1.12 under the waders; hat brim fixed). |
 
 All four survivors are built and committed, and the two menu fixes Manny approved are done (CHANGELOG step 5).
+The revive was reworked for smoothness (IK hands on collar and cheek, CHANGELOG step 6).
 Nothing is merged or deployed: merging `characters` into master and going live waits for Manny.
+
+**Next (Manny, 2026-12-02): rebuild Hank on a real sculpted human base, showcase quality.** Manny found the code-sculpted
+survivors lumpy and low on detail. blender.org's Human Base Meshes pack is blocked to automated downloads. The CC0 MakeHuman
+base mesh and its macro morph targets are downloaded from GitHub into `tools/assets_src/makehuman/` (not committed; license
+text alongside): 13.4k-quad body with a real face, hands and feet; morphed to a ~45-year-old strong male it renders cleanly
+(scratchpad test `mh_test.py`). Still to do: eyes (separate MakeHuman asset), skin texture, fitting his outfit as shells over
+the body, fitting the game's joint positions (the base stands in an A-pose and is 1.75 m), stubble, then the usual bake/skin/export.
+MPFB2 (MakeHuman for Blender, GPL code, CC0 output) would supply eyes, skins and a rig; installing it waits for Manny's yes.
+Blender MCP (`ahujasid/mcp-for-blender` 2.4.1) is installed: add-on in Blender's user add-ons (auto-starts its server on port
+9876 when Blender's window opens; headless builds use `--factory-startup` and are unaffected), registered in Claude Code's user
+config as `blender` with `DISABLE_TELEMETRY=true`; its paid and third-party integrations are off.
 
 ## Build one survivor
 ```
