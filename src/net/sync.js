@@ -17,7 +17,7 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const arr = (v) => [r2(v.x), r2(v.y), r2(v.z)];
 const SPAWN_OFFSETS = [[0, 0], [1.6, 0.4], [-1.6, 0.4], [0, 1.8]];
 export const BLEED_OUT = 30;       // seconds a downed co-op player waits for a slap before bleeding out
-export const REVIVE_HOLD = 1.5;    // seconds holding Use to slap a teammate awake
+export const REVIVE_HOLD = 0.5;    // seconds holding Use before the reviver grabs a downed teammate (revive.js plays the rest)
 
 export class CoopSync {
   constructor(game, session) {
@@ -138,7 +138,7 @@ export class CoopSync {
     if (owner === this.g.player) { m.pl = this.pid; if (this.isHost) this.s.broadcast(m); else this.s.send(m); }
     else if (this.isHost && owner && owner.netId) { m.o = owner.netId; this.s.broadcast(m); }
   }
-  revive(R) { const m = { t: 'rv', tp: R.pid, by: this.pid }; if (this.isHost) this.s.broadcast(m); else this.s.send(m); R.slapT = 0; }
+  revive(R) { const m = { t: 'rv', tp: R.pid, by: this.pid }; if (this.isHost) this.s.broadcast(m); else this.s.send(m); }
   downed() { const m = { t: 'dn', by: this.pid }; if (this.isHost) this.s.broadcast(m); else this.s.send(m); }
 
   // ---------- incoming ----------
@@ -283,8 +283,11 @@ export class CoopSync {
   _revive(m, from) {
     const g = this.g; const by = this.isHost ? from : m.by;
     if (this.isHost) this.s.broadcast({ t: 'rv', tp: m.tp, by }, from);
-    if (m.tp === this.pid) { if (g.mode) g.mode.slapped(this.name(by)); }
-    else { const R = this.remotes.get(m.tp), S = this.remotes.get(by); if (S) S.slap(); if (R) g.audio.play('slap', { pos: R.pos, vol: 1, ref: 8 }); }
+    if (m.tp === this.pid) { if (g.mode) g.mode.slapped(this.name(by), by); }
+    else if (by !== this.pid) {   // two teammates elsewhere: watch it happen
+      const R = this.remotes.get(m.tp), S = this.remotes.get(by);
+      if (R && !R.reviving) R.startRevive('target', S || null); if (S && !S.reviving) S.startRevive('reviver', R || null);
+    }
   }
   _downed(m, from) {
     const by = this.isHost ? from : m.by; if (this.isHost) this.s.broadcast({ t: 'dn', by }, from);

@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { fabricTexture, metalTexture, redDotReticle, gunDetailNormals } from './textures.js';
 import { camoFor } from './progression.js';
+import { swing, smooth, clamp01 } from './net/revive.js';
 // knife swing timing and key poses for the free hand (position, rotation in the view-model's space)
 export const MELEE_T = 0.42, MELEE_HIT = 0.11;   // whole swing; when the blade connects (mid-slash)
 const MELEE_POSE = {
@@ -16,6 +17,13 @@ const SLAP_POSE = {
   wind: { p: [-0.42, -0.06, -0.3], r: [-0.15, 0.95, 1.35] },     // palm open, cocked out to the side
   hit: { p: [0.16, -0.1, -0.42], r: [0.05, -0.55, 1.2] },       // the flat of the hand through the middle
 };
+// pick-up-and-slap revive (net/revive.js timeline): reach down for the collar, haul up, then the three slaps
+const REVIVE_POSE = {
+  grab: { p: [-0.1, -0.31, -0.36], r: [0.55, 0.6, 0.25] },      // reaching forward and down, fingers hooked
+  pull: { p: [-0.08, -0.2, -0.37], r: [0.25, 0.55, 0.3] },      // fist in their collar, hauled up to chest height (roll kept low: the forearm stays out of the lens)
+};
+const _pose = { p: [0, 0, 0], r: [0, 0, 0] };
+function poseLerp(a, b, e, o) { for (let i = 0; i < 3; i++) { o.p[i] = a.p[i] + (b.p[i] - a.p[i]) * e; o.r[i] = a.r[i] + (b.r[i] - a.r[i]) * e; } return o; }
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -673,7 +681,7 @@ export class Viewmodel {
       spud: { r: [0.005, -0.1, 0.06, 0.35, 0.55, 0.15], l: [-0.02, -0.04, -0.32, 0.3, -0.7, -0.4] },
     };
     this.cur = null; this.hip = new THREE.Vector3(0.13, -0.135, -0.3);
-    this.state = { inject: 0, ads: 0, kick: 0, kickRot: 0, swap: 0, reload: 0, reloadDur: 1, sprint: 0, bobT: 0, swayX: 0, swayY: 0, melee: 0, throw: 0, pump: 0, slide: 0, land: 0, inspect: 0, slap: 0 };
+    this.state = { inject: 0, ads: 0, kick: 0, kickRot: 0, swap: 0, reload: 0, reloadDur: 1, sprint: 0, bobT: 0, swayX: 0, swayY: 0, melee: 0, throw: 0, pump: 0, slide: 0, land: 0, inspect: 0, slap: 0, rv: -1, rvRole: null, lower: 0 };
     this.root.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; } });
   }
   // (re)build every gun and the arms; preloadWeapons() calls it again once the GLB models have loaded
@@ -759,6 +767,9 @@ export class Viewmodel {
     const ry = s.sprint * 0.6 + s.swayX * 4 * (1 - s.ads);
     const rz = s.sprint * 0.25 + rl * 0.5 + s.slide * 0.35 + Math.sin(s.bobT * 0.5) * 0.01 * bobAmt;
     this.weaponPivot.rotation.set(rx, ry, rz);
+    // a revive in progress: the gun drops out of the way (both the reviver and the one being hauled up)
+    s.lower += ((s.rv >= 0 ? 1 : 0) - s.lower) * Math.min(1, dt * 7);
+    if (s.lower > 0.001) { this.weaponPivot.position.y -= 0.34 * s.lower; this.weaponPivot.position.x += 0.05 * s.lower; this.weaponPivot.rotation.x -= 0.6 * s.lower; }
     if (id === 'fish') { // Steve: a lazy idle wiggle, and on a slap a big limp flop that wobbles out
       s.flop = Math.max(0, (s.flop || 0) - dt * 1.8); const k = s.flop, u = 1 - k, t = performance.now() * 0.001;
       const whack = k > 0 ? Math.sin(Math.min(1, u / 0.25) * Math.PI * 0.5) * (u < 0.25 ? 1 : Math.max(0, 1 - (u - 0.25) / 0.3)) : 0;   // overhand swing down and back
@@ -773,7 +784,19 @@ export class Viewmodel {
     if (CAMO) { const t = performance.now() * 0.001; CAMO.emissiveMap.offset.y = (t * 0.08) % 1; CAMO_U.uTime.value = t; CAMO_U.uGlow.value.setHSL(0.5 + 0.06 * Math.sin(t * 0.6), 0.85, 0.55); }   // cyan drifting toward blue and back
     // free-hand actions (melee / grenade)
     const fh = this.lHandFree;
-    if (s.melee > 0) {
+    if (s.rv >= 0 && s.rvRole === 'reviver') {
+      const t = s.rv, P = SLAP_POSE, Q = REVIVE_POSE, o = _pose;
+      fh.visible = true; this.freeArm.visible = true; this.knife.visible = false; this.nade.visible = false; this.injector.visible = false;
+      if (t < 0.3) poseLerp(P.hidden, Q.grab, easeOutCubic(t / 0.3), o);
+      else if (t < 0.62) poseLerp(Q.grab, Q.pull, easeInOutCubic((t - 0.3) / 0.32), o);
+      else if (t < 0.86) poseLerp(Q.pull, P.wind, easeInOutCubic((t - 0.62) / 0.24), o);
+      else {
+        poseLerp(P.wind, P.hit, clamp01((swing(t) + 1) / 2.1), o);
+        const back = smooth(1.22, 1.3, t) * (1 - smooth(1.45, 1.58, t)); o.r[1] += 0.6 * back; o.r[2] -= 1.1 * back;   // the backhand leads with the knuckles
+        if (t > 2.0) poseLerp(o, P.hidden, easeInOutCubic(clamp01((t - 2.0) / 0.45)), o);
+      }
+      fh.position.set(o.p[0], o.p[1], o.p[2]); fh.rotation.set(o.r[0], o.r[1], o.r[2]);
+    } else if (s.melee > 0) {
       // knife: quick wind-up, fast slash in a clear arc, short hold on the follow-through, smooth return (0.42 s)
       s.melee = Math.max(0, s.melee - dt / MELEE_T); const k = 1 - s.melee;
       fh.visible = true; this.knife.visible = true; this.freeArm.visible = true; this.nade.visible = false;

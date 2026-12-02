@@ -54,6 +54,8 @@ function loadSettings() {
   try { return { ...def, ...JSON.parse(localStorage.getItem('duskline.settings') || '{}') }; } catch { return def; }
 }
 
+// the controls a co-op revive leaves dead for its 2.7 s (net/revive.js); menus and the scoreboard still work
+const LOCKED_INPUT = { lookX: 0, lookY: 0, rawDX: 0, rawDY: 0, moveX: 0, moveY: 0, fire: false, firePressed: false, aim: false, jump: false, sprint: false, crouch: false, crouchPressed: false, reload: false, use: false, swap: false, slot: -1, cycle: 0, melee: false, grenade: false, tactical: false, overdrive: false };
 export class Game {
   constructor() {
     this.settings = loadSettings();
@@ -479,6 +481,7 @@ export class Game {
   }
   _damagePlayer(amount, info) {
     const P = this.player; const g = this; if (!this.live) return;
+    if (P.invuln > 0) return;   // mid-revive (net/revive.js)
     // Blastproof: your own explosions (rockets, grenades, Spudbuster) can't hurt you
     if (P.perks && P.perks.has('blastproof') && info.kind === 'explosion' && (info.source === P || !info.source)) return;
     if (info.selfBlast && amount >= 12 && Math.random() < 0.5) this.keeper.say('selfblast');
@@ -790,6 +793,7 @@ export class Game {
   _play(dt, rawDt, A) {
     const P = this.player; this.gameTime += dt;
     for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; t.t -= dt; if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); } }
+    if (P.lockT > 0) { P.lockT -= dt; A = Object.assign({}, A, LOCKED_INPUT); }   // a co-op revive holds both players still
     this.lastA = A; if (A.use && this.zmap && this.zmap.nearest(P)) A.reload = false;
     if (P.alive) P.update(dt, A);
     if (this.stats && A.firePressed) this.stats.shots++;

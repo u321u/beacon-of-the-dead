@@ -6,6 +6,7 @@ import { LAYOUT } from '../maps/layouts.js';
 import { achieve, achieveRound } from '../steam.js';
 import { prog } from '../progression.js';
 import { BLEED_OUT, REVIVE_HOLD } from '../net/sync.js';
+import { RV, liftK, headJolt, slapsBetween, stagger, lerp, yawTo } from '../net/revive.js';
 import { Gull } from './gull.js';
 import { GhostShip, ghostRound } from '../maps/ghostship.js';
 
@@ -28,7 +29,7 @@ export class ZombiesMode {
     g.hud.setPoints(this.points); g.hud.setRound(0); this.questUpdate();
     g.audio.playMusic(this.ambientTrack());
     g.hud.message(LAYOUT.title, LAYOUT.intro, 3);
-    this.qDone = 0; prog.beginRun(g, LAYOUT.id); this.actor = null; this.replaying = false; this.reviveT = 0;
+    this.qDone = 0; prog.beginRun(g, LAYOUT.id); this.actor = null; this.replaying = false; this.reviveT = 0; this.rvSeq = null;
   }
   get auth() { const n = this.game.net; return !n || n.isHost; }   // this machine runs the world (solo, or the co-op host)
   get crew() { const n = this.game.net; return n ? n.count : 1; }
@@ -85,11 +86,14 @@ export class ZombiesMode {
     for (const k in this.timers) if (this.timers[k] > 0) { this.timers[k] -= dt; if (this.timers[k] <= 0) g.audio.ui('od_off', 0.7); }
     g.hud.powerTimers(Object.entries(this.timers).filter(([, v]) => v > 0).map(([k, v]) => ({ name: PU_NAMES[k], left: v })));
     // interaction prompt + use (a downed teammate in reach comes first: hold Use to slap them awake)
-    const up = P.alive && P.downed <= 0, mate = up && g.net ? this._downedMate(P) : null;
+    // a pick-up-and-slap revive in progress (on either end of it) owns the controls and the camera
+    if (this.rvSeq) this._reviveSeq(dt);
+    const up = P.alive && P.downed <= 0 && !this.rvSeq, mate = up && g.net ? this._downedMate(P) : null;
     if (mate) this._reviveInteract(mate, dt);
     else { if (this.reviveT) { this.reviveT = 0; g.team.revive(null, null); } this._interact(up ? this.map.nearest(P) : null, dt); }
     // downed: Second Wind gets back up on its own; in co-op the bleed-out timer runs until a teammate slaps you awake
-    if (P.downed > 0) { P.downed -= dt; if (P.downed <= 0) { if (P.coopDown) this._bleedOut(); else this._revive(); } }
+    // (it stops while they are hauling you up)
+    if (P.downed > 0 && !(this.rvSeq && this.rvSeq.role === 'target')) { P.downed -= dt; if (P.downed <= 0) { if (P.coopDown) this._bleedOut(); else this._revive(); } }
     this._gullUpdate(dt);
     if (g.ghostShip) { g.ghostShip.update(dt); if (g.ghostShip.gone) g.ghostShip = null; }
     if (!this.auth) { this._shadowLod(dt); this._gasUpdate(dt); this._musicCues(dt, this.aliveZ()); return; }   // joiner: the host runs rounds and spawns
@@ -295,27 +299,68 @@ export class ZombiesMode {
   }
   // ---------- co-op: slap revive ----------
   _downedMate(P) {
-    let best = null, bd = 1.9; for (const R of this.game.net.remotes.values()) { if (!R.downed || R.dead) continue; const d = Math.hypot(R.pos.x - P.pos.x, R.pos.z - P.pos.z); if (d < bd) { bd = d; best = R; } }
+    let best = null, bd = 1.9; for (const R of this.game.net.remotes.values()) { if (!R.downed || R.dead || R.reviving) continue; const d = Math.hypot(R.pos.x - P.pos.x, R.pos.z - P.pos.z); if (d < bd) { bd = d; best = R; } }
     return best;
   }
   _reviveInteract(R, dt) {
     const g = this.game, A = g.lastA || {}, P = g.player; const key = g.input.lastDevice === 'pad' ? 'X' : g.input.lastDevice === 'touch' ? 'USE' : 'E';
-    g.hud.prompt(`Hold <kbd>${key}</kbd> to slap <b>${R.name}</b> awake`);
+    g.hud.prompt(`Hold <kbd>${key}</kbd> to haul <b>${R.name}</b> up and slap them awake`);
     if (!A.use) { this.reviveT = 0; g.team.revive(null, null); return; }
     this.reviveT += dt; g.team.revive(R.name, Math.min(1, this.reviveT / REVIVE_HOLD));
     if (this.reviveT < REVIVE_HOLD) return;
-    this.reviveT = 0; g.team.revive(null, null); R.downed = 0;   // their own state message confirms it a moment later
-    g.vm.state.slap = 1; P.fireCD = Math.max(P.fireCD, 0.55);
-    g.after(0.2, () => { g.audio.play('slap', { bus: 'ui', vol: 1 }); g.shake(0.12); g.input.rumble(0.5, 0.3, 80); });
-    g.net.revive(R); g.keeper.say('reviver'); this.addPoints(50, 'revive'); prog.event('revive');
+    this.reviveT = 0; g.team.revive(null, null); g.hud.prompt(null);
+    g.net.revive(R); this._startSeq('reviver', R, null);   // everyone plays the same timeline from the 'rv' message
+    g.keeper.say('reviver'); this.addPoints(50, 'revive'); prog.event('revive');
   }
-  // a teammate's open hand: back on your feet with most of your health, the cheek stinging
-  slapped(by) {
-    const g = this.game, P = g.player; if (!(P.downed > 0)) return;
+  // a teammate grabbed you by the collar (the 'rv' message): hauled up, three slaps, back on your feet
+  slapped(by, byPid) {
+    const g = this.game, P = g.player; if (!(P.downed > 0) || this.rvSeq) return;
+    this._startSeq('target', g.net ? g.net.remotes.get(byPid) || null : null, by);
+  }
+  _startSeq(role, other, by) {
+    const g = this.game, P = g.player;
+    this.rvSeq = { role, other, by, t: 0, yaw: P.yaw, pitch: P.pitch, pk: 0 };
+    P.lockT = RV.LEN; P.invuln = RV.LEN + 0.5;   // nobody gets bitten mid-slap: both are locked into the moment
+    g.vm.state.rv = 0; g.vm.state.rvRole = role;
+    if (other && other.startRevive) other.startRevive(role === 'reviver' ? 'target' : 'reviver', P, true);
+  }
+  _reviveSeq(dt) {
+    const g = this.game, P = g.player, S = this.rvSeq, t0 = S.t; S.t = Math.min(RV.LEN, S.t + dt); const t = S.t;
+    const O = S.other, there = O && g.net && g.net.remotes.get(O.pid) === O && !O.dead, op = there ? (O.vis || O.pos) : null;
+    if (S.role === 'reviver' && !there) return this._endSeq(false);   // they left mid-revive: let go
+    g.vm.state.rv = t; P.lockT = Math.max(P.lockT || 0, 0.05);
+    const ease = (v, to, r) => v + (to - v) * Math.min(1, dt * r), angle = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+    S.pk *= Math.exp(-dt * 9);
+    if (S.role === 'reviver') {
+      // step in to arm's length, look down at them, follow their head up as you haul them to their feet
+      const dx = P.pos.x - op.x, dz = P.pos.z - op.z, d = Math.hypot(dx, dz) || 1;
+      if (t < 0.6) { const k = Math.min(1, dt * 10); P.pos.x += (op.x + dx / d * RV.DIST - P.pos.x) * k; P.pos.z += (op.z + dz / d * RV.DIST - P.pos.z) * k; }
+      S.yaw += angle(S.yaw, yawTo(P.pos, op)) * Math.min(1, dt * 12);
+      const head = op.y + lerp(0.5, 1.6, liftK(t)), eye = P.pos.y + P.eye;
+      S.pitch = ease(S.pitch, Math.atan2(head - eye, Math.max(0.35, Math.hypot(P.pos.x - op.x, P.pos.z - op.z))), 12);
+      for (const i of slapsBetween(t0, t)) { g.audio.play('slap', { bus: 'ui', vol: 1 }); g.shake(0.12); g.input.rumble(0.5, 0.3, 80); S.pk = 0.025 * RV.DIR[i]; }
+      P.yaw = S.yaw + S.pk; P.pitch = S.pitch;
+    } else {
+      // being hauled up: the camera rises off the floor to the reviver's face; each slap snaps it aside, shakes and flashes red
+      P.eyeTo = lerp(0.55, 1.65, liftK(t));
+      if (op) S.yaw += angle(S.yaw, yawTo(P.pos, op)) * Math.min(1, dt * 8);
+      const eye = P.pos.y + P.eye, head = op ? op.y + 1.62 : eye, hd = op ? Math.max(0.4, Math.hypot(P.pos.x - op.x, P.pos.z - op.z)) : 1;
+      S.pitch = ease(S.pitch, Math.atan2(head - eye, hd) * (1 - 0.6 * liftK(t)), 9);
+      for (const i of slapsBetween(t0, t)) {
+        g.audio.play('slap', { bus: 'ui', vol: 1.2 }); g.shake(0.45); g.input.rumble(1, 0.6, 140); S.pk = 0.07 * (i === 1 ? -1 : 1);
+        g.hud.dmgPulse = Math.min(1, (g.hud.dmgPulse || 0) + 0.4);
+      }
+      P.yaw = S.yaw + headJolt(t) * 0.42 + stagger(t) * 0.06; P.pitch = S.pitch + S.pk * Math.sin(t * 60) + stagger(t) * 0.03;
+    }
+    if (t >= RV.LEN) this._endSeq(true);
+  }
+  _endSeq(done) {
+    const g = this.game, P = g.player, S = this.rvSeq; this.rvSeq = null;
+    g.vm.state.rv = -1; g.vm.state.rvRole = null; P.lockT = 0; P.eyeTo = null; P.invuln = Math.min(P.invuln || 0, 0.5);
+    if (S.role !== 'target' || !done || !(P.downed > 0)) return;
     if (!P.coopDown) { P.downed = 0; this._revive(); return; }   // down on Second Wind: the slap just gets you up sooner
-    P.coopDown = false; P.downed = 0; P.hp = Math.round(P.maxHp * 0.6); P.sinceDamage = 0;
-    g.after(0.2, () => { g.audio.play('slap', { bus: 'ui', vol: 1.2 }); g.shake(0.6); P.yaw += (Math.random() < 0.5 ? -1 : 1) * 0.32; P.pitch += 0.05; g.hud.dmgPulse = Math.min(1, (g.hud.dmgPulse || 0) + 0.5); g.input.rumble(1, 0.6, 160); });
-    g.hud.message('BACK UP', `${by} slapped you awake`, 2.2); g.keeper.say('revived', by, true);
+    P.coopDown = false; P.downed = 0; P.hp = Math.round(P.maxHp * 0.6); P.sinceDamage = 0;   // perks are kept
+    g.hud.message('BACK UP', `${S.by} slapped you awake`, 2.2); g.keeper.say('revived', S.by, true);
   }
   _bleedOut() {
     const g = this.game, P = g.player; P.coopDown = false; P.downed = 0; P.hp = 0; P.alive = false; P.coopDead = true; P.deaths++;

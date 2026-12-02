@@ -1,8 +1,11 @@
-// A teammate in co-op as seen on this machine: an operator body driven by the state messages they send
-// (position, look, stance, weapon, downed), a name tag, and a pulsing marker when they are down.
+// A teammate in co-op as seen on this machine: their survivor (survivor.js; the operator body until it loads) driven by
+// the state messages they send (position, look, stance, weapon, downed), a name tag, and a pulsing marker when they are
+// down. The pick-up-and-slap revive (revive.js) plays on this body from the 'rv' message.
 import * as THREE from 'three';
 import { buildHumanoid, animateHumanoid } from '../characters.js';
 import { SLOT_COLORS } from './coop.js';
+import { loadSurvivor, dressRig } from './survivor.js';
+import { RV, liftK, headJolt, slapsBetween, stagger, swing, smooth, lerp, yawTo } from './revive.js';
 
 function tagTexture(text, color, sub = '') {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
@@ -31,14 +34,18 @@ export class RemotePlayer {
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.vis = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.visYaw = 0;
     this.alive = true; this.downed = 0; this.dead = false; this.crouchAmt = 0; this.crouched = false; this.sliding = 0; this.airborne = false;
     this.radius = 0.38; this.height = 1.8; this.weapon = 'pistol'; this.points = 500; this.kills = 0; this.hpFrac = 1; this.bleed = 1; this.got = false;
-    this.anim = { phase: 0, speed: 0, aimPitch: 0, recoil: 0, crouch: 0, kind: 'operator' }; this.slapT = 0; this.talkT = 0;
+    this.anim = { phase: 0, speed: 0, aimPitch: 0, recoil: 0, crouch: 0, kind: 'operator' }; this.talkT = 0; this.rv = null; this.rvGrace = 0;
     this.rig = buildHumanoid('operator', pid % 2); this.rig.visible = false;
-    // slot colour on the shoulders and chest so teammates tell each other apart at a glance
-    const band = new THREE.MeshStandardMaterial({ color: this.color, emissive: this.color, emissiveIntensity: 0.35, roughness: 0.6 });
     const J = this.rig.userData.joints;
-    for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.19), band); b.position.set(s * 0.2, 0.22, 0); J.chest.add(b); }
-    const st = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.012), band); st.position.set(0, 0.1, 0.13); J.chest.add(st);
+    for (const n of ['lUpper', 'rUpper']) J[n].rotation.order = 'YXZ';   // yaw last: the slapping arm sweeps level across the body
+    // slot colour on the shoulders and chest so teammates tell each other apart at a glance (until their survivor loads)
+    const band = new THREE.MeshStandardMaterial({ color: this.color, emissive: this.color, emissiveIntensity: 0.35, roughness: 0.6 });
+    this.bands = [];
+    for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.19), band); b.position.set(s * 0.2, 0.22, 0); J.chest.add(b); this.bands.push(b); }
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.012), band); st.position.set(0, 0.1, 0.13); J.chest.add(st); this.bands.push(st);
     game.scene.add(this.rig);
+    // each co-op slot plays its own survivor: Hank, Mara, Old Fenwick, Tully
+    loadSurvivor(pid).then((d) => { if (d && !this.gone) dressRig(this.rig, d); });
     // screen-sized labels (they stay readable at any distance): about 150 px wide at 720p
     this.tag = sprite(tagTexture(name, this.color), 0.32, 0.08); game.scene.add(this.tag);
     this.downTag = sprite(tagTexture(name, this.color, 'DOWN · REVIVE'), 0.4, 0.1); this.downTag.visible = false; game.scene.add(this.downTag);
@@ -55,10 +62,17 @@ export class RemotePlayer {
     this.weapon = s.w || this.weapon; this.bleed = s.b ?? 1; this.hpFrac = s.hp ?? 1; this.points = s.pts ?? this.points; this.kills = s.k ?? this.kills;
     this.height = this.downed ? 0.8 : 1.8 - Math.min(1, this.crouchAmt) * 0.65;
   }
-  slap() { this.slapT = 0.5; }
+  // the pick-up-and-slap revive: role 'reviver' (hauls `partner` up and slaps them) or 'target' (the one being revived).
+  // quiet: this machine's player is the partner and plays the slaps in first person.
+  startRevive(role, partner, quiet = false) { this.rv = { role, partner, t: 0, quiet }; }
+  get reviving() { return !!this.rv; }
   fired() { this.anim.recoil = 1; }
   update(dt, camPos) {
-    const show = this.got && !this.dead; this.rig.visible = show; this.tag.visible = show && !this.downed; this.downTag.visible = show && !!this.downed;
+    // a revive runs its fixed length here; just after it the 'downed' flag may still be in flight, so it is ignored briefly
+    const rv = this.rv, t0 = rv ? rv.t : 0; if (rv) { rv.t += dt; if (rv.t >= RV.LEN) { this.rv = null; this.rvGrace = 0.7; } }
+    this.rvGrace = Math.max(0, this.rvGrace - dt);
+    const downed = !!this.downed && !rv && this.rvGrace <= 0;
+    const show = this.got && !this.dead; this.rig.visible = show; this.tag.visible = show && !downed; this.downTag.visible = show && downed;
     this.talkMark.visible = show && this.talkT > 0; this.talkT = Math.max(0, this.talkT - dt);
     if (!show) return;
     // smooth toward the latest report (messages arrive 20 times a second)
@@ -66,24 +80,61 @@ export class RemotePlayer {
     let dy = this.yaw - this.visYaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; this.visYaw += dy * k;
     const A = this.anim, R = this.rig, J = R.userData.joints; const sp = Math.hypot(this.vel.x, this.vel.z);
     A.speed += (Math.min(1, sp / 6) - A.speed) * Math.min(1, dt * 8); A.phase += dt * sp * 1.35; A.crouch = Math.min(1, this.crouchAmt); A.aimPitch = this.pitch; A.recoil *= Math.exp(-dt * 14);
-    R.position.copy(this.vis); R.rotation.set(0, this.visYaw + Math.PI, 0);
+    const pp = rv && rv.partner ? (rv.partner.vis || rv.partner.pos) : null;
+    R.position.copy(this.vis); R.rotation.set(0, (pp && rv.role === 'target' ? yawTo(this.vis, pp) : this.visYaw) + Math.PI, 0);
+    J.chest.rotation.y = 0; J.chest.rotation.z = 0; J.neck.rotation.y = 0; J.neck.rotation.z = 0; J.spine.rotation.z = 0;
     animateHumanoid(R, A, dt);
-    if (this.downed) { // on the ground, propped on one arm, sidearm still up
+    if (downed) { // on the ground, propped on one arm, sidearm still up
       J.hips.position.y = 0.32; J.lThigh.rotation.x = -1.45; J.rThigh.rotation.x = -1.25; J.lShin.rotation.x = 0.25; J.rShin.rotation.x = 0.55;
       J.spine.rotation.x = -0.35; J.chest.rotation.x = -0.15 - this.pitch * 0.4; J.lUpper.rotation.set(0.5, 0, -0.5); J.lFore.rotation.set(-0.2, 0, 0);
       R.rotation.z = Math.sin(performance.now() * 0.004) * 0.04;
     }
-    if (this.slapT > 0) { // a wide open-hand swing with the left arm
-      this.slapT = Math.max(0, this.slapT - dt); const t = 1 - this.slapT / 0.5; const sw = t < 0.4 ? -t / 0.4 : t < 0.6 ? -1 + (t - 0.4) / 0.2 * 2.2 : 1.2 - (t - 0.6) / 0.4 * 1.2;
-      J.lUpper.rotation.set(-1.3, sw * 0.9, -0.2 + sw * 0.6); J.lFore.rotation.set(-0.15, 0, 0); J.chest.rotation.y = -sw * 0.25;
-    }
+    if (J.gun) J.gun.visible = true;
+    if (rv) this._revivePose(J, Math.min(rv.t, RV.LEN), t0);
     R.updateMatrixWorld(true);
-    const top = this.downed ? 1.25 : 2.15 - this.crouchAmt * 0.5;
+    const top = downed ? 1.25 : 2.15 - this.crouchAmt * 0.5;
     this.tag.position.set(this.vis.x, this.vis.y + top, this.vis.z); this.downTag.position.copy(this.tag.position);
     this.talkMark.position.copy(this.tag.position);
-    if (this.downed) { const p = 0.75 + 0.25 * Math.sin(performance.now() * 0.008); this.downTag.material.opacity = p; }
+    if (downed) { const p = 0.75 + 0.25 * Math.sin(performance.now() * 0.008); this.downTag.material.opacity = p; }
     // far teammates keep a readable tag; very close ones fade it so it never covers their body
     const d = camPos ? camPos.distanceTo(this.vis) : 10; this.tag.material.opacity = Math.min(1, Math.max(0.25, (d - 1.5) / 3));
   }
-  dispose() { for (const o of [this.rig, this.tag, this.downTag, this.talkMark]) this.game.scene.remove(o); for (const s of [this.tag, this.downTag, this.talkMark]) { s.material.map.dispose(); s.material.dispose(); } }
+  // Third-person revive. The rig's 'r' arm is the player's left (the first-person free hand); 'l' is their right.
+  _revivePose(J, t, t0) {
+    const rv = this.rv || { role: 'target' }, w = 1 - smooth(RV.RELEASE, RV.LEN - 0.2, t);   // back to the normal pose at the end
+    const set = (o, k, v) => { o[k] = lerp(o[k], v, w); };
+    if (J.gun) J.gun.visible = w < 0.35;
+    if (rv.role === 'reviver') {
+      // bend down to them, fists in their collar, haul up; the left hand then does the slapping while the right holds on
+      const bend = smooth(0, 0.3, t) * (1 - smooth(0.4, 0.88, t)), up = smooth(0.35, 0.88, t);
+      set(J.hips.position, 'y', 0.98 - 0.26 * bend); set(J.spine.rotation, 'x', 0.75 * bend + 0.05);
+      for (const n of ['lThigh', 'rThigh']) set(J[n].rotation, 'x', -0.75 * bend);
+      for (const n of ['lShin', 'rShin']) set(J[n].rotation, 'x', 1.3 * bend);
+      for (const n of ['lFoot', 'rFoot']) set(J[n].rotation, 'x', -0.55 * bend);
+      set(J.chest.rotation, 'x', 0.1 * bend);
+      // the collar hand (right)
+      set(J.lUpper.rotation, 'x', lerp(-0.75, -1.25, up)); set(J.lUpper.rotation, 'y', -0.28); set(J.lUpper.rotation, 'z', 0);
+      set(J.lFore.rotation, 'x', lerp(-0.25, -0.75, up)); set(J.lFore.rotation, 'y', 0); set(J.lFore.rotation, 'z', 0);
+      // the slapping hand (left): collar grip during the lift, then the swing (revive.js SWING)
+      const sk = smooth(0.62, 0.86, t), u = (swing(t) + 1) / 2.1;
+      set(J.rUpper.rotation, 'x', lerp(lerp(-0.75, -1.25, up), -1.5, sk)); set(J.rUpper.rotation, 'y', lerp(0.28, lerp(0.95, -0.75, u), sk)); set(J.rUpper.rotation, 'z', 0);
+      set(J.rFore.rotation, 'x', lerp(lerp(-0.25, -0.75, up), -0.2, sk)); set(J.rFore.rotation, 'y', 0); set(J.rFore.rotation, 'z', 0);
+      set(J.chest.rotation, 'y', sk * lerp(0.28, -0.32, u));
+    } else {
+      // lying propped on an arm -> hauled upright by the collar, limp; the head snaps with each slap, then a wobble
+      const k = liftK(t), j = headJolt(t), st = stagger(t), wob = Math.sin(t * 7) * 0.08 * (1 - k * 0.5);
+      set(J.hips.position, 'y', lerp(0.32, 0.98, k));
+      set(J.lThigh.rotation, 'x', lerp(-1.45, 0.05, k) + 0.12 * st); set(J.rThigh.rotation, 'x', lerp(-1.25, -0.05, k) - 0.12 * st);
+      set(J.lShin.rotation, 'x', lerp(0.25, 0.12, k)); set(J.rShin.rotation, 'x', lerp(0.55, 0.12, k));
+      for (const n of ['lFoot', 'rFoot']) set(J[n].rotation, 'x', 0);
+      set(J.spine.rotation, 'x', lerp(-0.35, -0.12, k)); set(J.spine.rotation, 'z', 0.13 * st);
+      set(J.chest.rotation, 'x', lerp(-0.15, 0.04, k)); set(J.chest.rotation, 'y', 0.16 * j);
+      set(J.neck.rotation, 'y', 0.75 * j); set(J.neck.rotation, 'z', -0.2 * j); set(J.neck.rotation, 'x', lerp(0.35, 0.1, k));
+      J.lUpper.rotation.set(lerp(J.lUpper.rotation.x, 0.12 + wob, w), lerp(J.lUpper.rotation.y, 0, w), lerp(J.lUpper.rotation.z, -0.1, w));
+      J.rUpper.rotation.set(lerp(J.rUpper.rotation.x, 0.12 - wob, w), lerp(J.rUpper.rotation.y, 0, w), lerp(J.rUpper.rotation.z, 0.1, w));
+      set(J.lFore.rotation, 'x', -0.25); set(J.rFore.rotation, 'x', -0.25);
+      if (!rv.quiet) for (let i = 0; i < slapsBetween(t0, t).length; i++) this.game.audio.play('slap', { pos: this.vis, vol: 1, ref: 8 });
+    }
+  }
+  dispose() { this.gone = true; for (const o of [this.rig, this.tag, this.downTag, this.talkMark]) this.game.scene.remove(o); for (const s of [this.tag, this.downTag, this.talkMark]) { s.material.map.dispose(); s.material.dispose(); } }
 }

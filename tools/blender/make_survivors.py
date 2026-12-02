@@ -1,179 +1,704 @@
 """Co-op player characters: four original harbor survivors, one per co-op slot (slot colour in the outfit).
-    "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python tools/blender/make_survivors.py -- <0-3> [--size 1024 --samples 16]
-Writes public/models/characters/survivor_<n>.glb: one baked mesh in the rest pose of the game's humanoid skeleton
-(characters.js buildHumanoid): standing, arms straight down, hips joint at 0.98 m, shoulders at x +-0.25, hips at x +-0.1.
-The game skins it onto those same joints at load (src/net/survivor.js), so every existing animation drives it.
-Frame: Blender Z up, front = Blender -Y (= game +Z); x = game x.
-  0 Hank Duarte  stevedore: amber hi-vis rain jacket with reflective tape, hard hat, navy work trousers, rubber boots, stubble beard
-  1 Mara Quill   keeper's apprentice: long teal oilskin, knit scarf, hair in a bun, leather boots
+    "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python tools/blender/make_survivors.py -- <0-3>
+        [--quick head|body] [--size 2048] [--samples 16] [--tris 36000]
+Sculpted as signed-distance clay with charlib (head and hands meshed at 1 mm, the figure at 2 mm), baked onto a ~36k-triangle
+game mesh, skinned to the game's humanoid joints (characters.js buildHumanoid) and written to
+public/models/characters/survivor_<n>.glb. Rest pose: standing, arms straight down, hips joint at 0.98 m, shoulders at
+x +-0.25, hips at x +-0.1. Frame: Blender Z up, front = Blender -Y (= game +Z); x = game x.
+  0 Hank Duarte  stevedore: amber hi-vis rain jacket with reflective tape, hard hat, navy work trousers, rubber boots, stubble
+  1 Mara Quill   keeper's apprentice: long teal oilskin, red knit scarf, hair in a bun, leather boots
   2 Old Fenwick  bosun: navy double-breasted pea coat with brass buttons, red watch cap, big white beard
-  3 Tully Roe    young fisherman: green chest waders over a cream cable-knit sweater, bucket hat
+  3 Tully Roe    young fisherman: green chest waders over a cream cable-knit sweater, bucket hat, stubble
 """
 import os, sys, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import kitlib as K
-from kitlib import box, cyl, lathe, sphere, torus, tube, pmat, R, PARTS
-import bmesh, bpy
+import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+import charlib as C
+from charlib import (Sph, Ell, RCone, RBox, Tor, Tube, Half, Above, Below, U, I, Sub, Offset, Fn, Clay, Garment, MAT,
+                     ss, fbm, perlin, V3, smax, smin, rotm, F32)
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 V = int(argv[0]) if argv and argv[0].isdigit() else 0
 opt = lambda k, d: type(d)(argv[argv.index(k) + 1]) if k in argv else d
+QUICK = opt('--quick', '') or None
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-F = -1   # front is -Y
+OUT = opt('--out', os.path.join(ROOT, 'tools', 'blender', 'survivors'))
+bpy.ops.wm.read_factory_settings(use_empty=True)
 
-def fabric(name, c, rough=0.85, bstr=1.0, grime=0.6, wear=0.15): return pmat(name, c, rough, 0.0, wear=wear, grime=grime, bump='fabric', bstr=bstr, dust=0.35)
-SKINS = [(0.62, 0.42, 0.3), (0.78, 0.58, 0.46), (0.7, 0.52, 0.42), (0.45, 0.3, 0.2)]
-SKIN = pmat('skin', SKINS[V], 0.55, 0.0, grime=0.15, bump='cast', bstr=0.15, dust=0.0)
-LIP = pmat('lip', tuple(c * 0.82 for c in SKINS[V][:1]) + (SKINS[V][1] * 0.6, SKINS[V][2] * 0.6), 0.45, 0.0, grime=0.05, bump=None, dust=0.0)
-EYEW = pmat('sclera', (0.9, 0.88, 0.84), 0.12, 0.0, grime=0.0, bump=None, dust=0.0)
-IRIS = pmat('iris', [(0.25, 0.17, 0.08), (0.12, 0.35, 0.42), (0.3, 0.4, 0.5), (0.2, 0.32, 0.12)][V], 0.1, 0.0, grime=0.0, bump=None, dust=0.0)
-PUPIL = pmat('pupil', (0.01, 0.01, 0.01), 0.05, 0.0, grime=0.0, bump=None, dust=0.0)
-HAIR = pmat('hair', [(0.08, 0.06, 0.05), (0.25, 0.12, 0.05), (0.85, 0.84, 0.8), (0.32, 0.2, 0.1)][V], 0.7, 0.0, grime=0.1, bump='fabric', bstr=1.6, dust=0.0)
-RUBBER = pmat('boot_rubber', (0.03, 0.03, 0.035), 0.6, 0.0, wear=0.3, grime=0.8, bump='stipple', bstr=0.6)
-LEATHER = pmat('leather', (0.25, 0.14, 0.07), 0.55, 0.0, wear=0.5, bare=(0.45, 0.3, 0.18), grime=0.7, bump='cast', bstr=0.5)
-TAPE = pmat('reflect_tape', (0.75, 0.76, 0.78), 0.3, 0.6, wear=0.4, grime=0.6, bump='brushed', bstr=0.3)
-BRASS = K.BRASS; VOID = K.VOID; GLOVE = pmat('work_glove', (0.55, 0.45, 0.25), 0.8, 0.0, wear=0.4, grime=0.9, bump='fabric', bstr=1.2)
+H0 = 1.72   # eye level
+def hp(x, y, z): return (x, y, H0 + z)
 
-def tr(o, m): o.data.transform(m); return o
-def ring(z, r, depth, mat, h=0.02, x=0.0, y=0.0, sx=1.0):   # a band hugging an elliptical body section
-    o = lathe([(r, -h / 2), (r, h / 2)], (0, 0, 0), mat, 32, cap=False)
-    return tr(o, Matrix.Translation((x, y, z)) @ Matrix.Diagonal((sx, depth / r, 1, 1)))
+class Onion(C.Prim):
+    def __init__(s, p, t): s.p, s.t = p, F32(t); s.lo, s.hi = p.lo - t, p.hi + t
+    def __call__(s, P): return np.abs(s.p(P)) - s.t * 0.5
 
-# ---------------- head: a shaped sphere with a real face ----------------
-def head(cz=1.80):
-    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=56, v_segments=40, radius=0.1)
-    g = lambda d2, s: math.exp(-d2 / (s * s))
-    for v in bm.verts:
-        x, y, z = v.co.x, v.co.y, v.co.z
-        x *= 0.84; z *= 1.12; y *= 1.02
-        fr = max(0.0, -y / 0.1)                                    # 1 at the face, 0 at the sides/back
-        if z < 0: x *= 1 - 0.28 * (-z / 0.112) ** 1.6             # jaw tapers to the chin
-        if z < -0.06 and fr > 0.3: y -= 0.012 * fr * min(1, (-z - 0.06) / 0.03)      # chin forward
-        y -= 0.03 * g(x * x + ((z + 0.012) * 0.55) ** 2, 0.013) * fr * (1 + max(0, -(z + 0.012)) * 18)   # nose, fuller at the tip
-        y -= 0.007 * fr * g((x) ** 2 * 0.25 + (z - 0.036) ** 2, 0.012)                 # brow ridge
-        for s in (-1, 1):
-            y += 0.009 * fr * g((x - s * 0.032) ** 2 + (z - 0.018) ** 2, 0.013)       # eye sockets
-            y -= 0.006 * fr * g((x - s * 0.05) ** 2 + (z + 0.004) ** 2, 0.016)        # cheekbones
-            y -= 0.004 * fr * g((x - s * 0.012) ** 2 + (z + 0.036) ** 2, 0.008)       # nostril wings
-        y -= 0.008 * fr * g(x * x * 0.35 + (z + 0.05) ** 2, 0.007)                     # upper lip
-        y -= 0.008 * fr * g(x * x * 0.4 + (z + 0.064) ** 2, 0.007)                     # lower lip
-        y += 0.004 * fr * g(x * x * 0.3 + (z + 0.057) ** 2, 0.0025)                    # mouth line
-        v.co = Vector((x, y, z + cz))
-    o = K._obj(bpy.data.meshes.new('head'), SKIN); bm.to_mesh(o.data); bm.free()
-    for p in o.data.polygons: p.use_smooth = True
-    # lips coloured separately (a thin overlay shell), eyes, brows, ears, neck
-    for zc, w in ((-0.05, 0.022), (-0.064, 0.02)):
-        sphere(0.006, (0, F * 0.097, cz + zc * 1.12), LIP, 16, 8, scale=(w / 0.006, 0.6, 0.85))
+def surf_y(p, x, z, y0=-0.4, y1=0.05):
+    """front surface of prim p along the ray (x, y0..y1, z): the first y (from the front) where p < 0"""
+    ys = np.linspace(y0, y1, 600, dtype=F32); P = np.stack([np.full_like(ys, x), ys, np.full_like(ys, z)], 1)
+    d = p(P); i = int(np.argmax(d < 0)); return float(ys[max(0, i - 1)] + (ys[i] - ys[max(0, i - 1)]) * 0.5)
+def surf_x(p, y, z, x0=0.45, x1=0.0):
+    xs = np.linspace(x0, x1, 600, dtype=F32); P = np.stack([xs, np.full_like(xs, y), np.full_like(xs, z)], 1)
+    d = p(P); i = int(np.argmax(d < 0)); return float(xs[max(0, i - 1)])
+
+# ================================================================== head
+def lid(c, r, t, zu, zl, cu, cl, roll):
+    c = V3(c); M = rotm(0, roll, 0)
+    def f(P):
+        q = (P - c) @ M
+        shell = np.abs(np.sqrt((q ** 2).sum(1)) - (r + t * 0.5)) - t * 0.5
+        up = (zu - cu * (q[:, 1] + r)) - q[:, 2]
+        lo = q[:, 2] - (zl + cl * (q[:, 1] + r))
+        return smax(smax(shell, np.minimum(up, lo), 0.0007), q[:, 1] - 0.003, 0.002)
+    e = r + t + 0.004; return Fn(f, c - e, c + e)
+
+def head(S, P, skin='skin'):
+    hf = Clay()     # skull form for hair, caps and hats
+    def both(p, k):
+        S.add(p, skin, k, g='H'); hf.add(p, None, k); return p
+    both(Ell(hp(0, 0.012, 0.045), P['skull']), 0)
+    both(Ell(hp(0, -0.03, -0.03), P['face']), 0.03)
+    jw = P['jaw_w']
     for s in (-1, 1):
-        ex, ez, ey = s * 0.0268, cz + 0.02, F * 0.0735
-        sphere(0.0125, (ex, ey, ez), EYEW, 16, 10)
-        sphere(0.0062, (ex, ey + F * 0.0098, ez), IRIS, 14, 8, scale=(1, 0.5, 1))
-        sphere(0.003, (ex, ey + F * 0.0128, ez), PUPIL, 10, 6, scale=(1, 0.4, 1))
-        tube([(s * 0.012, F * 0.088, cz + 0.043), (s * 0.03, F * 0.088, cz + 0.047), (s * 0.048, F * 0.08, cz + 0.042)], 0.0035, HAIR, ring=6)   # brow
-        tube([(s * 0.014, F * 0.0855, ez + 0.011), (s * 0.027, F * 0.087, ez + 0.0145), (s * 0.04, F * 0.082, ez + 0.01)], 0.0022, SKIN, ring=6)  # upper lid
-        e = sphere(0.032, (s * 0.083, F * 0.0, cz + 0.008), SKIN, 16, 10, scale=(0.32, 0.62, 1.0))                # ear
-        torus(0.016, 0.004, (s * 0.088, F * 0.0, cz + 0.008), SKIN, 'X', 20, 6)                                 # ear rim
-    cyl(0.052, 0.16, (0, 0.004, cz - 0.16), SKIN, 24, r2=0.048)                                                 # neck
+        both(Ell(hp(s * P['cheek_x'], P['cheek_y'], -0.012), P['cheek'], rot=(0, 0, -s * 22)), 0.018)
+        both(Ell(hp(s * (jw + 0.0), -0.01, -0.058), (0.011, 0.022, 0.026)), 0.02)                  # masseter
+        both(Tube([hp(s * (P['cheek_x'] + 0.008), -0.046, -0.008), hp(s * 0.0655, -0.012, -0.012), hp(s * 0.066, 0.006, -0.014)], [0.009, 0.0075, 0.006]), 0.012)   # zygomatic arch
+    jw = P['jaw_w']
+    for s in (-1, 1):
+        both(Tube([hp(s * 0.062, 0.02, -0.022), hp(s * jw, 0.012, -0.08), hp(s * jw * 0.6, -0.048, -0.099),
+                   hp(s * 0.012, P['chin_y'] + 0.006, P['chin_z'] + 0.001)], [0.0105, 0.012, 0.0105, 0.0095]), 0.02)
+    for s in (-1, 1):
+        if P['fill'] > 0: both(Ell(hp(s * 0.045, -0.06, -0.05), (0.019 * P['fill'], 0.017 * P['fill'], 0.024)), 0.022)   # buccal fat: no gaunt hollow
+    both(Ell(hp(0, P['chin_y'], P['chin_z']), P['chin']), 0.016)
+    both(Ell(hp(0, -0.064, -0.064), (0.033, 0.03, 0.028)), 0.02)                                   # muzzle
+    by = P['brow_y']
+    both(Tube([hp(-0.052, by + 0.022, 0.016), hp(-0.026, by + 0.008, 0.022), hp(0, by + 0.006, 0.019),
+               hp(0.026, by + 0.008, 0.022), hp(0.052, by + 0.022, 0.016)], [P['brow'] * 0.45, P['brow'], P['brow'], P['brow'], P['brow'] * 0.45]), 0.016)
+    # eyes: carve the sockets, set the eyeballs, lids over them
+    ex, ey, ez, er = P['eye_x'], P['eye_y'], P['eye_z'], P['eye_r']
+    eyes = []
+    for s in (-1, 1):
+        S.sub(Ell(hp(s * ex, ey - 0.014, ez + 0.002), (0.0185, 0.012, 0.0128), rot=(0, 0, -s * 10)), k=0.006)
+    for s in (-1, 1):
+        c = hp(s * ex, ey, ez); eyes.append((c, er))
+        S.add(Sph(c, er), 'eye', 0, g='H')
+        S.add(lid(c, er, P['lid_t'], P['lid_up'], P['lid_lo'], 0.62, 0.48, s * P['tilt']), skin, 0.0016)
+    for s in (-1, 1):
+        pts = [(s * ex + s * dx, surf_y(S, s * ex + s * dx, H0 + ez + dz) + 0.0009, H0 + ez + dz) for dx, dz in ((-0.012, 0.0075), (-0.004, 0.0105), (0.005, 0.0105), (0.0125, 0.0068))]
+        S.sub(Tube(pts, [0.0005, 0.0009, 0.0009, 0.0005]), 0.0018)
+        pts = [(s * ex + s * dx, surf_y(S, s * ex + s * dx, H0 + ez + dz) + 0.0008, H0 + ez + dz) for dx, dz in ((-0.009, -0.0085), (0.0, -0.0105), (0.01, -0.0085))]
+        S.sub(Tube(pts, [0.0004, 0.0007, 0.0004]), 0.002)
+    # nose
+    nl, nw = P['nose_len'], P['nose_w']
+    S.add(RCone(hp(0, -0.081, 0.010), hp(0, -0.081 - 0.022 * nl, 0.010 - 0.046 * nl), 0.0052 * nw, 0.0064 * nw, sq=(1.0, 0.85)), skin, 0.012)
+    if P.get('nose_bump'): S.add(Ell(hp(0, -0.089 - 0.004, -0.012), (0.006 * nw, 0.004, 0.008)), skin, 0.006)
+    tip = V3(hp(0, -0.081 - 0.026 * nl + P['tip_y'], 0.010 - 0.051 * nl))
+    S.add(Ell(tip, (0.0088 * nw * P['tip_r'], 0.0078 * P['tip_r'], 0.0078 * P['tip_r'])), skin, 0.008)
+    for s in (-1, 1):
+        S.add(Ell((s * 0.0125 * nw, tip[1] + 0.015, tip[2] - 0.0045), (0.0072 * nw, 0.0078, 0.0062), rot=(0, 0, s * 20)), skin, 0.007)
+        S.sub(Tube([(s * 0.0185 * nw, tip[1] + 0.0105, tip[2] + 0.0005), (s * 0.0205 * nw, tip[1] + 0.017, tip[2] - 0.0045), (s * 0.017 * nw, tip[1] + 0.0175, tip[2] - 0.0085)], 0.0011), 0.002)   # alar groove
+    S.add(RCone((0, tip[1] + 0.003, tip[2] - 0.007), hp(0, -0.089, -0.052), 0.0036, 0.0042), skin, 0.004)
+    for s in (-1, 1):
+        S.sub(Ell((s * 0.0068 * nw, tip[1] + 0.0085, tip[2] - 0.0095), (0.0033 * nw, 0.0055, 0.0022), rot=(-18, 0, s * 18)), 0.0012, 'nostril')
+    # mouth
+    mz, mw, lu, ll = P['mouth_z'], P['mouth_w'], P['lip_up'], P['lip_lo']
+    for s in (-1, 1): S.add(RCone(hp(s * 0.0045, -0.0905, -0.052), hp(s * 0.0052, -0.0972, mz + 0.006), 0.0022, 0.0024), skin, 0.003)   # philtrum
+    S.add(Tube([hp(-mw, -0.0855, mz + 0.001), hp(-mw * 0.5, -0.0938, mz + 0.0035), hp(-0.004, -0.0962, mz + 0.0048), hp(0, -0.0957, mz + 0.0042),
+                hp(0.004, -0.0962, mz + 0.0048), hp(mw * 0.5, -0.0938, mz + 0.0035), hp(mw, -0.0855, mz + 0.001)],
+               [0.0022, lu * 0.85, lu, lu * 0.95, lu, lu * 0.85, 0.0022], sq=(0.75, 0.8), side=(0, 0, 1)), 'lip', 0.004)
+    S.add(Tube([hp(-mw * 0.88, -0.0855, mz - 0.0015), hp(-mw * 0.45, -0.0925, mz - 0.0056), hp(0, -0.0942, mz - 0.0064),
+                hp(mw * 0.45, -0.0925, mz - 0.0056), hp(mw * 0.88, -0.0855, mz - 0.0015)],
+               [0.0024, ll * 0.9, ll, ll * 0.9, 0.0024], sq=(0.8, 0.8), side=(0, 0, 1)), 'lip', 0.004)
+    S.sub(Tube([hp(-mw - 0.002, -0.087, mz), hp(-mw * 0.5, -0.096, mz + 0.0005), hp(0, -0.099, mz + 0.0008),
+                hp(mw * 0.5, -0.096, mz + 0.0005), hp(mw + 0.002, -0.087, mz)], 0.009, sq=(0.12, 1.0), side=(0, 0, 1)), 0.001, 'mouth')
+    for s in (-1, 1): S.sub(Sph(hp(s * (mw + 0.002), -0.087, mz), 0.0022), 0.002)
+    for s in (-1, 1):
+        a = P['age']
+        S.sub(Tube([hp(s * 0.0215, -0.0905, -0.046), hp(s * 0.028, -0.089, -0.06), hp(s * (mw + 0.006), -0.085, -0.078)], 0.0008 + 0.0008 * a), 0.0025)
+        S.add(Tube([hp(s * 0.027, -0.0845, -0.044), hp(s * 0.0335, -0.0825, -0.059), hp(s * (mw + 0.011), -0.078, -0.078)], 0.0022 + 0.0015 * a), skin, 0.01)
+    # eyebrows
+    bh = P['brow_hair']; P['brow_pts'] = []
+    for s in (-1, 1):
+        pts = []
+        for x, z in ((0.012, 0.0165), (0.026, 0.0215), (0.04, 0.0215), (0.051, 0.0165)):
+            pts.append((s * x, surf_y(S, s * x, H0 + z) + 0.0003, H0 + z))
+        rr = [0.0026 * bh, 0.0028 * bh, 0.0024 * bh, 0.0016 * bh]; P['brow_pts'].append((pts, rr))
+        S.add(Tube(pts, [r * 0.7 for r in rr], sq=(1.0, 0.5), side=(0, 0, 1)), 'brow', 0.0015)
+    # ears
+    for s in (-1, 1): ear(S, s, P, skin)
+    # neck
+    S.add(RCone(hp(0, 0.016, -0.235), hp(0, 0.008, -0.06), P['neck'], P['neck'] * 0.9), skin, 0.022, g='N')
+    for s in (-1, 1): S.add(RCone(hp(s * 0.05, 0.03, -0.05), hp(s * 0.014, -0.036, -0.2), 0.012, 0.012), skin, 0.016, g='N')
+    if P.get('adam'): S.add(Ell(hp(0, -0.046, -0.13), (0.008, 0.007, 0.012)), skin, 0.01, g='N')
+    S.disp(RBox(hp(0, 0, -0.03), (0.1, 0.13, 0.2)), lambda Q: 0.00035 * fbm(Q, 70, 2, 5.0))     # soft fleshy irregularity
+    return hf, eyes
 
-# ---------------- body parts ----------------
-def torso(mat, z0=0.9, z1=1.58, long=0.0):
-    prof = [(0.165, z0 - long), (0.17, z0), (0.155, 1.06), (0.165, 1.22), (0.182, 1.4), (0.19, 1.5), (0.15, z1), (0.06, z1 + 0.02)]
-    o = lathe(prof, (0, 0, 0), mat, 40)
-    for v in o.data.vertices:   # flatter front/back, a little chest
-        v.co.y *= 0.66 if v.co.z > 1.0 else 0.72
-        if v.co.y < 0 and 1.25 < v.co.z < 1.5: v.co.y *= 1.08
-    return o
-def limb(x, z0, z1, r0, r1, mat, seg=20):   # a sleeve / trouser leg from z0 (top) to z1
-    return lathe([(r1, z1), (r0, z0)], (x, 0, 0), mat, seg)
-def arm(s, sleeve, cuff=None, hand=SKIN, glove=False):
-    x = s * 0.25
-    sphere(0.068, (x - s * 0.01, 0, 1.53), sleeve, 20, 12, scale=(1, 0.95, 0.95))      # shoulder cap
-    limb(x, 1.56, 1.29, 0.06, 0.054, sleeve); sphere(0.055, (x, 0, 1.285), sleeve, 16, 10)    # upper arm, elbow
-    limb(x, 1.285, 1.06, 0.052, 0.044, sleeve)
-    ring(1.27, 0.057, 0.057, VOID, 0.004, x=x); ring(1.3, 0.058, 0.058, VOID, 0.003, x=x)        # elbow creases
-    if cuff: ring(1.07, 0.048, 0.048, cuff, 0.03, x=x)
-    hm = GLOVE if glove else hand
-    box(0.055, 0.03, 0.08, (x, 0, 1.0), hm, bev=0.012, segs=2)                                    # palm
-    for i, dx in enumerate((-0.019, -0.006, 0.007, 0.019)):                                       # fingers, curled a little
-        cyl(0.0075, 0.06 - abs(i - 1.5) * 0.006, (x + dx * (1 if s > 0 else -1) * 0 + dx, F * 0.004, 0.935), hm, 8, r2=0.0065)
-    o = cyl(0.009, 0.045, (0, 0, 0), hm, 8); tr(o, Matrix.Translation((x - s * 0.033, F * 0.014, 0.985)) @ Matrix.Rotation(R(s * 30), 4, 'Y'))   # thumb
-def leg(s, trouser, boot, cuffz=0.22):
-    x = s * 0.1
-    limb(x, 0.95, 0.5, 0.082, 0.064, trouser, 24); sphere(0.064, (x, 0, 0.49), trouser, 16, 10)
-    limb(x, 0.49, cuffz - 0.02, 0.06, 0.056, trouser, 24)
-    ring(0.5, 0.066, 0.066, VOID, 0.004, x=x)
-    lathe([(0.062, 0.03), (0.064, 0.08), (0.058, cuffz + 0.02), (0.062, cuffz + 0.04)], (x, 0, 0), boot, 24)      # boot shaft
-    box(0.1, 0.25, 0.07, (x, F * 0.055, 0.035), boot, bev=0.03, segs=3)                                          # foot
-    box(0.108, 0.262, 0.018, (x, F * 0.055, 0.009), RUBBER, bev=0.006)                                           # sole
+def ear(S, s, P, skin):
+    k = P['ear']; Ce = V3(hp(s * 0.0735, 0.016, -0.014)); rot = (-15, 0, -s * 20); M = rotm(*rot)
+    W = lambda u, v, w: tuple(Ce + M @ V3((s * u * k, v * k, w * k)))
+    S.add(Ell(W(0.004, 0, 0), (0.0055 * k, 0.0175 * k, 0.031 * k), rot), skin, 0.004, g='H')
+    rim = [W(0.0065, 0.0165 * math.cos(t) * 0.96, 0.03 * math.sin(t) * 0.96) for t in np.radians([112, 80, 45, 10, -25, -60])]
+    S.add(Tube(rim, [0.0022 * k, 0.003 * k, 0.0032 * k, 0.003 * k, 0.0028 * k, 0.0022 * k]), skin, 0.002)
+    S.add(Tube([W(0.006, 0.009, 0.015), W(0.0068, 0.006, 0.0), W(0.006, 0.002, -0.012)], 0.0018 * k), skin, 0.0025)   # antihelix
+    S.sub(Ell(W(0.0085, -0.002, -0.004), (0.0045 * k, 0.0075 * k, 0.0095 * k), rot), 0.002)                       # concha
+    S.add(Ell(W(0.002, 0.002, -0.026), (0.0045 * k, 0.0075 * k, 0.0085 * k), rot), skin, 0.003)                   # lobe
+    S.add(Ell(W(0.0045, -0.0105, -0.006), (0.003 * k, 0.003 * k, 0.005 * k), rot), skin, 0.002)                   # tragus
 
-def buttons(zs, xs, mat, y=F * 0.13, r=0.011):
-    for z in zs:
-        for xx in xs: o = cyl(r, 0.006, (0, 0, 0), mat, 12); tr(o, Matrix.Translation((xx, y, z)) @ Matrix.Rotation(R(90), 4, 'X'))
+def hairline(P, front=0.072, side=0.03, burn=-0.015, back=-0.07):
+    """region above a hairline that runs around the head (inside < 0); local z relative to eye level"""
+    a = np.radians([0, 40, 57, 72, 81, 89, 96, 120, 143, 180]); z = np.array([front, front - 0.004, 0.05, side, burn, burn, side - 0.005, side - 0.01, back + 0.02, back])
+    def f(Q):
+        az = np.abs(np.arctan2(Q[:, 0], -(Q[:, 1] - 0.01))); return (H0 + np.interp(az, a, z)) - Q[:, 2]
+    return Fn(f, (-0.2, -0.2, H0 - 0.12), (0.2, 0.2, H0 + 0.2))
 
-def build(v):
-    head(1.8)
-    if v == 0:   # ---- Hank: stevedore ----
-        JK = fabric('hivis_jacket', (0.95, 0.5, 0.04), 0.6, 0.6, 0.7); TR = fabric('work_trousers', (0.07, 0.09, 0.16));
-        torso(JK, long=0.05); arm(-1, JK, TAPE, glove=True); arm(1, JK, TAPE, glove=True)
-        for z in (1.12, 1.2): ring(z, 0.162, 0.115, TAPE, 0.03)                                                   # reflective bands
-        for s in (-1, 1): ring(1.38, 0.059, 0.059, TAPE, 0.025, x=s * 0.25)
-        box(0.012, 0.01, 0.58, (0, F * 0.125, 1.25), K.DARK)                                                       # zipper
-        for s in (-1, 1): box(0.1, 0.02, 0.08, (s * 0.09, F * 0.12, 1.03), JK, bev=0.008); box(0.104, 0.024, 0.02, (s * 0.09, F * 0.122, 1.075), JK, bev=0.004)   # pockets + flaps
-        torus(0.085, 0.022, (0, 0.005, 1.58), JK, 'Z', 28, 8)                                                     # collar
-        leg(-1, TR, RUBBER); leg(1, TR, RUBBER)
-        HAT = pmat('hard_hat', (0.92, 0.72, 0.05), 0.35, 0.0, wear=0.4, grime=0.7, bump='cast', bstr=0.3)
-        sphere(0.112, (0, 0.004, 1.86), HAT, 28, 14, z0=0.0, scale=(0.95, 1.08, 0.85)); box(0.2, 0.06, 0.012, (0, F * 0.1, 1.865), HAT, bev=0.004)   # shell + peak
-        ring(1.865, 0.107, 0.12, HAT, 0.014)
-        for _ in range(140):   # stubble beard
-            a = np.random.uniform(-1.2, 1.2); zz = np.random.uniform(1.715, 1.775)
-            sphere(0.0018, (math.sin(a) * 0.075 * (1 - (1.775 - zz) * 3), F * math.cos(a) * 0.075 * 0.95, zz), HAIR, 4, 3)
-        sphere(0.097, (0, 0.012, 1.83), HAIR, 24, 12, z0=-0.1, scale=(0.9, 1.02, 0.9))                          # cropped hair under the hat
-    elif v == 1:   # ---- Mara: keeper's apprentice ----
-        CT = pmat('oilskin', (0.08, 0.42, 0.42), 0.4, 0.0, wear=0.35, bare=(0.15, 0.55, 0.52), grime=0.6, bump='peel', bstr=0.5)
-        TR = fabric('grey_trousers', (0.18, 0.18, 0.2)); SC = fabric('scarf', (0.55, 0.12, 0.1), bstr=1.8)
-        torso(CT, long=0.28); arm(-1, CT, CT); arm(1, CT, CT)
-        buttons((1.0, 1.14, 1.28, 1.42), (0.0,), K.DARK, r=0.013)
-        box(0.006, 0.01, 0.8, (0.03, F * 0.126, 1.12), VOID)                                                    # placket edge
-        for s in (-1, 1): box(0.11, 0.02, 0.09, (s * 0.1, F * 0.122, 0.98), CT, bev=0.01)
-        torus(0.07, 0.03, (0, 0.0, 1.6), SC, 'Z', 28, 10); tube([(0.03, F * 0.11, 1.58), (0.05, F * 0.13, 1.45), (0.04, F * 0.13, 1.33)], 0.02, SC, ring=8)   # scarf + tail
-        leg(-1, TR, LEATHER, 0.3); leg(1, TR, LEATHER, 0.3)
-        sphere(0.104, (0, 0.012, 1.825), HAIR, 28, 14, z0=-0.25, scale=(0.9, 1.04, 0.95))                       # hair
-        sphere(0.04, (0, 0.1, 1.88), HAIR, 16, 10); torus(0.03, 0.01, (0, 0.085, 1.87), HAIR, 'B', 16, 6)       # bun + tie
-        for s in (-1, 1): tube([(s * 0.07, F * 0.06, 1.88), (s * 0.085, F * 0.06, 1.8), (s * 0.08, F * 0.05, 1.74)], 0.012, HAIR, ring=6)   # loose strands
-    elif v == 2:   # ---- Old Fenwick: bosun ----
-        CT = fabric('pea_coat', (0.05, 0.07, 0.15), 0.9, 1.4, 0.5); TR = fabric('bosun_trousers', (0.22, 0.22, 0.24))
-        torso(CT, long=0.2); arm(-1, CT, CT); arm(1, CT, CT)
-        buttons((1.04, 1.18, 1.32), (-0.06, 0.06), BRASS, r=0.013)
-        for s in (-1, 1): box(0.012, 0.016, 0.3, (s * 0.1, F * 0.124, 1.42), CT, bev=0.004, rot=(0, s * -25, 0))   # lapels
-        torus(0.09, 0.028, (0, 0.005, 1.575), CT, 'Z', 28, 8)
-        leg(-1, TR, RUBBER, 0.25); leg(1, TR, RUBBER, 0.25)
-        CAP = fabric('watch_cap', (0.62, 0.08, 0.08), bstr=2.0)
-        sphere(0.106, (0, 0.006, 1.86), CAP, 28, 14, z0=-0.05, scale=(0.92, 1.03, 0.95)); ring(1.86, 0.1, 0.108, CAP, 0.04)   # cap + turn-up
-        beard = sphere(0.085, (0, F * 0.035, 1.735), HAIR, 28, 16, scale=(0.95, 0.7, 1.05))                      # big white beard
-        for vv in beard.data.vertices:
-            if vv.co.y > F * 0.02 + 0.03: vv.co.y = F * 0.02 + 0.03                                              # flat against the jaw
-        tube([(-0.04, F * 0.1, 1.755), (0, F * 0.104, 1.75), (0.04, F * 0.1, 1.755)], 0.011, HAIR, ring=8)       # moustache
-        for s in (-1, 1): sphere(0.03, (s * 0.075, 0.0, 1.8), HAIR, 12, 8, scale=(0.5, 1, 0.9))                  # side hair
-    else:   # ---- Tully: young fisherman ----
-        SW = fabric('cable_knit', (0.86, 0.8, 0.66), 0.95, 2.2, 0.35); WD = pmat('waders', (0.12, 0.3, 0.12), 0.5, 0.0, wear=0.3, grime=0.75, bump='peel', bstr=0.5)
-        torso(SW, z1=1.58); arm(-1, SW, SW); arm(1, SW, SW)
-        for x in (-0.06, 0.0, 0.06): tube([(x, F * 0.122, 1.5), (x + 0.008, F * 0.126, 1.35), (x, F * 0.124, 1.2)], 0.008, SW, ring=6)   # cable knit ribs
-        lathe([(0.168, 0.9), (0.158, 1.06), (0.168, 1.2), (0.172, 1.28)], (0, 0, 0), WD, 40); o = PARTS[-1]
-        for vv in o.data.vertices: vv.co.y *= 0.72
-        for s in (-1, 1): box(0.035, 0.012, 0.34, (s * 0.09, F * 0.11, 1.42), WD, bev=0.004, rot=(-6, 0, 0)); box(0.035, 0.012, 0.34, (s * 0.09, 0.1, 1.42), WD, bev=0.004)   # braces
-        for s in (-1, 1): box(0.04, 0.02, 0.03, (s * 0.09, F * 0.122, 1.27), K.STEEL, bev=0.004)
-        box(0.14, 0.02, 0.1, (0, F * 0.126, 1.17), WD, bev=0.01)                                                 # bib pocket
-        leg(-1, WD, WD, 0.45); leg(1, WD, WD, 0.45)
-        HAT = fabric('bucket_hat', (0.55, 0.5, 0.32), bstr=1.4)
-        sphere(0.104, (0, 0.006, 1.86), HAT, 28, 14, z0=0.0, scale=(0.94, 1.0, 0.8)); lathe([(0.1, 1.86), (0.15, 1.83), (0.152, 1.825)], (0, 0.006, 0), HAT, 32, cap=False)
-        sphere(0.1, (0, 0.012, 1.82), HAIR, 24, 12, z0=-0.3, scale=(0.9, 1.0, 0.9))
-        for _ in range(90):
-            a = np.random.uniform(-1.1, 1.1); zz = np.random.uniform(1.72, 1.77)
-            sphere(0.0015, (math.sin(a) * 0.072, F * math.cos(a) * 0.072, zz), HAIR, 4, 3)
+# ================================================================== hands, boots
+def hand(S, s, mat='skin', glove=0.0, nails=True):
+    g = 'AL' if s < 0 else 'AR'
+    W = V3((s * 0.252, 0.0, 1.035)); fw, nv, dn = V3((0, -1, 0)), V3((-s, 0, 0)), V3((0, 0, -1))
+    at = lambda a, b, c: W + a * fw + b * nv + c * dn
+    gl = glove
+    S.add(RCone(at(0, 0, -0.035), at(0, 0.0, 0.012), 0.027 + gl, 0.025 + gl, sq=(0.78, 1.0), side=(1, 0, 0)), mat, 0.01, g=g)  # wrist
+    S.add(RBox(at(0.002, -0.001, 0.05), (0.0125 + gl, 0.039 + gl, 0.043), 0.011), mat, 0.012, g=g)                             # palm
+    S.add(Ell(at(0.024, 0.008, 0.036), (0.012 + gl, 0.016 + gl, 0.025)), mat, 0.01, g=g)                                         # thenar
+    S.add(Ell(at(-0.03, 0.006, 0.048), (0.01 + gl, 0.012 + gl, 0.028)), mat, 0.01, g=g)                                          # hypothenar
+    fingers = [(0.028, 0.091, (0.040, 0.024, 0.019), 0.0088, (12, 20, 10), 4), (0.009, 0.094, (0.044, 0.028, 0.020), 0.009, (16, 26, 14), 1),
+               (-0.010, 0.092, (0.041, 0.027, 0.020), 0.0085, (20, 30, 16), -2), (-0.028, 0.086, (0.032, 0.019, 0.017), 0.0075, (26, 36, 20), -6)]
+    for a0, c0, L, r0, curl, spread in fingers:
+        p = at(a0, 0.0, c0); pts = [p]; th = 0.0; sp = math.radians(spread)
+        for seg, ang in zip(L, curl):
+            th += math.radians(ang); d = math.cos(th) * dn + math.sin(th) * nv; d = d * math.cos(sp) + fw * math.sin(sp)
+            p = p + seg * d; pts.append(p)
+        rr = [r0 + gl, r0 * 0.94 + gl, r0 * 0.86 + gl, r0 * 0.8 + gl]
+        S.add(Tube(pts, rr), mat, 0.004, g=g)
+        dor = math.sin(th) * dn - math.cos(th) * nv
+        S.add(Sph(pts[0] - nv * 0.004, 0.0075 + gl), mat, 0.006, g=g)                                                         # knuckle
+        if nails and not glove:
+            nc = pts[3] - 0.0055 * d + dor * (rr[3] * 0.72)
+            S.add(Ell(nc, (0.0052, 0.0052, 0.0052)), 'nail', 0.0012); S.paint(Sph(nc + dor * 0.001, 0.0056), 'nail')
+    th = [at(0.021, 0.010, 0.022), at(0.039, 0.016, 0.05), at(0.049, 0.02, 0.074), at(0.054, 0.022, 0.093)]
+    S.add(Tube(th, [0.0118 + gl, 0.0104 + gl, 0.0094 + gl, 0.0082 + gl]), mat, 0.006, g=g)
+    if nails and not glove:
+        d = nrm_(th[3] - th[2]); nc = th[3] - 0.005 * d + V3((s, 0, 0)) * 0.006
+        S.add(Ell(nc, (0.005, 0.005, 0.005)), 'nail', 0.0012); S.paint(Sph(nc + V3((s, 0, 0)) * 0.001, 0.0054), 'nail')
+def nrm_(v): v = V3(v); return v / np.linalg.norm(v)
 
-np.random.seed(7 + V)
-build(V)
-K.finish(f'survivor_{V}', os.path.join(ROOT, 'public', 'models', 'characters', f'survivor_{V}.glb'), os.path.join(ROOT, 'tools', 'blender', 'survivors'),
-         opt('--size', 1024), opt('--samples', 16))
+def boot(S, s, mat, sole, top=0.34, shaft=(0.052, 0.058), rim=None, laces=None):
+    g = 'LL' if s < 0 else 'LR'; x = s * 0.098
+    S.add(RCone((x, 0.004, 0.1), (x, 0.0, top), shaft[0], shaft[1], sq=(0.92, 1.0)), mat, 0.0, g=g)
+    S.add(Ell((x, 0.045, 0.048), (0.045, 0.042, 0.048)), mat, 0.02, g=g)                         # heel
+    S.add(RBox((x, -0.045, 0.042), (0.044, 0.085, 0.038), 0.03), mat, 0.03, g=g)                  # foot
+    S.add(Ell((x + s * 0.002, -0.145, 0.036), (0.047, 0.06, 0.036)), mat, 0.02, g=g)              # toe
+    S.add(Ell((x, -0.075, 0.075), (0.04, 0.06, 0.04)), mat, 0.03, g=g)                            # instep
+    S.add(RBox((x + s * 0.001, -0.05, 0.011), (0.05, 0.138, 0.011), 0.007), sole, 0.002, g=g)    # sole
+    for i in range(9): S.sub(RBox((x, -0.17 + i * 0.032, -0.001), (0.06, 0.006, 0.004), 0.002), 0.001)   # tread
+    S.add(RBox((x, 0.058, 0.019), (0.044, 0.03, 0.019), 0.005), sole, 0.002, g=g)                # heel block
+    if rim: S.add(Tor((x, 0.002, top - 0.004), shaft[1] + 0.001, 0.007, sq=(0.92, 1.0)), rim, 0.004)
+    S.sub(Tor((x, 0.008, 0.125), 0.05, 0.0028, rot=(8, 0, 0)), 0.003)                                # ankle crease
+
+# ================================================================== cloth helpers
+def cloth_noise(amp, scale, region=None, seed=0.0):
+    lo, hi = (region.lo, region.hi) if region is not None else ((-1, -1, -0.1), (1, 1, 2.2))
+    return Fn(lambda P: amp * fbm(P, scale, 2, seed), lo, hi)
+def folds(axis_pts, zc, zw, lam, amp, seed=0.0, around=None):
+    """soft, irregular bunching ridges around a limb near height zc (width zw)"""
+    def f(P):
+        z = P[:, 2]; env = np.exp(-((z - zc) / zw) ** 2)
+        w = (z + 0.014 * perlin(P * 16 + seed) + 0.004 * perlin(P * 55 + seed)) / lam
+        r = (0.5 + 0.5 * np.cos(2 * np.pi * w)) ** 2 * np.clip(0.55 + 0.6 * perlin(P * 22 + seed + 3.3), 0, 1)
+        if around is not None:
+            ang = np.arctan2(P[:, 0] - around[0], -(P[:, 1] - around[1])); r = r * (0.5 + 0.5 * np.cos(ang - around[2])) ** 1.5
+        return amp * env * r
+    return f
+
+def region_xz(xmin, xmax, zmin, zmax, y=(-1, 1)):
+    return RBox(((xmin + xmax) / 2, (y[0] + y[1]) / 2, (zmin + zmax) / 2), ((xmax - xmin) / 2, (y[1] - y[0]) / 2, (zmax - zmin) / 2))
+
+
+# ================================================================== body forms (loose shapes the garments are inflated from)
+def XIn(w): return I(Half((w, 0, 0), (1, 0, 0)), Half((-w, 0, 0), (-1, 0, 0)))
+def XOut(w): return U(Half((w, 0, 0), (-1, 0, 0)), Half((-w, 0, 0), (1, 0, 0)))
+def slab(z0, z1): return I(Above(z0), Below(z1))
+def torso_form(chest=1.0, waist=1.0, hips=1.0, belly=1.0, back=1.0, drop=True):
+    f = Clay()
+    f.add(Ell((0, 0.0, 1.37), (0.165 * chest, 0.118 * chest, 0.19)), None, 0)
+    f.add(Ell((0, -0.008 * belly, 1.14), (0.152 * waist, 0.116 * belly, 0.16)), None, 0.05)
+    f.add(Ell((0, 0.008, 0.95), (0.168 * hips, 0.12, 0.13)), None, 0.05)
+    if drop: f.add(RCone((0, 0.008, 0.97), (0, 0.012, 0.55), 0.166 * hips, 0.17 * hips, sq=(1.0, 0.72)), None, 0.04)   # hangs straight below the hips
+    for s in (-1, 1): f.add(RCone((0, 0.01, 1.565), (s * 0.2, 0.004, 1.5), 0.068, 0.058), None, 0.05)
+    f.add(Ell((0, 0.035, 1.45), (0.15 * back, 0.08 * back, 0.1)), None, 0.04)
+    return f
+def sleeve_form(s, r=1.0):
+    f = Clay()
+    f.add(Tube([(s * 0.236, 0.0, 1.47), (s * 0.25, 0.006, 1.29), (s * 0.252, 0.0, 1.06)], [0.05 * r, 0.043 * r, 0.037 * r]), None, 0)
+    f.add(Ell((s * 0.222, 0.0, 1.475), (0.05 * r, 0.052 * r, 0.06)), None, 0.03)
+    return f
+def leg_form(s, r=1.0):
+    f = Clay(); x = s * 0.1
+    f.add(Tube([(x, 0.008, 0.95), (s * 0.098, -0.004, 0.5), (s * 0.096, 0.004, 0.08)], [0.088 * r, 0.058 * r, 0.05 * r]), None, 0)
+    f.add(Ell((x, -0.018, 0.72), (0.07 * r, 0.07 * r, 0.16)), None, 0.04)
+    f.add(Ell((x, 0.02, 0.36), (0.05 * r, 0.05 * r, 0.1)), None, 0.03)
+    return f
+def upper_form(S, chest=1.0, waist=1.0, hips=1.0, belly=1.0, sleeve=1.0, drop=True):
+    """torso + both sleeves, tagged for skinning"""
+    T = torso_form(chest, waist, hips, belly, drop=False); f = Clay(); f.add(T, None, 0); S.tag(T, 'T')   # the tag leaves out the drop: thighs stay with the legs
+    if drop: f.add(RCone((0, 0.008, 0.97), (0, 0.012, 0.55), 0.166 * hips, 0.17 * hips, sq=(1.0, 0.72)), None, 0.04)
+    for s in (-1, 1):
+        sl = sleeve_form(s, sleeve); f.add(sl, None, 0.025); S.tag(sl, 'AL' if s < 0 else 'AR')
+    return f
+def lower_form(S, r=1.0, hips=1.0):
+    pel = Ell((0, 0.008, 0.96), (0.17 * hips, 0.122, 0.12)); f = Clay(); f.add(pel, None, 0); S.tag(pel, 'T')
+    for s in (-1, 1):
+        lg = leg_form(s, r); f.add(lg, None, 0.012); S.tag(lg, 'LL' if s < 0 else 'LR')
+    return f
+def patch(S, form, off, mat, region, k=0.002, kr=0.003, disp=None):
+    """a raised layer that follows a garment: pockets, flaps, tape, patches"""
+    return S.add(Garment(form, off, region, kr, disp), mat, k)
+def frontbox(x, z, hw, hh, y0=-0.4, y1=-0.02, r=0.004): return RBox((x, (y0 + y1) / 2, z), (hw, (y1 - y0) / 2, hh), r)
+def backbox(x, z, hw, hh, r=0.004): return RBox((x, 0.2, z), (hw, 0.19, hh), r)
+def sidebox(s, y, z, hw, hh, r=0.004): return RBox((s * 0.22, y, z), (0.16, hw, hh), r)
+def combine(*fs):
+    return lambda P: sum(f(P) for f in fs)
+def noise_disp(amp, scale, seed=0.0): return lambda P: amp * fbm(P, scale, 2, seed)
+def elbow_folds(amp=0.004): return combine(*[folds(None, 1.3, 0.045, 0.03, amp, 3.0 + s, around=(s * 0.252, 0.0, 0.0)) for s in (-1, 1)])
+def gate(f, region):
+    """apply displacement f only inside region (soft edge 1 cm)"""
+    return lambda P: f(P) * ss(0.01, -0.005, region(P))
+def hardhat(S, mat='hardhat'):
+    o = hp(0, -0.1, 0.038); cut = Half(o, (0, -0.19, -1))
+    shell = Ell(hp(0, 0.008, 0.07), (0.092, 0.115, 0.085))
+    S.add(I(shell, cut, k=0.003), mat, 0.003, g='H')
+    S.add(Ell(hp(0, -0.012, 0.021), (0.097, 0.13, 0.0055), rot=(-10.8, 0, 0)), mat, 0.008, g='H')            # brim with the front peak
+    for x, r in ((0.0, 0.008), (-0.042, 0.005), (0.042, 0.005)):
+        pts = []
+        for th in np.radians(np.linspace(28, 165, 9)):
+            yy = 0.008 - 0.109 * math.cos(th); zz = 0.07 + 0.08 * math.sin(th) * math.sqrt(max(0.0, 1 - (x / 0.092) ** 2))
+            pts.append(hp(x * 0.97, yy, zz))
+        S.add(Tube(pts, r), mat, 0.006)
+    S.add(Tor(hp(0, 0.008, 0.115), 0.022, 0.004, rot=(0, 0, 0), sq=(0.9, 1.1)), mat, 0.004)                       # suspension button ring
+    for s in (-1, 1): S.paint(RBox(hp(s * 0.09, 0.025, 0.085), (0.02, 0.022, 0.014), 0.004), 'decal')
+
+# ================================================================== the four survivors
+def faceparams(**kw):
+    P = dict(skull=(0.074, 0.098, 0.088), cheek=(0.024, 0.02, 0.017), cheek_x=0.047, cheek_y=-0.055,
+             jaw_w=0.044, chin=(0.021, 0.014, 0.012), chin_y=-0.079, chin_z=-0.101, brow=0.011, brow_y=-0.083, brow_hair=1.0,
+             eye_r=0.0122, eye_x=0.0315, eye_y=-0.0655, eye_z=0.0, lid_t=0.0026, lid_up=0.0029, lid_lo=-0.0049, tilt=4, age=0.5,
+             nose_len=1.0, nose_w=1.0, tip_y=0.0, tip_r=1.0, mouth_z=-0.0705, mouth_w=0.025, lip_up=0.0052, lip_lo=0.0064,
+             ear=1.0, neck=0.056, adam=True, face=(0.058, 0.062, 0.065), fill=0.0)
+    P.update(kw); return P
+
+def hank():
+    S = Clay(); MAT.define('skin', (0.33, 0.19, 0.115), 0.5, kind='skin'); MAT.define('lip', (0.3, 0.12, 0.09), 0.42, kind='smooth')
+    MAT.define('eye', (0.8, 0.8, 0.78), 0.06, kind='eye'); MAT.define('nail', (0.5, 0.33, 0.27), 0.3, kind='smooth')
+    MAT.define('brow', (0.035, 0.025, 0.02), 0.8, kind='hair'); MAT.define('hair', (0.05, 0.04, 0.035), 0.7, kind='hair')
+    MAT.define('mouth', (0.22, 0.08, 0.07), 0.5, kind='smooth'); MAT.define('nostril', (0.25, 0.1, 0.08), 0.6, kind='skin')
+    P = faceparams(jaw_w=0.05, chin=(0.023, 0.015, 0.0135), chin_z=-0.099, face=(0.061, 0.063, 0.066), cheek=(0.025, 0.021, 0.018), fill=1.0,
+                   nose_len=0.96, nose_w=1.12, nose_bump=1, tip_r=1.08, brow=0.012, brow_hair=1.15, mouth_z=-0.0685, lip_up=0.0048, lip_lo=0.0066,
+                   eye_y=-0.0638, lid_t=0.003, lid_up=0.0021, lid_lo=-0.0046, neck=0.062)
+    hf, eyes = head(S, P)
+    # cropped hair under the hard hat
+    S.add(Garment(hf, 0.0035, hairline(P, side=0.028, burn=-0.012), 0.002, None), 'hair', 0.002, g='H')
+    MAT.define('jacket', (0.86, 0.34, 0.02), 0.55, kind='canvas'); MAT.define('tape', (0.5, 0.51, 0.53), 0.25, 0.4, kind='tape')
+    MAT.define('trousers', (0.025, 0.032, 0.06), 0.85, kind='fabric'); MAT.define('patchcloth', (0.02, 0.024, 0.045), 0.9, kind='fabric')
+    MAT.define('rubber', (0.018, 0.018, 0.02), 0.5, kind='rubber'); MAT.define('sole', (0.5, 0.2, 0.02), 0.7, kind='rubber')
+    MAT.define('glove', (0.42, 0.3, 0.16), 0.8, kind='leather'); MAT.define('hardhat', (0.82, 0.5, 0.02), 0.32, kind='plastic')
+    MAT.define('snap', (0.55, 0.55, 0.57), 0.3, 1.0, kind='metal'); MAT.define('decal', (0.75, 0.75, 0.72), 0.4, kind='tape')
+    UF = upper_form(S, chest=1.04, waist=1.05, belly=1.06, sleeve=0.98)
+    jreg = U(I(Above(0.79), XIn(0.205)), I(Above(1.075), XOut(0.2)))
+    jdisp = combine(noise_disp(0.0018, 8, 1.0), elbow_folds(0.003), gate(folds(None, 1.09, 0.035, 0.04, 0.0018, 9.0), XIn(0.2)))
+    S.wear(UF, 0.011, 'jacket', jreg, k=0.004, kr=0.004, disp=jdisp)
+    # stand-up collar
+    col = RCone((0, 0.008, 1.50), (0, 0.004, 1.65), 0.082, 0.075); S.add(I(Onion(col, 0.012), Below(1.65), Above(1.5), k=0.003), 'jacket', 0.006); S.tag(col, 'T')
+    # reflective tape: two hoops round the body, two round each sleeve, braces over the shoulders
+    for z0 in (1.0, 1.1): patch(S, UF, 0.0122, 'tape', I(slab(z0, z0 + 0.034), XIn(0.205)), disp=jdisp)
+    for z0 in (1.15, 1.215): patch(S, UF, 0.0122, 'tape', I(slab(z0, z0 + 0.03), XOut(0.2)), disp=jdisp)
+    neckclear = Fn(lambda Q: 0.094 - np.sqrt(Q[:, 0] ** 2 + (Q[:, 1] - 0.006) ** 2), (-0.3, -0.3, 1.0), (0.3, 0.3, 1.7))
+    for sx in (-1, 1):
+        patch(S, UF, 0.0122, 'tape', I(RBox((sx * 0.09, 0, 1.4), (0.0175, 0.3, 0.27)), neckclear), disp=jdisp)
+    # storm flap over the zip with snaps, two flap pockets, a chest pocket
+    patch(S, UF, 0.0145, 'jacket', frontbox(0.012, 1.2, 0.017, 0.41, r=0.003), disp=jdisp)
+    for z in (0.86, 0.99, 1.12, 1.25, 1.38, 1.51):
+        y = surf_y(S, 0.012, z); S.add(Ell((0.012, y + 0.0008, z), (0.0058, 0.0028, 0.0058)), 'snap', 0.0012)
+    for sx in (-1, 1):
+        patch(S, UF, 0.015, 'jacket', frontbox(sx * 0.098, 0.9, 0.05, 0.05), disp=jdisp)
+        patch(S, UF, 0.0175, 'jacket', frontbox(sx * 0.098, 0.962, 0.054, 0.016), disp=jdisp)
+    patch(S, UF, 0.0145, 'jacket', frontbox(-0.085, 1.37, 0.04, 0.045), disp=jdisp)
+    patch(S, UF, 0.017, 'jacket', frontbox(-0.085, 1.418, 0.043, 0.013), disp=jdisp)
+    # navy work trousers with knee patches and a cargo pocket, tucked into the boots
+    LF = lower_form(S, r=1.06)
+    tdisp = combine(noise_disp(0.0016, 9, 4.0), *[folds(None, 0.47, 0.04, 0.03, 0.0025, 11.0 + sx, around=(sx * 0.098, 0.0, math.pi)) for sx in (-1, 1)],
+                    folds(None, 0.39, 0.035, 0.034, 0.0028, 13.0))
+    S.wear(LF, 0.008, 'trousers', I(Below(1.0), Above(0.3)), k=0.004, kr=0.003, disp=tdisp)
+    for sx in (-1, 1):
+        patch(S, LF, 0.0105, 'patchcloth', frontbox(sx * 0.1, 0.5, 0.055, 0.065, r=0.012), disp=tdisp)
+        patch(S, LF, 0.0115, 'trousers', sidebox(sx, 0.0, 0.7, 0.055, 0.065), disp=tdisp)
+        patch(S, LF, 0.0135, 'trousers', sidebox(sx, 0.0, 0.775, 0.058, 0.014), disp=tdisp)
+    for sx in (-1, 1):
+        boot(S, sx, 'rubber', 'sole', top=0.37, shaft=(0.06, 0.068), rim='rubber')
+        hand(S, sx, 'glove', glove=0.0025, nails=False)
+        S.add(RCone((sx * 0.252, 0.0, 1.085), (sx * 0.252, 0.0, 1.015), 0.037, 0.032, sq=(0.82, 1.0)), 'glove', 0.004, g='AL' if sx < 0 else 'AR')
+    hardhat(S)
+    return S, eyes, P
+
+
+def grime(P_, nm, col, rough, dirt=1.0):
+    """shared wear: dust and mud low on the legs and boots, darker hems, soft large-scale variation"""
+    x, y, z = P_[:, 0], P_[:, 1], P_[:, 2]
+    n1 = fbm(P_, 7, 3, 11.0); n2 = fbm(P_, 40, 2, 12.0)
+    cloth = ~np.isin(nm, ['skin', 'nostril', 'lip', 'eye', 'nail', 'brow', 'hair', 'mouth', 'beard'])
+    col[cloth] *= (1 + 0.08 * n1[cloth, None] + 0.05 * n2[cloth, None])
+    mud = ss(0.16, 0.0, z) * (0.55 + 0.45 * ss(-0.2, 0.5, n1)) * dirt
+    dust = ss(0.6, 0.1, z) * 0.35 * dirt
+    brown = V3((0.11, 0.085, 0.06))
+    w = (np.maximum(mud, dust) * cloth)[:, None]
+    col = col * (1 - w) + brown * w
+    rough = rough + 0.25 * mud * cloth
+    return col, rough
+
+def stubble(P_, skin, col, rough, k=1.0, tint=(0.05, 0.045, 0.045)):
+    """shadow of shaved beard: jaw, chin, upper lip and the lower cheeks, sharp-ish edge on the cheek line"""
+    x, y, z = P_[:, 0], P_[:, 1], P_[:, 2] - H0
+    zb = -0.042 - 0.022 * ss(-0.075, -0.03, y) + 0.05 * ss(-0.02, 0.012, y)          # cheek line, down the jaw, up the sideburn
+    beard = ss(zb + 0.006, zb - 0.008, z) * ss(-0.165, -0.13, z) * (y < 0.03)
+    beard = np.maximum(beard, ss(-0.044, -0.05, z) * ss(-0.07, -0.062, z) * (np.abs(x) < 0.028))       # moustache band
+    speck = np.clip(0.55 + 0.9 * perlin(P_ * 2600), 0, 1)
+    b = (beard * skin * k)[:, None]
+    col = col * (1 - b * (0.22 + 0.3 * speck[:, None])) + b * V3(tint) * 0.15
+    rough[skin] = rough[skin] + 0.15 * beard[skin] * k
+    return col, rough
+BROWS = []   # set by main from P['brow_pts']: [(pts, radii), ...]
+def brows(P_, skin, col, tint, k=0.85):
+    """eyebrow hair painted onto the skin: soft edge, short strokes along the brow"""
+    if not BROWS: return col
+    w = np.zeros(len(P_), F32)
+    for pts, rr in BROWS:
+        for (a, b), ra, rb in zip(zip(pts[:-1], pts[1:]), rr[:-1], rr[1:]):
+            a, b = V3(a), V3(b); e = b - a; t = np.clip(((P_ - a) @ e) / float(e @ e), 0, 1)
+            d = np.linalg.norm(P_ - (a + t[:, None] * e), axis=1); r = (ra + (rb - ra) * t) * 1.7
+            w = np.maximum(w, ss(r, r * 0.35, d))
+    strokes = np.clip(0.55 + 0.8 * perlin(P_ * V3((260.0, 900.0, 900.0))), 0, 1)
+    w = (w * strokes * k * skin)[:, None]
+    return col * (1 - w) + V3(tint) * w
+def blush(P_, skin, col, amt=0.25, tint=(0.55, 0.16, 0.12), nose=1.2, ears=1.0):
+    x, y, z = P_[:, 0], P_[:, 1], P_[:, 2] - H0
+    g = lambda cx, cy, cz, r: np.exp(-((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) / (r * r))
+    red = g(0.045, -0.075, -0.02, 0.022) + g(-0.045, -0.075, -0.02, 0.022) + g(0, -0.11, -0.04, 0.012) * nose + (g(0.075, 0.015, -0.01, 0.02) + g(-0.075, 0.015, -0.01, 0.02)) * ears
+    w = np.clip(amt * red, 0, 0.8)[skin, None]
+    col[skin] = col[skin] * (1 - w) + V3(tint) * w
+    return col
+
+def colorize_hank(P_, m, names, col, rough, N):
+    nm = names[m]; skin = (nm == 'skin') | (nm == 'nostril')
+    x, y, z = P_[:, 0], P_[:, 1], P_[:, 2] - H0
+    v = fbm(P_, 18, 3, 3.0)
+    col = col * (1 + 0.06 * v[:, None])
+    g = lambda cx, cy, cz, r: np.exp(-((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) / (r * r))
+    red = (g(0.045, -0.075, -0.02, 0.022) + g(-0.045, -0.075, -0.02, 0.022) + g(0, -0.11, -0.04, 0.012) * 1.2 + g(0.075, 0.015, -0.01, 0.02) + g(-0.075, 0.015, -0.01, 0.02))
+    col[skin] = col[skin] * (1 - 0.25 * red[skin, None]) + V3((0.55, 0.16, 0.12)) * 0.25 * red[skin, None]
+    col, rough = stubble(P_, skin, col, rough, 0.75)
+    col = brows(P_, skin, col, (0.03, 0.022, 0.016))
+    jk = nm == 'jacket'; hem = ss(0.86, 0.79, z + H0) * jk
+    col = col * (1 - 0.3 * hem[:, None]) + V3((0.12, 0.08, 0.04)) * 0.3 * hem[:, None]
+    tape = nm == 'tape'; col[tape] *= (0.75 + 0.25 * ss(-0.4, 0.6, fbm(P_[tape], 30, 2, 2.0)))[:, None]
+    gl = nm == 'glove'; col[gl] *= (0.8 + 0.35 * ss(-0.3, 0.7, fbm(P_[gl], 35, 2, 6.0)))[:, None]
+    hat = nm == 'hardhat'; col[hat] *= (0.82 + 0.18 * ss(-0.5, 0.5, fbm(P_[hat], 25, 3, 8.0)))[:, None]
+    col, rough = grime(P_, nm, col, rough, 1.0)
+    return col, rough
+
+
+# ================================================================== shared bits for the other three
+def quad_xz(pts, y=(-1.0, 1.0)):
+    """a convex polygon in the x-z plane (any winding), extruded along y between y[0] and y[1]"""
+    c = np.mean(np.array(pts), 0); hs = []
+    for i in range(len(pts)):
+        a, b = np.array(pts[i]), np.array(pts[(i + 1) % len(pts)]); e = b - a; n = np.array([e[1], -e[0]])
+        if np.dot(n, c - a) > 0: n = -n
+        hs.append(Half((a[0], 0, a[1]), (n[0], 0, n[1])))
+    hs += [Half((0, y[0], 0), (0, -1, 0)), Half((0, y[1], 0), (0, 1, 0))]
+    return I(*hs)
+def ribs(n, amp, cx=0.0, cy=0.01, seed=0.0):
+    """vertical knit ribs around a vertical axis (caps, cuffs, collars)"""
+    return lambda Q: amp * np.abs(np.sin(np.arctan2(Q[:, 0] - cx, -(Q[:, 1] - cy)) * n * 0.5 + 0.4 * perlin(Q * 30 + seed)))
+def knit_cells(amp, sx=520.0, sz=340.0):
+    """the little V of stockinette stitches"""
+    return lambda Q: amp * np.abs(np.sin(Q[:, 0] * sx + np.abs(np.sin(Q[:, 2] * sz)) * 1.2)) * np.abs(np.sin(Q[:, 2] * sz))
+def drape(n, amp, z0, z1, seed=0.0):
+    """vertical folds hanging from z0, deepest toward z1 (coat skirts)"""
+    def f(Q):
+        th = np.arctan2(Q[:, 0], -(Q[:, 1] - 0.01)); return amp * ss(z0, z1, Q[:, 2]) * (0.5 + 0.5 * np.cos(th * n + 2.5 * perlin(Q * 4 + seed))) ** 2
+    return f
+def button(S, x, z, r, mat, y0=-0.4, rim=True):
+    y = surf_y(S, x, z, y0=y0)
+    S.add(Ell((x, y + r * 0.2, z), (r, r * 0.38, r)), mat, 0.0015)
+    if rim: S.add(Tor((x, y - r * 0.12, z), r * 0.78, r * 0.16, rot=(90, 0, 0)), mat, 0.001)
+def laces(S, s, mat, z0=0.13, z1=0.33, n=6, eyelet='snap'):
+    """criss-cross laces up the front of a boot shaft"""
+    x = s * 0.098
+    for i in range(n):
+        z = z0 + (z1 - z0) * i / (n - 1); y = surf_y(S, x, z, y0=-0.25)
+        S.add(Tube([(x - 0.017, y + 0.0015, z), (x, y - 0.0028, z + 0.008), (x + 0.017, y + 0.0015, z + 0.016)], 0.0019), mat, 0.0012)
+        S.add(Tube([(x + 0.017, y + 0.0015, z), (x, y - 0.0024, z + 0.008), (x - 0.017, y + 0.0015, z + 0.016)], 0.0019), mat, 0.0012)
+        for e in (-1, 1): S.add(Tor((x + e * 0.019, y + 0.0004, z), 0.0026, 0.0009, rot=(90, 0, 0)), eyelet, 0.0006)
+def wrinkle(S, pts, r, k=0.0025):
+    """a carved crease that follows the skin surface (pts given as (x, z) at the front)"""
+    S.sub(Tube([(x, surf_y(S, x, H0 + z) + r * 0.35, H0 + z) for x, z in pts], r), k)
+def face_skin_mats(skin, lip, nail, brow, hair, mouth=(0.22, 0.08, 0.07), nostril=None):
+    MAT.define('skin', skin, 0.5, kind='skin'); MAT.define('lip', lip, 0.42, kind='smooth')
+    MAT.define('eye', (0.8, 0.8, 0.78), 0.06, kind='eye'); MAT.define('nail', nail, 0.3, kind='smooth')
+    MAT.define('brow', brow, 0.75, kind='hair'); MAT.define('hair', hair, 0.62, kind='hair')
+    MAT.define('mouth', mouth, 0.5, kind='smooth'); MAT.define('nostril', nostril or tuple(c * 0.7 for c in skin), 0.6, kind='skin')
+
+# ================================================================== 1 Mara Quill: keeper's apprentice
+def mara():
+    S = Clay()
+    face_skin_mats((0.5, 0.3, 0.21), (0.42, 0.13, 0.11), (0.62, 0.42, 0.36), (0.11, 0.045, 0.022), (0.14, 0.05, 0.022))
+    P = faceparams(skull=(0.073, 0.096, 0.086), face=(0.055, 0.059, 0.061), jaw_w=0.041, chin=(0.018, 0.012, 0.011), chin_y=-0.077, chin_z=-0.098,
+                   cheek=(0.023, 0.019, 0.016), cheek_x=0.046, cheek_y=-0.055, brow=0.0085, brow_y=-0.082, brow_hair=0.78,
+                   tilt=6, nose_len=0.93, nose_w=0.9, tip_r=0.92, tip_y=0.001, mouth_w=0.0235, lip_up=0.0058, lip_lo=0.0072,
+                   neck=0.05, adam=False, age=0.2, ear=0.94, fill=0.75, eye_y=-0.064, lid_up=0.0026)
+    hf, eyes = head(S, P)
+    # hair combed back into a bun: strands converge on the knot
+    bc = V3(hp(0, 0.098, 0.032))
+    def hdisp(Q):
+        phi = np.arctan2(Q[:, 0], Q[:, 2] - bc[2]); return 0.0011 * np.sin(phi * 64 + 3 * perlin(Q * 18)) + 0.0012 * fbm(Q, 30, 2, 7.0)
+    S.add(Garment(hf, 0.0045, hairline(P, front=0.07, side=0.027, burn=-0.03, back=-0.09), 0.002, hdisp), 'hair', 0.002, g='H')
+    bun = Clay(); bun.add(Ell(bc, (0.033, 0.026, 0.03)), None, 0)
+    bun.add(Tor(bc + V3((0, 0.004, 0)), 0.02, 0.012, rot=(78, 0, 8)), None, 0.006); bun.add(Tor(bc + V3((0, 0.012, 0.002)), 0.011, 0.009, rot=(70, 0, -20)), None, 0.005)
+    def bdisp(Q):
+        q = Q - bc; return 0.0013 * np.sin(np.arctan2(q[:, 2], q[:, 0]) * 22 + np.linalg.norm(q, axis=1) * 260 + 2 * perlin(Q * 25))
+    S.add(Garment(bun, 0.0, None, 0.002, bdisp), 'hair', 0.006, g='H')
+    for sx in (-1, 1):   # loose strands at the temples
+        S.add(Tube([hp(sx * 0.064, -0.035, 0.035), hp(sx * 0.068, -0.05, 0.0), hp(sx * 0.064, -0.056, -0.04), hp(sx * 0.06, -0.05, -0.07)], [0.0026, 0.0024, 0.002, 0.0008]), 'hair', 0.002)
+    MAT.define('oilskin', (0.016, 0.135, 0.13), 0.4, kind='canvas'); MAT.define('scarf', (0.42, 0.035, 0.03), 0.9, kind='knit')
+    MAT.define('belt', (0.16, 0.085, 0.04), 0.55, kind='leather'); MAT.define('brass', (0.62, 0.43, 0.16), 0.32, 1.0, kind='metal')
+    MAT.define('trousers', (0.035, 0.034, 0.036), 0.85, kind='fabric'); MAT.define('boots', (0.2, 0.11, 0.055), 0.5, kind='leather')
+    MAT.define('bsole', (0.05, 0.04, 0.03), 0.75, kind='rubber'); MAT.define('lace', (0.12, 0.08, 0.05), 0.8, kind='fabric')
+    MAT.define('snap', (0.45, 0.4, 0.3), 0.35, 1.0, kind='metal')
+    # long drover coat with a shoulder cape, belted, to just below the knee
+    UF = upper_form(S, chest=0.97, waist=0.93, hips=1.03, belly=0.94, sleeve=0.95, drop=False)
+    SK = Clay(); SK.add(RCone((0, 0.01, 1.0), (0, 0.024, 0.45), 0.168, 0.215, sq=(1.0, 0.74)), None, 0); S.tag(SK, 'SK')
+    CF = Clay(); CF.add(UF, None, 0); CF.add(SK, None, 0.06)
+    cdisp = combine(noise_disp(0.0022, 7, 2.0), elbow_folds(0.003), drape(11, 0.006, 0.95, 0.55, 5.0),
+                    gate(folds(None, 1.08, 0.03, 0.035, 0.002, 8.0), XIn(0.19)))
+    S.wear(CF, 0.012, 'oilskin', Above(0.47), k=0.004, kr=0.004, disp=cdisp)
+    S.sub(I(RBox((0, -0.3, 0.56), (0.006, 0.3, 0.11), 0.003), Below(0.67)), 0.004)          # front vent at the hem
+    patch(S, CF, 0.0145, 'oilskin', frontbox(0.03, 0.98, 0.012, 0.52, r=0.003), disp=cdisp)  # front edge overlap
+    patch(S, UF, 0.026, 'oilskin', Above(1.315), k=0.003, kr=0.004, disp=combine(cdisp, noise_disp(0.002, 11, 3.0)))   # the shoulder cape
+    col = RCone((0, 0.006, 1.5), (0, 0.004, 1.66), 0.083, 0.075); S.add(I(Onion(col, 0.009), Below(1.66), Above(1.5), k=0.002), 'oilskin', 0.006); S.tag(col, 'T')
+    for z in (0.73, 0.86, 0.99, 1.12, 1.25): button(S, 0.03, z, 0.0085, 'brass')
+    for sx in (-1, 1):
+        patch(S, CF, 0.016, 'oilskin', frontbox(sx * 0.11, 0.86, 0.055, 0.048), disp=cdisp)
+        patch(S, CF, 0.0185, 'oilskin', frontbox(sx * 0.11, 0.922, 0.06, 0.017), disp=cdisp)
+        patch(S, UF, 0.0165, 'oilskin', I(slab(1.055, 1.115), XOut(0.2)), disp=cdisp)         # turned cuffs
+    # belt with a brass buckle
+    patch(S, CF, 0.0158, 'belt', slab(1.035, 1.075), disp=cdisp)
+    y = surf_y(S, 0.0, 1.055); S.add(Onion(RBox((0, y - 0.002, 1.055), (0.026, 0.004, 0.024), 0.004), 0.005), 'brass', 0.002)
+    # red knit scarf: two turns round the neck, one end hanging down the front
+    sd = combine(knit_cells(0.0011), noise_disp(0.0016, 14, 9.0))
+    SC = Clay(); SC.add(Tor((0, 0.002, 1.565), 0.073, 0.024, rot=(6, 0, 0), sq=(1.0, 0.92)), None, 0)
+    SC.add(Tor((0, -0.004, 1.605), 0.064, 0.02, rot=(-8, 4, 0), sq=(1.0, 0.95)), None, 0.01)
+    SC.add(RBox((-0.055, -0.137, 1.36), (0.045, 0.012, 0.2), 0.008, rot=(0, 0, -6)), None, 0.02)
+    SC.add(Ell((-0.04, -0.09, 1.56), (0.04, 0.03, 0.035)), None, 0.015)                    # the knot
+    S.add(Garment(SC, 0.0, None, 0.002, sd), 'scarf', 0.004); S.tag(SC, 'N')
+    for i in range(7):   # fringe
+        x = -0.088 + i * 0.011; S.add(Tube([(x - 0.006, -0.142, 1.17), (x - 0.008, -0.146, 1.13)], [0.0028, 0.0018]), 'scarf', 0.002)
+    # trousers under the coat, laced leather boots
+    LF = lower_form(S, r=0.98)
+    S.wear(LF, 0.007, 'trousers', I(Below(1.0), Above(0.3)), k=0.004, kr=0.003, disp=noise_disp(0.0014, 10, 4.0))
+    for sx in (-1, 1):
+        boot(S, sx, 'boots', 'bsole', top=0.38, shaft=(0.054, 0.059), rim='boots')
+        hand(S, sx, 'skin', nails=True)
+        S.add(RCone((sx * 0.252, 0.0, 1.09), (sx * 0.252, 0.0, 1.03), 0.031, 0.029, sq=(0.82, 1.0)), 'skin', 0.012, g='AL' if sx < 0 else 'AR')
+    for sx in (-1, 1): laces(S, sx, 'lace', z0=0.15, z1=0.35, n=6)
+    return S, eyes, P
+
+def colorize_mara(P_, m, names, col, rough, N):
+    nm = names[m]; skin = (nm == 'skin') | (nm == 'nostril')
+    x, y, z = P_[:, 0], P_[:, 1], P_[:, 2] - H0
+    col = col * (1 + 0.05 * fbm(P_, 18, 3, 3.0)[:, None])
+    col = blush(P_, skin, col, 0.3, (0.6, 0.2, 0.16), nose=0.8, ears=0.8)
+    col = brows(P_, skin, col, (0.07, 0.03, 0.015), 0.75)
+    # freckles across the nose and cheeks
+    fr = np.clip((perlin(P_ * 900) - 0.28) * 4, 0, 1) * np.exp(-((np.abs(x) - 0.03) ** 2 + (y + 0.08) ** 2 * 0.5 + (z + 0.018) ** 2) / 0.0012)
+    col[skin] = col[skin] * (1 - 0.35 * fr[skin, None]) + V3((0.25, 0.1, 0.05)) * 0.35 * fr[skin, None]
+    oil = nm == 'oilskin'   # waxed cotton: lighter, rougher where it creases and rubs
+    wear = ss(0.1, 0.7, fbm(P_[oil], 22, 3, 4.0)); col[oil] *= (0.85 + 0.35 * wear)[:, None]; rough[oil] = rough[oil] + 0.25 * wear
+    sc = nm == 'scarf'; col[sc] *= (0.85 + 0.2 * fbm(P_[sc], 60, 2, 1.0))[:, None]
+    br = nm == 'boots'; col[br] *= (0.75 + 0.4 * ss(-0.3, 0.6, fbm(P_[br], 30, 2, 2.0)))[:, None]
+    col, rough = grime(P_, nm, col, rough, 0.8)
+    return col, rough
+
+# ================================================================== 2 Old Fenwick: the bosun
+def fenwick():
+    S = Clay()
+    face_skin_mats((0.43, 0.23, 0.16), (0.36, 0.14, 0.11), (0.55, 0.4, 0.33), (0.56, 0.54, 0.5), (0.5, 0.48, 0.45))
+    P = faceparams(skull=(0.075, 0.098, 0.087), face=(0.058, 0.062, 0.064), jaw_w=0.046, chin=(0.022, 0.015, 0.014), nose_len=1.08, nose_w=1.15,
+                   tip_r=1.18, nose_bump=1, brow=0.0125, brow_y=-0.084, brow_hair=1.45, lid_up=0.0022, lid_lo=-0.0053, tilt=-3, age=1.0,
+                   mouth_w=0.0245, lip_up=0.0042, lip_lo=0.0055, ear=1.1, neck=0.058, cheek=(0.023, 0.019, 0.016), fill=0.5, eye_y=-0.0635)
+    hf, eyes = head(S, P)
+    for zz in (0.045, 0.057, 0.069):   # forehead lines
+        wrinkle(S, [(-0.04, zz - 0.003), (-0.015, zz), (0.015, zz + 0.001), (0.04, zz - 0.002)], 0.0011)
+    for sx in (-1, 1):
+        for a in (-0.006, 0.0, 0.007):   # crow's feet
+            wrinkle(S, [(sx * 0.047, 0.002 + a * 0.6), (sx * 0.057, 0.004 + a * 1.8)], 0.0007, 0.0015)
+        y = surf_y(S, sx * 0.032, H0 - 0.018); S.add(Ell((sx * 0.032, y + 0.003, H0 - 0.019), (0.014, 0.004, 0.005), rot=(0, 0, 0)), 'skin', 0.006)   # bags
+    MAT.define('beard', (0.64, 0.62, 0.58), 0.8, kind='hair'); MAT.define('cap', (0.4, 0.03, 0.03), 0.92, kind='knit')
+    MAT.define('wool', (0.016, 0.02, 0.045), 0.88, kind='fabric'); MAT.define('brass', (0.6, 0.42, 0.15), 0.35, 1.0, kind='metal')
+    MAT.define('trousers', (0.07, 0.068, 0.072), 0.85, kind='fabric'); MAT.define('boots', (0.025, 0.021, 0.02), 0.45, kind='leather')
+    MAT.define('bsole', (0.03, 0.028, 0.026), 0.75, kind='rubber'); MAT.define('lace', (0.03, 0.03, 0.03), 0.8, kind='fabric'); MAT.define('snap', (0.4, 0.4, 0.42), 0.35, 1.0, kind='metal')
+    # a big white beard and moustache: strands run down and out from the face
+    B = Clay()
+    for sx in (-1, 1):
+        B.add(Tube([hp(sx * 0.066, 0.004, -0.02), hp(sx * 0.064, -0.028, -0.068), hp(sx * 0.038, -0.07, -0.112), hp(sx * 0.008, -0.092, -0.14)], [0.008, 0.016, 0.022, 0.026]), None, 0.02)
+    B.add(Ell(hp(0, -0.078, -0.15), (0.05, 0.04, 0.058)), None, 0.03)
+    B.add(Ell(hp(0, -0.07, -0.2), (0.034, 0.03, 0.042)), None, 0.03)
+    B.add(Ell(hp(0, -0.088, -0.095), (0.03, 0.02, 0.022)), None, 0.02)
+    mouthhole = Ell(hp(0, -0.11, -0.074), (0.021, 0.04, 0.0085))
+    def bdisp(Q):
+        q = Q - V3(hp(0, -0.02, -0.06)); phi = np.arctan2(q[:, 0], -q[:, 1])
+        return 0.0028 * np.abs(np.sin(phi * 40 + q[:, 2] * 25 + 3 * perlin(Q * 14))) + 0.004 * fbm(Q, 22, 2, 3.0)
+    S.add(Garment(Sub(B, mouthhole, k=0.006), 0.0, None, 0.002, bdisp), 'beard', 0.004)
+    for sx in (-1, 1):
+        S.add(Tube([hp(sx * 0.002, -0.097, -0.058), hp(sx * 0.016, -0.098, -0.064), hp(sx * 0.03, -0.09, -0.077), hp(sx * 0.038, -0.083, -0.095)], [0.0055, 0.0075, 0.0065, 0.003]), 'beard', 0.003)
+    # red watch cap with a turned-up cuff, white hair below it
+    capline = lambda lift: Fn(lambda Q: (H0 + lift + 0.012 * ss(-0.02, 0.06, Q[:, 1]) * -1.0 + 0.0 * Q[:, 0]) - Q[:, 2], (-0.2, -0.2, H0 - 0.1), (0.2, 0.2, H0 + 0.25))
+    S.add(Garment(hf, 0.0095, capline(0.036), 0.003, combine(ribs(110, 0.0013), noise_disp(0.0012, 18, 5.0))), 'cap', 0.003, g='H')
+    S.add(Garment(hf, 0.0165, I(capline(0.034), Fn(lambda Q: Q[:, 2] - (H0 + 0.08 - 0.012 * ss(-0.02, 0.06, Q[:, 1])), (-0.2, -0.2, H0 - 0.1), (0.2, 0.2, H0 + 0.25))), 0.003,
+                  combine(ribs(110, 0.0016), noise_disp(0.001, 18, 6.0))), 'cap', 0.003)
+    hreg = I(hairline(P, front=0.06, side=0.024, burn=-0.022, back=-0.075), Fn(lambda Q: Q[:, 2] - (H0 + 0.045), (-0.2, -0.2, H0 - 0.12), (0.2, 0.2, H0 + 0.2)))
+    S.add(Garment(hf, 0.006, hreg, 0.003, lambda Q: 0.0022 * fbm(Q, 40, 2, 8.0) + 0.001 * np.sin(Q[:, 2] * 900 + 4 * perlin(Q * 30))), 'hair', 0.003, g='H')
+    # navy pea coat: double-breasted, wide lapels, collar up, brass buttons, to mid-thigh
+    UF = upper_form(S, chest=1.05, waist=1.06, hips=1.05, belly=1.08, sleeve=1.0, drop=False)
+    SK = Clay(); SK.add(RCone((0, 0.01, 1.0), (0, 0.018, 0.66), 0.172, 0.185, sq=(1.0, 0.74)), None, 0); S.tag(SK, 'SK')
+    CF = Clay(); CF.add(UF, None, 0); CF.add(SK, None, 0.06)
+    cdisp = combine(noise_disp(0.0018, 8, 2.0), elbow_folds(0.0032), gate(folds(None, 1.09, 0.03, 0.04, 0.0018, 8.0), XIn(0.19)))
+    S.wear(CF, 0.012, 'wool', Above(0.69), k=0.004, kr=0.004, disp=cdisp)
+    patch(S, CF, 0.015, 'wool', quad_xz([(-0.03, 0.69), (0.115, 0.69), (0.115, 1.3), (-0.03, 1.3)], y=(-0.4, -0.02)), disp=cdisp)   # the overlapping front panel
+    for sx in (-1, 1):   # lapels: wide, notched, pointing up to the shoulders
+        patch(S, CF, 0.0185, 'wool', quad_xz([(sx * 0.038, 1.5), (sx * 0.135, 1.5), (sx * 0.132, 1.4), (sx * 0.112, 1.36), (sx * 0.04, 1.27)], y=(-0.4, -0.02)), disp=cdisp)
+    col = RCone((0, 0.004, 1.49), (0, 0.006, 1.665), 0.09, 0.08); S.add(I(Onion(col, 0.011), Below(1.665), Above(1.49), Half((0, -0.06, 1.5), (0, -1, 0.35)), k=0.002), 'wool', 0.006); S.tag(col, 'T')
+    for z in (0.92, 1.05, 1.18):
+        for bx in (-0.075, 0.075): button(S, bx, z, 0.011, 'brass')
+    for sx in (-1, 1):
+        patch(S, CF, 0.0165, 'wool', frontbox(sx * 0.12, 0.85, 0.05, 0.013), disp=cdisp)            # pocket welts
+        patch(S, UF, 0.016, 'wool', I(slab(1.06, 1.12), XOut(0.2)), disp=cdisp)                    # cuffs
+    LF = lower_form(S, r=1.02)
+    S.wear(LF, 0.008, 'trousers', I(Below(1.0), Above(0.25)), k=0.004, kr=0.003,
+           disp=combine(noise_disp(0.0015, 9, 4.0), folds(None, 0.32, 0.04, 0.03, 0.003, 13.0)))
+    for sx in (-1, 1):
+        boot(S, sx, 'boots', 'bsole', top=0.3, shaft=(0.056, 0.062), rim='boots')
+        hand(S, sx, 'skin', nails=True)
+        S.add(RCone((sx * 0.252, 0.0, 1.09), (sx * 0.252, 0.0, 1.03), 0.033, 0.031, sq=(0.82, 1.0)), 'skin', 0.012, g='AL' if sx < 0 else 'AR')
+    for sx in (-1, 1): laces(S, sx, 'lace', z0=0.15, z1=0.27, n=4)
+    return S, eyes, P
+
+def colorize_fenwick(P_, m, names, col, rough, N):
+    nm = names[m]; skin = (nm == 'skin') | (nm == 'nostril')
+    x, y, z = P_[:, 0], P_[:, 1], P_[:, 2] - H0
+    col = col * (1 + 0.1 * fbm(P_, 18, 3, 3.0)[:, None])
+    col = blush(P_, skin, col, 0.45, (0.6, 0.14, 0.1), nose=1.8, ears=1.4)              # weathered, ruddy nose and cheeks
+    col = brows(P_, skin, col, (0.55, 0.53, 0.5), 0.8)
+    spots = np.clip((perlin(P_ * 260 + 7.0) - 0.42) * 6, 0, 1) * (z > 0.02)            # age spots up on the brow
+    col[skin] = col[skin] * (1 - 0.25 * spots[skin, None])
+    bd = (nm == 'beard') | (nm == 'hair') | (nm == 'brow')
+    col[bd] *= (0.8 + 0.3 * fbm(P_[bd], 80, 2, 4.0))[:, None]
+    col[bd] = col[bd] * 0.9 + V3((0.5, 0.45, 0.36)) * 0.1 * ss(-0.06, -0.1, z[bd])[:, None]    # yellowed near the mouth
+    wl = nm == 'wool'; col[wl] *= (0.9 + 0.25 * np.clip(perlin(P_[wl] * 700), -0.5, 1))[:, None]   # flecked melton
+    cap = nm == 'cap'; col[cap] *= (0.85 + 0.2 * fbm(P_[cap], 50, 2, 1.0))[:, None]
+    br = nm == 'brass'; pat = ss(0.0, 0.6, fbm(P_[br], 120, 2, 3.0)); col[br] = col[br] * (1 - 0.5 * pat[:, None]) + V3((0.12, 0.2, 0.12)) * 0.5 * pat[:, None]
+    col, rough = grime(P_, nm, col, rough, 0.6)
+    return col, rough
+
+# ================================================================== 3 Tully Roe: young fisherman
+def tully():
+    S = Clay()
+    face_skin_mats((0.46, 0.27, 0.18), (0.38, 0.15, 0.12), (0.58, 0.4, 0.33), (0.13, 0.08, 0.04), (0.2, 0.12, 0.055))
+    P = faceparams(jaw_w=0.0455, chin=(0.023, 0.015, 0.0145), nose_len=0.98, tip_y=0.0015, tip_r=1.02, brow=0.0105, brow_hair=1.05,
+                   lip_up=0.0051, lip_lo=0.0064, age=0.15, neck=0.058, ear=1.03, tilt=2, fill=0.9, eye_y=-0.064, lid_up=0.0023)
+    hf, eyes = head(S, P)
+    MAT.define('hat', (0.21, 0.19, 0.11), 0.85, kind='canvas'); MAT.define('sweater', (0.6, 0.53, 0.41), 0.95, kind='knit')
+    MAT.define('wader', (0.05, 0.12, 0.035), 0.42, kind='rubber'); MAT.define('wsole', (0.02, 0.02, 0.018), 0.7, kind='rubber')
+    MAT.define('strap', (0.03, 0.06, 0.02), 0.6, kind='fabric'); MAT.define('snap', (0.5, 0.5, 0.52), 0.35, 1.0, kind='metal')
+    # bucket hat: soft crown, brim sloping down all round, stitched rings
+    crown = I(RCone(hp(0, 0.012, -0.1), hp(0, 0.014, 0.4), 0.097, 0.084, sq=(0.9, 1.07)), Below(H0 + 0.152), k=0.014)   # flat top, rounded edge
+    hd = combine(noise_disp(0.0014, 16, 2.0), lambda Q: 0.0006 * np.sin(Q[:, 2] * 520))
+    S.add(Garment(crown, 0.0, Above(H0 + 0.048), 0.003, hd), 'hat', 0.006, g='H')
+    def brim(Q):   # a band swept down and out: (r, z) from (0.086, +0.062) to (0.152, +0.02)
+        r = np.sqrt((Q[:, 0] / 0.92) ** 2 + ((Q[:, 1] - 0.013) / 1.04) ** 2); zz = Q[:, 2] - H0
+        a = np.array([0.086, 0.062]); b = np.array([0.152, 0.02]); e = b - a
+        t = np.clip(((r - a[0]) * e[0] + (zz - a[1]) * e[1]) / (e @ e), 0, 1)
+        return np.sqrt((r - a[0] - t * e[0]) ** 2 + (zz - a[1] - t * e[1]) ** 2) - 0.0026
+    def rimdisp(Q):
+        r = np.sqrt((Q[:, 0] / 0.92) ** 2 + ((Q[:, 1] - 0.013) / 1.04) ** 2); return 0.0005 * np.sin(r * 700) + 0.0008 * fbm(Q, 14, 2, 3.0) + 0.003 * perlin(Q * 6)
+    S.add(Garment(Fn(brim, (-0.17, -0.17, H0 - 0.0), (0.17, 0.19, H0 + 0.08)), 0.0, None, 0.002, rimdisp), 'hat', 0.004)
+    S.add(I(Onion(crown, 0.004), slab(H0 + 0.05, H0 + 0.064)), 'hat', 0.003)                     # band
+    # messy hair under the hat: sides, back, a fringe
+    hreg = I(hairline(P, front=0.075, side=0.03, burn=-0.012, back=-0.075), Below(H0 + 0.07))
+    S.add(Garment(hf, 0.008, hreg, 0.003, lambda Q: 0.004 * fbm(Q, 28, 2, 6.0) + 0.0016 * np.sin(Q[:, 2] * 600 + 5 * perlin(Q * 22))), 'hair', 0.004, g='H')
+    for i, xx in enumerate((-0.045, -0.025, -0.005, 0.015, 0.035)):
+        S.add(Tube([hp(xx, -0.085, 0.06), hp(xx - 0.004, -0.095, 0.045), hp(xx - 0.01 + 0.004 * i, -0.094, 0.032)], [0.006, 0.0045, 0.001]), 'hair', 0.003)
+    # cream cable-knit sweater
+    UF = upper_form(S, chest=1.03, waist=1.02, belly=1.0, sleeve=1.04)
+    def cables(Q):
+        th = np.arctan2(Q[:, 0], -(Q[:, 1] - 0.01)); u = th * 14 / (2 * np.pi); fu = (u - np.floor(u)) - 0.5
+        ph = Q[:, 2] * 2 * np.pi / 0.055; a = 0.18 * np.sin(ph)
+        braid = np.exp(-((fu - a) / 0.09) ** 2) + np.exp(-((fu + a) / 0.09) ** 2)
+        return 0.0026 * np.clip(braid, 0, 1.2) + 0.0006 * np.abs(np.sin(Q[:, 2] * 380))
+    def sleeve_ribs(Q):
+        sx = np.sign(Q[:, 0]); th = np.arctan2(Q[:, 0] - sx * 0.25, -(Q[:, 1])); return 0.0011 * np.abs(np.sin(th * 18)) + 0.0006 * np.abs(np.sin(Q[:, 2] * 380))
+    kd = lambda Q: np.where(np.abs(Q[:, 0]) < 0.2, cables(Q), sleeve_ribs(Q)) + 0.0012 * fbm(Q, 9, 2, 1.0)
+    S.wear(UF, 0.012, 'sweater', U(I(Above(0.82), XIn(0.205)), I(Above(1.04), XOut(0.2))), k=0.004, kr=0.004, disp=combine(kd, elbow_folds(0.003)))
+    S.add(Garment(Tor((0, 0.008, 1.575), 0.07, 0.016, sq=(1.0, 1.0)), 0.0, None, 0.002, ribs(90, 0.0011)), 'sweater', 0.006); S.tag(Tor((0, 0.008, 1.575), 0.07, 0.016), 'N')
+    for sx in (-1, 1): patch(S, UF, 0.0145, 'sweater', I(slab(1.035, 1.09), XOut(0.2)), disp=ribs(60, 0.0012, cx=sx * 0.25, cy=0.0))
+    # chest waders over it: bib to the chest, braces over the shoulders, boots built in
+    W = Clay(); TT = torso_form(1.02, 1.04, 1.04, 1.02, drop=False); W.add(TT, None, 0); S.tag(TT, 'T')
+    LF = lower_form(S, r=1.12, hips=1.04); W.add(LF, None, 0.03)
+    wtop = Half((0, 0, 1.25), (0, 0.38, 1))
+    wd = combine(noise_disp(0.0022, 7, 3.0), *[folds(None, 0.46, 0.05, 0.035, 0.004, 21.0 + sx, around=(sx * 0.098, 0.0, math.pi)) for sx in (-1, 1)],
+                 folds(None, 0.36, 0.04, 0.04, 0.004, 23.0), folds(None, 0.95, 0.04, 0.05, 0.003, 25.0))
+    S.wear(W, 0.019, 'wader', I(wtop, Above(0.3)), k=0.004, kr=0.004, disp=wd)
+    patch(S, W, 0.0225, 'wader', I(wtop, Half((0, 0, 1.215), (0, 0.38, -1)), Half((0, 0, 0), (0, 1, 0))), disp=wd)   # rolled bib edge
+    patch(S, W, 0.0215, 'wader', frontbox(0.0, 1.17, 0.07, 0.05, r=0.006), disp=wd)                 # bib pocket
+    neckclear = Fn(lambda Q: 0.092 - np.sqrt(Q[:, 0] ** 2 + (Q[:, 1] - 0.006) ** 2), (-0.3, -0.3, 1.0), (0.3, 0.3, 1.7))
+    for sx in (-1, 1):
+        patch(S, UF, 0.0162, 'strap', I(RBox((sx * 0.095, 0, 1.43), (0.016, 0.3, 0.2)), neckclear, Above(1.24)))
+        y = surf_y(S, sx * 0.095, 1.29); S.add(RBox((sx * 0.095, y - 0.001, 1.29), (0.019, 0.003, 0.014), 0.002), 'snap', 0.0015)
+    for sx in (-1, 1):
+        boot(S, sx, 'wader', 'wsole', top=0.36, shaft=(0.064, 0.072))
+        hand(S, sx, 'skin', nails=True)
+        S.add(RCone((sx * 0.252, 0.0, 1.075), (sx * 0.252, 0.0, 1.03), 0.031, 0.029, sq=(0.82, 1.0)), 'skin', 0.012, g='AL' if sx < 0 else 'AR')
+    return S, eyes, P
+
+def colorize_tully(P_, m, names, col, rough, N):
+    nm = names[m]; skin = (nm == 'skin') | (nm == 'nostril')
+    col = col * (1 + 0.06 * fbm(P_, 18, 3, 3.0)[:, None])
+    col = blush(P_, skin, col, 0.3, (0.58, 0.18, 0.13), nose=1.3, ears=1.2)
+    col, rough = stubble(P_, skin, col, rough, 0.8, (0.12, 0.08, 0.04))
+    col = brows(P_, skin, col, (0.09, 0.055, 0.025), 0.8)
+    sw = nm == 'sweater'; col[sw] *= (0.9 + 0.15 * fbm(P_[sw], 40, 2, 2.0))[:, None]
+    wd = nm == 'wader'; sh = ss(-0.2, 0.6, fbm(P_[wd], 18, 3, 6.0)); col[wd] *= (0.85 + 0.3 * sh)[:, None]; rough[wd] = rough[wd] + 0.2 * sh
+    ht = nm == 'hat'; z = P_[:, 2] - H0
+    col[ht] *= (0.8 + 0.35 * ss(-0.4, 0.6, fbm(P_[ht], 20, 3, 9.0)))[:, None]
+    band = ss(0.07, 0.055, z) * ht; col = col * (1 - 0.25 * band[:, None])                    # sweat-darkened band
+    col, rough = grime(P_, nm, col, rough, 1.3)
+    return col, rough
+
+# (build, colorize, iris colour, head box for the 1 mm pass)
+SURV = [(hank, colorize_hank, (0.16, 0.09, 0.035), ((-0.13, -0.17, 1.52), (0.13, 0.16, 1.97))),
+        (mara, colorize_mara, (0.11, 0.13, 0.05), ((-0.13, -0.17, 1.52), (0.13, 0.16, 1.97))),
+        (fenwick, colorize_fenwick, (0.16, 0.22, 0.28), ((-0.13, -0.17, 1.44), (0.13, 0.16, 1.97))),
+        (tully, colorize_tully, (0.06, 0.12, 0.24), ((-0.17, -0.2, 1.52), (0.17, 0.19, 2.0)))]
+RIGID = ('hardhat', 'hair', 'brow', 'eye', 'decal', 'beard', 'cap', 'hat')
+if __name__ == '__main__' and not os.environ.get('SURV_NOMAIN'):
+  build, colorize, iris, headbox = SURV[V]
+  S, eyes, P = build(); BROWS[:] = P['brow_pts']
+  tag = f'survivor_{V}'
+  FINE = [headbox, ((-0.33, -0.11, 0.78), (-0.17, 0.08, 1.1)), ((0.17, -0.11, 0.78), (0.33, 0.08, 1.1))]
+  BODY = ((-0.42, -0.3, -0.02), (0.42, 0.25, 2.0))
+  if not QUICK:
+    glb = os.path.join(ROOT, 'public', 'models', 'characters', f'{tag}.glb')
+    C.build(tag, S, colorize, glb, OUT, FINE, BODY, tris=opt('--tris', 36000), size=opt('--size', 2048), samples=opt('--samples', 16),
+            rigid_mats=RIGID, iris=iris, eyes=eyes)
+  if QUICK:
+    o = C.build(tag, S, colorize, None, OUT, [headbox], ((-0.42, -0.3, -0.02), (0.42, 0.25, 2.0)),
+                quick=QUICK, iris=iris, eyes=eyes)
+    C.render_views(os.path.join(OUT, f'{tag}_{QUICK}'), views=('face', 'face34') if QUICK == 'head' else ('body', 'back', 'torso', 'legs'))

@@ -1,5 +1,17 @@
 # Changelog
 
+## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 1: survivor pipeline, game hookup, revive (2026-12-01)
+- **New Blender pipeline** (`tools/blender/charlib.py`, `make_survivors.py`): each survivor is sculpted as signed-distance "clay" (head and hands at 1 mm, body at 2 mm), meshed with OpenVDB, baked onto a ~36k-triangle game mesh (colour, roughness/metal, normal, AO), skinned to the game's humanoid joints and exported to `public/models/characters/survivor_<slot>.glb`. `render_survivor.py` renders a built GLB for review.
+  - Mesher fix: the coarse pass could skip a cell that held surface, which left rectangular holes with fin-like edges (seen on Hank's sleeves and collar). The search margin now covers the whole keep distance.
+  - Skin weights: the torso tag no longer includes the part of a jacket that hangs below the hips, so thighs move with the legs; coat skirts blend from hips to the thigh on their side.
+- **In the game** (`src/net/survivor.js`, `remote.js`): a teammate's body is their slot's survivor (slot 0 Hank, 1 Mara, 2 Old Fenwick, 3 Tully), loaded only when co-op starts and bound to the same joints, so every existing animation drives it. The rifle stays; the slot-colour bands are hidden once the survivor loads. A missing model falls back to the old operator body.
+- **Revive** (`src/net/revive.js`, `zombies/mode.js`, `weapons.js`, `game.js`, `player.js`): hold Use for 0.5 s on a downed teammate. One fixed 2.7 s timeline plays on every machine from the same message: the reviver steps to arm's length, hauls them up by the collar (0-0.9 s), lands three slaps (forehand, backhand, forehand at 1.0 / 1.38 / 1.76 s) and lets go; they stagger and are back at 60 % health with their perks.
+  - Reviver, first person: controls locked, camera follows the teammate's head up, gun lowered, free hand grabs, hauls and slaps.
+  - Revived player, first person: bleed-out timer frozen, camera rises off the floor to the reviver's face, each slap snaps the view aside with a shake, red flash and rumble.
+  - Both are untouchable for the 2.7 s. Watching teammates see the full third-person version with positional slaps. A teammate already being revived can't be grabbed by a second player.
+- Tested (shipping build, one window, stand-in teammates): hold-E starts the revive, the reviver ends 0.75 m away, the revived player ends at 60/100, not downed, controls back; third-person sequence plays; no errors.
+
 ## Merged into master (2026-12-01)
 - `extras` merged into `master` (merge 34fcc64). It carries every finished branch: release-candidate (legal audit, gun upgrade, perk detail, load time), lighting, feel, coop, crate, guns, critters, extras. Not merged: `gun-detail` and `crate-rebuild` (old WIP, superseded by `guns` and `crate`) and `hound-knife-wip` (unfinished).
 - Rollback: `git reset --hard pre-coop-merge` (tag on the old master, 84ef412).

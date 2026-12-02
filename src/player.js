@@ -117,7 +117,8 @@ export class Player {
       this.pos.y = gy; this.vel.y = Math.max(0, this.vel.y); this.grounded = true;
     } else if (this.pos.y > gy + 0.05) this.grounded = false;
     this.airborne = !this.grounded;
-    const targetEye = this.downed > 0 ? 0.55 : this.sliding > 0 ? 0.85 : 1.65 - Math.min(1, this.crouchAmt) * 0.6;
+    if (this.invuln > 0) this.invuln -= dt;
+    const targetEye = this.eyeTo != null ? this.eyeTo : this.downed > 0 ? 0.55 : this.sliding > 0 ? 0.85 : 1.65 - Math.min(1, this.crouchAmt) * 0.6;
     if (this.downed > 0) { this.vel.x *= 0.35; this.vel.z *= 0.35; }
     this.eye += (targetEye - this.eye) * Math.min(1, dt * 14);
     // footsteps
