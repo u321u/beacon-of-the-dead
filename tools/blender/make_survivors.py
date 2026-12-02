@@ -755,12 +755,12 @@ def tully():
     hd = combine(noise_disp(0.0014, 16, 2.0), lambda Q: 0.0006 * np.sin(Q[:, 2] * 520))
     S.add(Garment(crown, 0.0, Above(H0 + 0.048), 0.003, hd), 'hat', 0.006, g='H')
     def brim(Q):   # a band swept down and out: (r, z) from (0.086, +0.062) to (0.152, +0.02)
-        r = np.sqrt((Q[:, 0] / 0.92) ** 2 + ((Q[:, 1] - 0.013) / 1.04) ** 2); zz = Q[:, 2] - H0
+        r = np.sqrt((Q[:, 0] / 0.92) ** 2 + ((Q[:, 1] - 0.013) / 1.04) ** 2); zz = Q[:, 2] - H0 - 0.004 * perlin(Q * 6) * np.clip((r - 0.09) / 0.06, 0, 1)   # soft wave
         a = np.array([0.086, 0.062]); b = np.array([0.152, 0.02]); e = b - a
         t = np.clip(((r - a[0]) * e[0] + (zz - a[1]) * e[1]) / (e @ e), 0, 1)
         return np.sqrt((r - a[0] - t * e[0]) ** 2 + (zz - a[1] - t * e[1]) ** 2) - 0.0026
     def rimdisp(Q):
-        r = np.sqrt((Q[:, 0] / 0.92) ** 2 + ((Q[:, 1] - 0.013) / 1.04) ** 2); return 0.0005 * np.sin(r * 700) + 0.0008 * fbm(Q, 14, 2, 3.0) + 0.003 * perlin(Q * 6)
+        r = np.sqrt((Q[:, 0] / 0.92) ** 2 + ((Q[:, 1] - 0.013) / 1.04) ** 2); return 0.0005 * np.sin(r * 700) + 0.0006 * fbm(Q, 14, 2, 3.0)   # (a 3 mm noise here tore holes in the 2.6 mm brim; the wave is in brim() now)
     S.add(Garment(Fn(brim, (-0.17, -0.17, H0 - 0.0), (0.17, 0.19, H0 + 0.08)), 0.0, None, 0.002, rimdisp), 'hat', 0.004)
     S.add(I(Onion(crown, 0.004), slab(H0 + 0.05, H0 + 0.064)), 'hat', 0.003)                     # band
     # messy hair under the hat: sides, back, a fringe
@@ -778,7 +778,8 @@ def tully():
     def sleeve_ribs(Q):
         sx = np.sign(Q[:, 0]); th = np.arctan2(Q[:, 0] - sx * 0.25, -(Q[:, 1])); return 0.0011 * np.abs(np.sin(th * 18)) + 0.0006 * np.abs(np.sin(Q[:, 2] * 380))
     kd = lambda Q: np.where(np.abs(Q[:, 0]) < 0.2, cables(Q), sleeve_ribs(Q)) + 0.0012 * fbm(Q, 9, 2, 1.0)
-    S.wear(UF, 0.012, 'sweater', U(I(Above(0.82), XIn(0.205)), I(Above(1.04), XOut(0.2))), k=0.004, kr=0.004, disp=combine(kd, elbow_folds(0.003)))
+    S.wear(UF, 0.012, 'sweater', U(I(Above(1.12), XIn(0.205)), I(Above(1.04), XOut(0.2))),   # torso only above 1.12: lower down the waders hide it, and it poked through them at the belly and hips
+           k=0.004, kr=0.004, disp=combine(kd, elbow_folds(0.003)))
     S.add(Garment(Tor((0, 0.008, 1.575), 0.07, 0.016, sq=(1.0, 1.0)), 0.0, None, 0.002, ribs(90, 0.0011)), 'sweater', 0.006); S.tag(Tor((0, 0.008, 1.575), 0.07, 0.016), 'N')
     for sx in (-1, 1): patch(S, UF, 0.0145, 'sweater', I(slab(1.035, 1.09), XSide(sx, 0.2)), disp=ribs(60, 0.0012, cx=sx * 0.25, cy=0.0))
     # chest waders over it: bib to the chest, braces over the shoulders, boots built in

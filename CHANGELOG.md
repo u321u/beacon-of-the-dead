@@ -1,6 +1,16 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 5: two menu fixes Manny approved (2026-12-02)
+- **Test Controller**: Esc now closes the screen like Back, and focus returns to the TEST CONTROLLER button (Back does the same). Before, Esc did nothing there on the title screen, and from a paused game it resumed play behind the screen.
+- **Settings**: a brief "Saved" fades in beside a dropdown or toggle (Quality, Invert look Y, Voice chat…) when it changes, then fades out after 1.5 s. Sliders already show their value in that spot, so they don't get it. No fade with reduced motion.
+- Checked in one test window on the shipping build: Esc closes the test, the title shows, focus is on TEST CONTROLLER; changing Quality shows "Saved", gone 2 s later; no console errors.
+
+### Step 4: Tully built (2026-12-02)
+- `survivor_3.glb` (Tully Roe) committed: 36k tris, 4.2 MB (2.9 MB compressed). Full build 13 min, Blender peak ~4 GB. Skinning: 2 arm pieces, 0 arm-body joins. Renders in `tools/blender/survivors/renders/tully_*.png`. In the game all four survivors stand together, Tully lifts his arms cleanly; no console errors.
+- The first build showed his cream sweater through the front of the waders (cable-knit diamonds across the belly, a cream patch at the hips). The sweater's torso now starts at z 1.12, under the bib; the waders hide everything below. Probed: below the bib only the sleeves show sweater.
+- His bucket-hat brim had holes torn in its edge: a 3 mm noise displacement on a 2.6 mm brim. The noise now bends the brim instead of thinning it.
+
 ### Step 3: Mara and Old Fenwick built (2026-12-02)
 - Mara's first build showed her chin sunk into the coat (the cape and coat, offset from a body form that climbs the neck, covered the chin and the scarf turns) and a melting look round the mouth. Fixed: coat and cape keep off the neck, the collar is low in front, the scarf sits under the chin, fuller cheeks, the muzzle-to-jaw hollow filled, the nasolabial fold faint on young faces (Hank and Fenwick unchanged). Her belt and coat skirt no longer weld the cuffs to the waist. A second build lost the coat below the chest (a region's bounding box clipped it); fixed and probed. The third build was stopped by Claude Code's low-memory guard during the bake (Windows Defender was scanning); the fourth ran clean.
 - `survivor_1.glb` (Mara) committed: 36k tris, 4.2 MB (2.8 MB compressed). Full build 12.6 min, Blender peak 4.0 GB, lowest free RAM 4.9 GB. Skinning: 2 arm pieces below the waist, 0 arm-body joins. Renders in `tools/blender/survivors/renders/mara_*.png`: coat to the knees front and back, scarf under the chin. In the game she loads dressed, raises her arms with no strands and walks; no console errors. Her face reads a little heavy in the jaw in close-ups; left as is for now.
