@@ -29,6 +29,33 @@ function solveArm(upper, fore, hand, target, right, side, wt) {
   aimJoint(upper, fore, _S, _E, wt);
   aimJoint(fore, hand, fore.getWorldPosition(_E), _T, wt);
 }
+// A teammate's walk and run (on top of animateHumanoid, whose stiff sine legs are shared with the NPCs): the knee folds
+// through each swing and straightens to plant, the planted foot stays flat, the pelvis turns with the stride and the
+// shoulders against it, and a run leans in with a longer, higher stride. A: speed 0..1 (6 m/s), phase, crouch.
+function gait(J, A) {
+  const sp = A.speed, run = smooth(0.45, 0.9, sp), p = A.phase, cr = A.crouch || 0, amp = sp * lerp(0.5, 0.78, run);
+  for (const [th, sh, ft, o] of [[J.lThigh, J.lShin, J.lFoot, 0], [J.rThigh, J.rShin, J.rFoot, Math.PI]]) {
+    const s = Math.sin(p + o), c = Math.cos(p + o), swingK = Math.max(0, c), stance = Math.min(1, Math.max(0, 0.5 - c * 1.5));
+    th.rotation.x = -s * amp - run * 0.12 * sp - cr * 0.9;
+    sh.rotation.x = sp * (0.1 + swingK * swingK * lerp(0.95, 1.7, run)) + cr * 1.6;
+    ft.rotation.x = -(th.rotation.x + sh.rotation.x) * stance * 0.85 + (1 - stance) * sp * 0.25 - cr * 0.7 * (1 - stance);
+  }
+  const s = Math.sin(p);
+  J.hips.rotation.y = 0.12 * s * sp; J.hips.rotation.z = 0.035 * s * sp;
+  J.spine.rotation.y = -0.1 * s * sp; J.spine.rotation.x = 0.05 * sp + run * 0.2 + cr * 0.25;
+  J.hips.position.y -= run * 0.03 * Math.abs(Math.cos(p));   // a run sinks a little more at each footfall
+}
+
+// Hands on the rifle (it rides on the chest): the trigger hand (rig 'r', the stock's side) on the pistol grip, the other
+// under the handguard. Points are in the rifle's own frame (npcRifle: barrel toward -z). The fixed arm angles of
+// animateHumanoid left both hands floating beside the gun. oneHand: downed, propped on the other arm.
+const GRIP = new THREE.Vector3(0, -0.13, 0.01), FORE = new THREE.Vector3(0, -0.075, -0.34), _rx = new THREE.Vector3();
+function gripGun(R, J, oneHand = false) {
+  if (!J.gun || !J.gun.visible) return;
+  R.updateMatrixWorld(true); _rx.set(1, 0, 0).transformDirection(R.matrixWorld);
+  solveArm(J.rUpper, J.rFore, J.rHand, J.gun.localToWorld(_v1.copy(GRIP)), _rx, 1, 1);
+  if (!oneHand) solveArm(J.lUpper, J.lFore, J.lHand, J.gun.localToWorld(_v2.copy(FORE)), _rx, -1, 1);
+}
 
 function tagTexture(text, color, sub = '') {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
@@ -107,12 +134,14 @@ export class RemotePlayer {
     R.position.copy(this.vis); R.rotation.set(0, (pp && rv.role === 'target' ? yawTo(this.vis, pp) : this.visYaw) + Math.PI, 0);
     J.chest.rotation.y = 0; J.chest.rotation.z = 0; J.neck.rotation.y = 0; J.neck.rotation.z = 0; J.spine.rotation.z = 0;
     animateHumanoid(R, A, dt);
+    J.hips.rotation.y = 0; J.hips.rotation.z = 0; if (!downed) gait(J, A);
     if (downed) { // on the ground, propped on one arm, sidearm still up
       J.hips.position.y = 0.32; J.lThigh.rotation.x = -1.45; J.rThigh.rotation.x = -1.25; J.lShin.rotation.x = 0.25; J.rShin.rotation.x = 0.55;
       J.spine.rotation.x = -0.35; J.chest.rotation.x = -0.15 - this.pitch * 0.4; J.lUpper.rotation.set(0.5, 0, -0.5); J.lFore.rotation.set(-0.2, 0, 0);
       R.rotation.z = Math.sin(performance.now() * 0.004) * 0.04;
     }
-    if (J.gun) J.gun.visible = true;
+    if (J.gun) { J.gun.visible = true; J.gun.rotation.x = downed ? 0.7 : 0; }   // downed: level the rifle (the chest leans back)
+    gripGun(R, J, downed);
     if (rv) this._revivePose(J, Math.min(rv.t, RV.LEN), t0);
     R.updateMatrixWorld(true);
     const top = downed ? 1.25 : 2.15 - this.crouchAmt * 0.5;

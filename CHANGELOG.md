@@ -1,6 +1,11 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 7: teammates hold their rifles and walk like people (2026-12-02)
+- Frame-by-frame review of a teammate's poses (idle, walk, run, crouch, aim, downed; side and front) found the hands floating beside the rifle in every pose, and the rifle hanging in the air at 45° above a downed teammate. Both hands are now placed on the rifle by IK (`remote.js` `gripGun`): trigger hand on the pistol grip, the other under the handguard, following recoil. Downed, the rifle is levelled and held one-handed while the other arm props them up.
+- New walk and run for teammates (`gait`; the NPCs keep the shared one): the knee folds through each swing and straightens to plant, the planted foot stays flat, the pelvis turns with the stride and the shoulders against it, and a run leans in with a longer, higher stride and sinks a little at each footfall.
+- Checked in one test window; the revive is unchanged (same smoothness numbers), no console errors.
+
 ### Step 6: a smoother, more physical revive (2026-12-02, Manny: "animations that feel smooth, especially reviving and slapping")
 - **Hands on real points.** The reviver's arms are now placed by two-bone IK (`remote.js` `solveArm`) on the other player's body: both fists in the collar while squatting and hauling, then the left hand sweeps across in front of the face and lands on the cheek on each slap. Before, the arms were fixed angles that waved at arm's length and never touched. Reach is softened near full extension (plain IK snaps the elbow straight there).
 - **Timing.** The downed player used to rise before the reviver had grabbed them; the haul now starts when the fists reach the collar (0.3 s) and eases in and out with zero acceleration at both ends. After the last slap the slapping hand drops away, the collar hand lets go, and the revived player stumbles back 0.3 m (in first person too, colliding with the world), so the two rifles no longer come up crossed.
