@@ -16,7 +16,7 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 | 0 | Hank Duarte | **Rebuilt on the CC0 MakeHuman body** (`make_hank_mh.py`, step 8). The old build script stays for reference. |
 | 1 | Mara Quill | **Rebuilt on the CC0 MakeHuman body** (`make_mara_mh.py`, step 10). |
 | 2 | Old Fenwick | **Rebuilt on the CC0 MakeHuman body** (`make_fenwick_mh.py`, step 11), still half man, half swamp. |
-| 3 | Tully Roe | **Built and committed** (sweater kept above z 1.12 under the waders; hat brim fixed). |
+| 3 | Tully Roe | **Rebuilt on the CC0 MakeHuman body** (`make_tully_mh.py`, step 12). |
 | 4 | Doc Halloran (placeholder name) | **New: the mad scientist**, on the MakeHuman body (`make_scientist.py`, step 9). Worn by lobby pick only. |
 
 All four survivors are built and committed, and the two menu fixes Manny approved are done (CHANGELOG step 5).
@@ -57,7 +57,11 @@ and make_mara_mh. New helpers there: `grow_clumps` (locks of strands round guide
 plus fat guide tubes for a volume), `volume`, `barnacle_cluster`, `ribbon` (weed blades), `watch_cap` (knit cap fitted by
 rays round the skull; its grid closes at the back so the bake seam is hidden). Compare sheets: `compare/fenwick_before_after_*.jpg`.
 
-**Next:** Tully rebuilt the same way as Hank, and a check of the other Blender work. Open for Manny: the
+**Tully rebuilt (2026-12-02, CHANGELOG step 12).** `tools/blender/make_tully_mh.py` imports make_hank_mh, make_scientist,
+make_mara_mh and make_fenwick_mh. New there: `knit_uv` (a pattern UV layer in metres, cylindrical round the torso and each arm,
+for knits whose garment UVs are stretched), `cable_knit`, `rib_mat`, `bucket_hat`. Compare sheets: `compare/tully_before_after_*.jpg`.
+
+**Next:** a check of the other Blender work (all four survivor bodies are now on the MakeHuman body). Open for Manny: the
 scientist's name ("Doc Halloran" is a placeholder) and whether he should replace a slot default instead of being pick-only. MPFB2 still waits for Manny's yes.
 Blender MCP (`ahujasid/mcp-for-blender` 2.4.1) is installed: add-on in Blender's user add-ons (auto-starts its server on port
 9876 when Blender's window opens; headless builds use `--factory-startup` and are unaffected), registered in Claude Code's user

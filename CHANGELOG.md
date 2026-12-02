@@ -1,6 +1,18 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 12: Tully rebuilt on the MakeHuman body (2026-12-02, same request)
+- `tools/blender/make_tully_mh.py` (~2.5 min full, ~15 s `--stage look`; `--game 1` hides the strands to preview the game's
+  hair). A young man (1.79 m) with a tanned, wind-burnt face, stubble, blue-green eyes and short dark-brown hair: strands at
+  the sides and back for close renders, painted on the scalp under one hairline for the game.
+- A cream Aran sweater (the long-sleeved casualsuit03 shirt, thickened) with rope cables laid out by its own `knit` UVs in
+  metres (round the body and round each arm, seams at the back and under the arms), ribbed crew neck and rolled cuffs.
+- Green rubber chest waders (the work suit's bib overalls), kept over the sweater, with braces and buckles, mud and dried
+  spray low down, running into green rubber boots with dark soles. An olive waxed-canvas bucket hat fitted by rays round
+  the skull (crown, flat top, sloped brim, band, stitch rings).
+- `public/models/characters/survivor_3.glb`: 42.0k triangles, 4.4 MB. In game (animtest, slot 3): every pose fine, no errors.
+  Before/after sheets: `tools/blender/survivors/compare/tully_before_after_{body,back,face,face34}.jpg` (old | high | game).
+
 ### Step 11: Old Fenwick rebuilt on the MakeHuman body (2026-12-02, same request)
 - `tools/blender/make_fenwick_mh.py` (~3 min full, ~25 s `--stage look`; `--game 1` previews the game's hair). Still half man,
   half swamp: an old MakeHuman body with grey-green, algae-mottled skin and barnacles at his temple, yellowed eyes, white brows.

@@ -28,3 +28,8 @@ Old Fenwick (`make_fenwick_mh.py`) uses the male macro targets with `maxweight` 
 `clothes/male_casualsuit03` (shirt, trousers), `clothes/male_casualsuit05` (jacket, grown into the pea coat),
 `clothes/shoes03`, `eyes/high-poly` with `eyes/materials/grey_eye.png`, `eyebrows/eyebrow010`, `eyelashes/eyelashes01` and
 `skins/old_caucasian_male`.
+
+Tully (`make_tully_mh.py`) uses the male macro targets (same repo folder), and from the pack `clothes/male_casualsuit03`
+(the long-sleeved shirt, grown into the sweater), `clothes/male_worksuit01` (bib overalls, made into the waders, and their
+buckles), `clothes/shoes03`, `eyes/high-poly` with `eyes/materials/bluegreen_eye.png`, `eyebrows/eyebrow005`,
+`eyelashes/eyelashes01` and `skins/young_caucasian_male`.
