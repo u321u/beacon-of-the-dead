@@ -1,0 +1,458 @@
+"""Hank Duarte (co-op slot 0) on the CC0 MakeHuman body: MakeHuman's sculpted body and face, its CC0 clothes fitted to that body
+(bib work overalls with the shirt dyed hi-vis amber and taped, boots, eyes, brows), work gloves and a hard hat made here, all
+warped onto the game's joint positions, baked to game maps and skinned to the game's humanoid joints.
+    blender -b --factory-startup --python tools/blender/make_hank_mh.py -- [--stage look|full] [--out <dir>] [--size 2048]
+look: the high-detail model and renders only; full: + decimate, bake, skin, GLB (public/models/characters/survivor_0.glb).
+Assets: tools/assets_src/makehuman (base mesh + targets from github.com/makehumancommunity/makehuman, and
+makehuman_system_assets_cc0.zip from files.makehumancommunity.org), all CC0 1.0."""
+import os, sys, math, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bpy, bmesh, numpy as np
+from mathutils import Vector, kdtree
+from mathutils.bvhtree import BVHTree
+import mhlib as H
+
+ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+def arg(name, default=None): return ARGS[ARGS.index(name) + 1] if name in ARGS else default
+STAGE = arg('--stage', 'full')
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+OUT = os.path.abspath(arg('--out', os.path.join(ROOT, 'tools', 'blender', 'survivors')))
+GLB = os.path.join(ROOT, 'public', 'models', 'characters', 'survivor_0.glb')
+TAG = 'survivor_0'
+T0 = time.time()
+def log(*a): print('[hank %6.1fs]' % (time.time() - T0), *a, flush=True)
+F32 = np.float32
+HEIGHT = 1.80
+P_ = H.PACK
+
+# ------------------------------------------------------------------ meshes
+def make_mesh(name, P, faces, uv=None):
+    me = bpy.data.meshes.new(name); me.from_pydata(np.asarray(P, np.float64).tolist(), [], [list(map(int, f)) for f in faces])
+    if uv is not None: me.uv_layers.new(name='UVMap').data.foreach_set('uv', np.asarray(uv, F32).ravel())
+    me.update(); ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob)
+    me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
+    return ob
+
+def loop_uv(VT, FT): return np.concatenate([VT[np.array(t)] for t in FT])
+def add_uv(o, name, uv): o.data.uv_layers.new(name=name).data.foreach_set('uv', np.asarray(uv, F32).ravel())
+def coords(o):
+    a = np.empty(len(o.data.vertices) * 3, F32); o.data.vertices.foreach_get('co', a); return a.reshape(-1, 3)
+
+# ------------------------------------------------------------------ the MakeHuman bone set (only to carry the heat weights)
+BONES = [('pelvis', 'pelvis', 'spine-3', None), ('spine', 'spine-3', 'spine-1', 'pelvis'), ('chest', 'spine-1', 'neck', 'spine'),
+         ('neck', 'neck', 'head', 'chest'), ('head', 'head', 'head-2', 'neck')]
+for s in 'lr':
+    BONES += [(f'{s}clav', f'{s}-clavicle', f'{s}-shoulder', 'chest'), (f'{s}upper', f'{s}-shoulder', f'{s}-elbow', f'{s}clav'),
+              (f'{s}fore', f'{s}-elbow', f'{s}-hand', f'{s}upper'), (f'{s}hand', f'{s}-hand', f'{s}-hand-3', f'{s}fore'),
+              (f'{s}thigh', f'{s}-upper-leg', f'{s}-knee', 'pelvis'), (f'{s}shin', f'{s}-knee', f'{s}-ankle', f'{s}thigh'),
+              (f'{s}foot', f'{s}-ankle', f'{s}-foot-1', f'{s}shin')]
+BN = [b[0] for b in BONES]
+# MakeHuman bone -> game joint. MakeHuman's left (+x in Blender) is the game rig's 'r' side (JPOS rUpper is at x +0.25).
+def game_joint(b):
+    base = {'pelvis': 'hips', 'spine': 'spine', 'chest': 'chest', 'neck': 'neck', 'head': 'head'}.get(b)
+    if base: return base
+    side = 'r' if b[0] == 'l' else 'l'; part = b[1:]
+    return {'clav': 'chest'}.get(part) or side + {'upper': 'Upper', 'fore': 'Fore', 'hand': 'Hand', 'thigh': 'Thigh', 'shin': 'Shin', 'foot': 'Foot'}[part]
+JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'lUpper', 'lFore', 'lHand', 'rUpper', 'rFore', 'rHand',
+          'lThigh', 'lShin', 'lFoot', 'rThigh', 'rShin', 'rFoot']
+JPOS = {'hips': (0, 0, 0.98), 'spine': (0, 0, 1.08), 'chest': (0, 0, 1.34), 'neck': (0, 0, 1.61), 'head': (0, 0, 1.71),
+        'lUpper': (-0.25, 0, 1.56), 'lFore': (-0.25, 0, 1.28), 'lHand': (-0.25, 0, 1.02), 'rUpper': (0.25, 0, 1.56), 'rFore': (0.25, 0, 1.28),
+        'rHand': (0.25, 0, 1.02), 'lThigh': (-0.1, 0, 0.92), 'lShin': (-0.1, 0, 0.48), 'lFoot': (-0.1, 0, 0.05),
+        'rThigh': (0.1, 0, 0.92), 'rShin': (0.1, 0, 0.48), 'rFoot': (0.1, 0, 0.05)}
+JPARENT = {'hips': None, 'spine': 'hips', 'chest': 'spine', 'neck': 'chest', 'head': 'neck', 'lUpper': 'chest', 'lFore': 'lUpper',
+           'lHand': 'lFore', 'rUpper': 'chest', 'rFore': 'rUpper', 'rHand': 'rFore', 'lThigh': 'hips', 'lShin': 'lThigh',
+           'lFoot': 'lShin', 'rThigh': 'hips', 'rShin': 'rThigh', 'rFoot': 'rShin'}
+GMAP = np.zeros((len(BN), len(JOINTS)), F32)
+for i, b in enumerate(BN): GMAP[i, JOINTS.index(game_joint(b))] = 1
+
+def heat_weights(P, faces, J):
+    """MakeHuman-bone weights per vertex of P (Blender's bone heat, on the A-pose body)"""
+    body = make_mesh('heat', P, faces)
+    arm = bpy.data.armatures.new('mh'); ao = bpy.data.objects.new('mh', arm); bpy.context.scene.collection.objects.link(ao)
+    bpy.ops.object.select_all(action='DESELECT'); ao.select_set(True); bpy.context.view_layer.objects.active = ao
+    bpy.ops.object.mode_set(mode='EDIT')
+    for n, h, t, p in BONES:
+        eb = arm.edit_bones.new(n); eb.head = Vector(J[h]); eb.tail = Vector(J[t])
+        if p: eb.parent = arm.edit_bones[p]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.select_all(action='DESELECT'); body.select_set(True); ao.select_set(True); bpy.context.view_layer.objects.active = ao
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    W = np.zeros((len(P), len(BN)), F32); gi = {g.index: BN.index(g.name) for g in body.vertex_groups if g.name in BN}
+    for v in body.data.vertices:
+        for e in v.groups:
+            if e.group in gi: W[v.index, gi[e.group]] = e.weight
+    miss = W.sum(1) == 0; log('heat weights:', int(miss.sum()), 'vertices without a bone')
+    bpy.data.objects.remove(body); bpy.data.objects.remove(ao)
+    return W, miss
+
+# ------------------------------------------------------------------ retarget: MakeHuman's A-pose -> the game's rest pose and joints
+def targets(J):
+    """where each MakeHuman joint goes. The torso is stretched to the game's pelvis-to-neck height; limbs hang straight at the
+    game's joints. The game's shoulder pivots sit higher and wider than an anatomical shoulder (x 0.25, z 1.56): the
+    shoulder goes most of the way there (x 0.232, z 1.535), broadening the shoulders, a docker's build."""
+    T = {}; zp, zn = J['pelvis'][2], J['neck'][2]; k = (1.61 - 0.98) / (zn - zp)
+    def torso(p): q = np.array(p, float); q[2] = 0.98 + (p[2] - zp) * k; return q
+    for n in ('pelvis', 'spine-3', 'spine-1', 'neck', 'l-clavicle', 'r-clavicle'): T[n] = torso(J[n])
+    up = T['neck'] - J['neck']
+    for n in ('head', 'head-2', 'l-eye', 'r-eye', 'jaw'): T[n] = J[n] + up
+    for s, sx in (('l', 1), ('r', -1)):
+        sh = np.array([sx * 0.212, J[f'{s}-shoulder'][1], 1.505]); hd = np.array([sx * 0.25, -0.01, 1.02])
+        lu = np.linalg.norm(J[f'{s}-elbow'] - J[f'{s}-shoulder']); lf = np.linalg.norm(J[f'{s}-hand'] - J[f'{s}-elbow'])
+        T[f'{s}-shoulder'] = sh; T[f'{s}-elbow'] = sh + (hd - sh) * lu / (lu + lf) + np.array([0, 0.012, 0]); T[f'{s}-hand'] = hd
+        T[f'{s}-hand-3'] = hd + np.array([sx * 0.006, -0.004, -np.linalg.norm(J[f'{s}-hand-3'] - J[f'{s}-hand'])])
+        T[f'{s}-upper-leg'] = np.array([sx * 0.1, J[f'{s}-upper-leg'][1], 0.92])
+        T[f'{s}-knee'] = np.array([sx * 0.1, J[f'{s}-knee'][1], 0.50])
+        T[f'{s}-ankle'] = np.array([sx * 0.1, J[f'{s}-ankle'][1], 0.07])
+        T[f'{s}-foot-1'] = T[f'{s}-ankle'] + (J[f'{s}-foot-1'] - J[f'{s}-ankle'])
+    return T
+
+def rot_between(a, b):
+    v = np.cross(a, b); s = np.linalg.norm(v); c = float(np.dot(a, b))
+    if s < 1e-9: return np.eye(3)
+    K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3) + K + K @ K * ((1 - c) / s ** 2)
+
+def bone_affines(J, T):
+    A = []
+    for n, h, t, p in BONES:
+        d = J[t] - J[h]; L = np.linalg.norm(d); d = d / L; d2 = T[t] - T[h]; L2 = np.linalg.norm(d2); d2 = d2 / L2
+        M = rot_between(d, d2) @ (np.eye(3) + (L2 / L - 1) * np.outer(d, d)); A.append((M, T[h] - M @ J[h]))
+    return A
+
+def lbs(P, W, A):
+    out = np.zeros_like(P, dtype=np.float64)
+    for i, (M, c) in enumerate(A):
+        w = W[:, i]
+        if w.any(): out += w[:, None] * (P @ M.T + c)
+    return out
+
+# ------------------------------------------------------------------ materials (every one keeps emission + sockets for the bake)
+MATS = []
+class Mat:
+    def __init__(self, name):
+        MATS.append(self)
+        self.m = bpy.data.materials.new(name); self.m.use_nodes = True; self.nt = self.m.node_tree; N = self.nt.nodes
+        self.bsdf = N['Principled BSDF']; self.out = N['Material Output']; self.em = N.new('ShaderNodeEmission')
+        self.col = self.rough = self.metal = None
+    def node(self, kind, **kw):
+        n = self.nt.nodes.new(kind)
+        for k, v in kw.items():
+            if k.startswith('i_'): n.inputs[k[2:].replace('_', ' ')].default_value = v
+            else: setattr(n, k, v)
+        return n
+    def link(self, a, b): self.nt.links.new(a, b)
+    def value(self, v): n = self.node('ShaderNodeValue'); n.outputs[0].default_value = v; return n.outputs[0]
+    def rgb(self, c): n = self.node('ShaderNodeRGB'); n.outputs[0].default_value = (*c, 1); return n.outputs[0]
+    def img(self, path, cs='sRGB', uv='UVMap'):
+        t = self.node('ShaderNodeTexImage'); t.image = bpy.data.images.load(path, check_existing=True); t.image.colorspace_settings.name = cs; t.image.alpha_mode = 'CHANNEL_PACKED'   # colour not premultiplied: brow cards and the shirt mask use alpha on their own
+        u = self.node('ShaderNodeUVMap', uv_map=uv); self.link(u.outputs[0], t.inputs['Vector']); return t
+    def math(self, op, a, b=None, clamp=False):
+        n = self.node('ShaderNodeMath', operation=op, use_clamp=clamp)
+        for i, x in enumerate((a, b)):
+            if x is None: continue
+            if isinstance(x, (int, float)): n.inputs[i].default_value = x
+            else: self.link(x, n.inputs[i])
+        return n.outputs[0]
+    def mix(self, fac, a, b):
+        n = self.node('ShaderNodeMix', data_type='RGBA')
+        for sock, x in ((0, fac), (6, a), (7, b)):
+            if isinstance(x, (int, float)): n.inputs[sock].default_value = x
+            elif isinstance(x, tuple): n.inputs[sock].default_value = (*x, 1)
+            else: self.link(x, n.inputs[sock])
+        return n.outputs[2]
+    def finish(self, col, rough, metal=0.0, normal=None):
+        self.col = col if not isinstance(col, tuple) else self.rgb(col)
+        self.rough = rough if not isinstance(rough, (int, float)) else self.value(rough)
+        self.metal = metal if not isinstance(metal, (int, float)) else self.value(metal)
+        self.link(self.col, self.bsdf.inputs['Base Color']); self.link(self.rough, self.bsdf.inputs['Roughness']); self.link(self.metal, self.bsdf.inputs['Metallic'])
+        if normal is not None: self.link(normal, self.bsdf.inputs['Normal'])
+        return self
+
+def attr(M, name):
+    return M.node('ShaderNodeAttribute', attribute_name=name).outputs['Fac']
+
+def skin_color(M, uv='UVMap'):
+    """the two CC0 middle-aged male skin textures, blended like Hank's morph; stubble and a buzz cut painted by mask"""
+    a = M.img(os.path.join(P_, 'skins', 'middleage_caucasian_male', 'middleage_lightskinned_male_diffuse.png'), uv=uv)
+    b = M.img(os.path.join(P_, 'skins', 'middleage_african_male', 'middleage_darkskinned_male_diffuse.png'), uv=uv)
+    c = M.mix(0.68, a.outputs['Color'], b.outputs['Color'])
+    geo = M.node('ShaderNodeTexCoord').outputs['Object']
+    nz = M.node('ShaderNodeTexNoise', i_Scale=1500.0, i_Detail=1.0); M.link(geo, nz.inputs['Vector'])
+    grain = M.math('GREATER_THAN', nz.outputs['Fac'], 0.47)
+    stub = M.math('MULTIPLY', attr(M, 'stubble'), M.math('ADD', M.math('MULTIPLY', grain, 0.5), 0.5))
+    c = M.mix(M.math('MULTIPLY', stub, 0.85), c, (0.045, 0.034, 0.028))
+    hair = M.math('MULTIPLY', attr(M, 'scalp'), M.math('ADD', M.math('MULTIPLY', grain, 0.3), 0.7))
+    return M.mix(M.math('MULTIPLY', hair, 0.92), c, (0.03, 0.022, 0.018))
+
+def recolor_suit(path, out):
+    """the overalls' denim dyed navy, the shirt under them hi-vis amber (alpha = shirt, for the tape)"""
+    im = bpy.data.images.load(path); w, h = im.size; a = np.empty(w * h * 4, F32); im.pixels.foreach_get(a); a = a.reshape(h, w, 4)
+    rgb = a[:, :, :3]; r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]; mx, mn = rgb.max(-1), rgb.min(-1); lum = rgb.mean(-1)
+    denim = np.clip((b - r - 0.05) / 0.12, 0, 1); shirt = np.clip((mn - 0.5) / 0.2, 0, 1) * np.clip((0.3 - (mx - mn)) / 0.15, 0, 1)
+    dl = np.median(lum[denim > 0.9]) if (denim > 0.9).any() else 0.5; sl = np.median(lum[shirt > 0.9]) if (shirt > 0.9).any() else 0.8
+    navy = np.array([0.105, 0.13, 0.24], F32)[None, None] * np.clip(lum / dl, 0.4, 1.6)[..., None]
+    amber = np.array([1.0, 0.5, 0.04], F32)[None, None] * np.clip(0.55 + 0.45 * lum / sl, 0.3, 1.1)[..., None]
+    o = rgb * (1 - denim - shirt)[..., None] + navy * denim[..., None] + amber * shirt[..., None]
+    img = bpy.data.images.new('suit_recolor', w, h, alpha=True); img.pixels.foreach_set(np.dstack([np.clip(o, 0, 1), shirt]).astype(F32).ravel())
+    img.filepath_raw = out; img.file_format = 'PNG'; img.save(); bpy.data.images.remove(img); bpy.data.images.remove(im)
+    log('overalls recoloured: denim %.0f%%, shirt %.0f%%' % (100 * (denim > 0.5).mean(), 100 * (shirt > 0.5).mean()))
+    return out
+
+TAPE = ((1.315, 1.345),)   # reflective band round the shirt (z, metres)
+def suit_mat(tex, nrm, ao):
+    M = Mat('overalls'); t = M.img(tex)
+    col = M.mix(M.math('SUBTRACT', 1.0, M.math('MULTIPLY', M.math('SUBTRACT', 1.0, M.img(ao, 'Non-Color').outputs['Color']), 0.6)), (0, 0, 0), t.outputs['Color'])
+    z = M.node('ShaderNodeSeparateXYZ'); M.link(M.node('ShaderNodeTexCoord').outputs['Object'], z.inputs[0]); z = z.outputs['Z']
+    band = None
+    for z0, z1 in TAPE:
+        bnd = M.math('MULTIPLY', M.math('GREATER_THAN', z, z0), M.math('LESS_THAN', z, z1)); band = bnd if band is None else M.math('MAXIMUM', band, bnd)
+    tape = M.math('MULTIPLY', band, M.math('GREATER_THAN', t.outputs['Alpha'], 0.5))
+    col = M.mix(tape, col, (0.62, 0.64, 0.66))
+    nm = M.node('ShaderNodeNormalMap', uv_map='UVMap'); M.link(M.img(nrm, 'Non-Color').outputs['Color'], nm.inputs['Color'])
+    return M.finish(col, M.math('ADD', 0.86, M.math('MULTIPLY', tape, -0.5)), M.math('MULTIPLY', tape, 0.55), nm.outputs['Normal'])
+
+# ------------------------------------------------------------------ gloves and hard hat (made here)
+def shell_from(P, faces, sel, off, thick):
+    fs = [faces[i] for i in np.nonzero(sel)[0]]; idx = np.unique(np.concatenate([np.array(f) for f in fs]))
+    rm = -np.ones(len(P), np.int64); rm[idx] = np.arange(len(idx)); fl = [[int(rm[v]) for v in f] for f in fs]
+    Q = P[idx].astype(np.float64); N = np.zeros_like(Q)
+    for f in fl:
+        for i in range(1, len(f) - 1):
+            a, b, c = Q[f[0]], Q[f[i]], Q[f[i + 1]]; n = np.cross(b - a, c - a); N[[f[0], f[i], f[i + 1]]] += n
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    return Q + N * off, fl, idx
+
+def hard_hat(head_pts, brim_z, mat):
+    up = head_pts[head_pts[:, 2] > brim_z - 0.01]; c = np.array([0.0, (up[:, 1].min() + up[:, 1].max()) / 2, brim_z])
+    rx = np.abs(up[:, 0]).max() + 0.016; ry = (up[:, 1].max() - up[:, 1].min()) / 2 + 0.018; rz = up[:, 2].max() - brim_z + 0.03
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=48, v_segments=28, radius=1.0)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -1e-4], context='VERTS')
+    for v in bm.verts:
+        # a ridge along the crown, like a real hard hat
+        ridge = 0.012 * math.exp(-(v.co.x / 0.12) ** 2) * max(0.0, v.co.z) ** 0.5
+        v.co = Vector((c[0] + v.co.x * rx, c[1] + v.co.y * ry, c[2] + v.co.z * rz + ridge))
+    es = [e for e in bm.edges if e.is_boundary]; r = bmesh.ops.extrude_edge_only(bm, edges=es)
+    for v in r['geom']:
+        if isinstance(v, bmesh.types.BMVert):
+            d = Vector((v.co.x - c[0], v.co.y - c[1], 0)); a = d.normalized(); front = max(0.0, -a.y)
+            v.co = v.co + a * (0.01 + 0.04 * front ** 3) + Vector((0, 0, -0.004 - 0.006 * front))
+    me = bpy.data.meshes.new('hat'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('hat', me); bpy.context.scene.collection.objects.link(o)
+    me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.materials.append(mat)
+    s = o.modifiers.new('shell', 'SOLIDIFY'); s.thickness = 0.005; s.offset = 1; s.use_rim = True
+    return o
+
+# ------------------------------------------------------------------ build the high-detail Hank
+def build_high():
+    V, VT, F, FT, G = H.read_obj(os.path.join(H.D, 'base.obj'))
+    M = H.morph(V, {'caucasian': 0.6, 'african': 0.4}, {'young': 0.5, 'old': 0.5}, {'averagemuscle': 0.3, 'maxmuscle': 0.7}, {'averageweight': 0.55, 'maxweight': 0.45})
+    groups = {}
+    for f, g in zip(F, G): groups.setdefault(g, []).append(f)
+    fb = [i for i, g in enumerate(G) if g == 'body']; bi = np.unique(np.concatenate([np.array(F[i]) for i in fb]))
+    P = H.to_blender(M); z0 = P[bi, 2].min(); k = HEIGHT / (P[bi, 2].max() - z0)
+    def conv(X): Q = H.to_blender(X); Q[:, 2] -= z0; return Q * k
+    P = conv(M); J = H.joints(P, groups)
+    PX = {n: H.Proxy(os.path.join(P_, *rel)) for n, rel in {
+        'suit': ('clothes', 'male_worksuit01', 'male_worksuit01.mhclo'), 'boots': ('clothes', 'shoes03', 'shoes03.mhclo'),
+        'eyes': ('eyes', 'high-poly', 'high-poly.mhclo'), 'brows': ('eyebrows', 'eyebrow005', 'eyebrow005.mhclo')}.items()}
+    PP = {n: conv(px.fit(M)) for n, px in PX.items()}
+    # weights: heat on the body; helper vertices (eyes, tights) take their nearest body vertex's
+    Wb, miss = heat_weights(P[bi], [[int(np.searchsorted(bi, v)) for v in F[i]] for i in fb], J)
+    W = np.zeros((len(P), len(BN)), F32); W[bi] = Wb
+    kd = kdtree.KDTree(len(bi))
+    for j, i in enumerate(bi):
+        if not miss[j]: kd.insert(P[i], int(i))
+    kd.balance()
+    for i in np.setdiff1d(np.arange(len(P)), bi[~miss]): W[i] = W[kd.find(P[i])[1]]
+    W /= W.sum(1, keepdims=True)
+    WP = {n: (W[px.refs] * px.wts[:, :, None]).sum(1) for n, px in PX.items()}
+    for n in WP: WP[n] /= np.maximum(WP[n].sum(1, keepdims=True), 1e-6)
+    # warp everything onto the game's rest pose
+    T = targets(J); A = bone_affines(J, T)
+    Pw = lbs(P, W, A); PPw = {n: lbs(PP[n], WP[n], A) for n in PP}
+    log('warped: ground %.3f, top %.3f, hands z %.3f/%.3f' % (Pw[bi, 2].min(), Pw[bi, 2].max(), T['l-hand'][2], T['r-hand'][2]))
+    hi = []
+    # body: what the clothes leave showing, less the hands (gloved)
+    lbl = np.array(BN)[W.argmax(1)]
+    dele = PX['suit'].delete | PX['boots'].delete
+    hand = np.isin(lbl, ['lhand', 'rhand']) | (np.isin(lbl, ['lfore', 'rfore']) & (Pw[:, 2] < 1.06))
+    gl = [i for i in fb if hand[F[i]].all()]
+    keep = [i for i in fb if not any(v in dele for v in F[i]) and not hand[F[i]].all()]
+    uvv = np.zeros((len(P), 2));
+    for f, t in zip(F, FT): uvv[f] = VT[t]
+    def sub(name, fids, Pv):
+        idx = np.unique(np.concatenate([np.array(F[i]) for i in fids])); rm = -np.ones(len(Pv), np.int64); rm[idx] = np.arange(len(idx))
+        o = make_mesh(name, Pv[idx], [[int(rm[v]) for v in F[i]] for i in fids], loop_uv(VT, [FT[i] for i in fids])); return o, idx
+    body, bidx = sub('hi_body', keep, Pw); hi.append((body, W[bidx]))
+    # stubble and buzz-cut masks, in the head's frame
+    eye = (T['l-eye'] + T['r-eye']) / 2; q = Pw[bidx] - eye; x, y, z = q[:, 0], q[:, 1], q[:, 2]
+    sm = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (b - a), 0, 1))
+    head = np.isin(lbl[bidx], ['head', 'neck'])
+    jaw = sm(-0.05, -0.064, z) * sm(-0.17, -0.125, z) * sm(0.06, 0.02, y) * head
+    lips = sm(0.02, 0.012, np.abs(x)) * sm(-0.06, -0.068, z) * sm(-0.09, -0.083, z) * sm(-0.05, -0.08, y)   # bare lips
+    neck = sm(-0.2, -0.13, z) * sm(-0.02, -0.05, y) * (lbl[bidx] == 'neck')
+    stub = np.clip(jaw * (1 - lips), 0, 1) * sm(0.075, 0.06, np.abs(x) + 0.35 * np.maximum(y, 0))
+    ear = sm(0.06, 0.075, np.abs(x)) * sm(0.035, 0.0, np.abs(y - 0.03)) * sm(0.03, -0.0, np.abs(z + 0.01) - 0.02)   # round the ears
+    scalp = head * np.where(y < -0.02, sm(0.09, 0.105, z), sm(0.0, 0.025, z) * sm(-0.02, 0.01, y) + sm(-0.06, -0.035, z) * sm(0.04, 0.07, y)) * (1 - ear)
+    log('masks: stubble > 0.5 on %d verts, scalp > 0.5 on %d' % ((stub > 0.5).sum(), (scalp > 0.5).sum()))
+    for nm_, vals in (('stubble', stub), ('scalp', np.clip(scalp, 0, 1))):
+        a = body.data.attributes.new(nm_, 'FLOAT', 'POINT'); a.data.foreach_set('value', vals.astype(F32))
+    sk = Mat('skin'); sk.finish(skin_color(sk), 0.52); body.data.materials.append(sk.m)
+    # gloves: a shell over the hands
+    Q, fl, gidx = shell_from(Pw, [F[i] for i in gl], np.ones(len(gl), bool), 0.0032, 0.0)
+    gloves = make_mesh('hi_gloves', Q, fl); hi.append((gloves, W[gidx]))
+    gm = Mat('gloves'); nz = gm.node('ShaderNodeTexNoise', i_Scale=160.0, i_Detail=6.0)
+    gm.finish(gm.mix(gm.math('MULTIPLY', nz.outputs['Fac'], 0.5), (0.16, 0.085, 0.035), (0.085, 0.045, 0.02)), 0.7); gloves.data.materials.append(gm.m)
+    s = gloves.modifiers.new('shell', 'SOLIDIFY'); s.thickness = 0.0025; s.offset = -1
+    # clothes and eyes from the pack
+    suit_tex = recolor_suit(PX['suit'].mhmat('diffuseTexture'), os.path.join(OUT, 'hank_overalls_col.png'))
+    mats = {'suit': suit_mat(suit_tex, PX['suit'].mhmat('normalmapTexture'), PX['suit'].mhmat('aomapTexture'))}
+    bt = Mat('boots'); t = bt.img(PX['boots'].mhmat('diffuseTexture')); mats['boots'] = bt.finish(t.outputs['Color'], 0.55)
+    ey = Mat('eyes'); t = ey.img(PX['eyes'].mhmat('diffuseTexture')); hs = ey.node('ShaderNodeHueSaturation', i_Saturation=0.55, i_Value=0.8)
+    ey.link(t.outputs['Color'], hs.inputs['Color']); mats['eyes'] = ey.finish(hs.outputs['Color'], 0.08)
+    for n in ('suit', 'boots', 'eyes'):
+        px = PX[n]; fs = list(range(len(px.F)))
+        if n == 'eyes':   # the cornea shells (uv in the texture's blue corner) are see-through in MakeHuman; opaque they hide the iris
+            fs = [i for i in fs if not (px.VT[px.FT[i]][:, 0].mean() > 0.82 and px.VT[px.FT[i]][:, 1].mean() < 0.18)]
+        o = make_mesh('hi_' + n, PPw[n], [px.F[i] for i in fs], loop_uv(px.VT, [px.FT[i] for i in fs])); o.data.materials.append(mats[n].m); hi.append((o, WP[n]))
+        if n == 'suit': s = o.modifiers.new('cloth', 'SOLIDIFY'); s.thickness = 0.003; s.offset = -1
+    # brows: cards over the skin that show the skin texture (at the skin's own uv) wherever the brow hair is clear, so the bake
+    # sees brow hair over skin and never a hole
+    px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT))
+    add_uv(o, 'skinUV', np.concatenate([(uvv[px.refs[f]] * px.wts[f][:, :, None]).sum(1) for f in [np.array(ff) for ff in px.F]]))
+    for nm_ in ('stubble', 'scalp'): a = o.data.attributes.new(nm_, 'FLOAT', 'POINT'); a.data.foreach_set('value', np.zeros(len(px.V), F32))
+    bw = Mat('brows'); t = bw.img(px.mhmat('diffuseTexture'))
+    bw.finish(bw.mix(t.outputs['Alpha'], skin_color(bw, 'skinUV'), t.outputs['Color']), 0.6)
+    o.data.materials.append(bw.m); hi.append((o, WP['brows']))
+    # hard hat
+    hp = Pw[bidx][head & (Pw[bidx][:, 2] > eye[2] + 0.03)]
+    hm = Mat('hat'); hat = hard_hat(hp, eye[2] + 0.052, hm.finish((0.85, 0.3, 0.012), 0.28).m)
+    hw = np.zeros((len(hat.data.vertices), len(BN)), F32); hw[:, BN.index('head')] = 1; hi.append((hat, hw))
+    log('high model:', ', '.join('%s %d' % (o.name, len(o.data.polygons)) for o, _ in hi))
+    return hi, T
+
+# ------------------------------------------------------------------ the game mesh: decimate, unwrap, bake, skin, export
+def applied_copy(o):
+    dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+    x = bpy.data.objects.new(o.name + '_c', me); bpy.context.scene.collection.objects.link(x); return x
+
+def game_mesh(hi, T, tris):
+    import charlib as C
+    parts = [applied_copy(o) for o, _ in hi]
+    for p in parts:
+        while p.data.uv_layers: p.data.uv_layers.remove(p.data.uv_layers[0])
+        p.data.materials.clear()
+    bpy.ops.object.select_all(action='DESELECT')
+    for p in parts: p.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join(); src = parts[0]; src.name = 'joined'
+    eye = (T['l-eye'] + T['r-eye']) / 2 + np.array([0, -0.01, -0.03])
+    def detail(P):
+        q = (P - eye) / np.array((0.075, 0.07, 0.085)); return np.clip((1.3 - np.sqrt((q ** 2).sum(1))) / 0.3, 0, 1)
+    me = C.decimate(src, tris, detail); low = bpy.data.objects.new('survivor', me); bpy.context.scene.collection.objects.link(low)
+    bpy.data.objects.remove(src)
+    me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
+    hx = (T['l-eye'] + T['r-eye']) / 2
+    fine = [((-0.13, hx[1] - 0.14, hx[2] - 0.2), (0.13, hx[1] + 0.16, hx[2] + 0.06)),
+            ((-0.33, -0.12, 0.8), (-0.18, 0.1, 1.07)), ((0.18, -0.12, 0.8), (0.33, 0.1, 1.07))]
+    C.unwrap(low, fine, boost=2.2)
+    log('game mesh: %d tris' % sum(len(p.vertices) - 2 for p in me.polygons))
+    return low
+
+def bake_all(low, his, size, samples):
+    """charlib.bake for several materials: every high-detail material is switched to emit its colour, then rough/metal"""
+    import charlib as C
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False
+    sc.render.bake.margin = 8; sc.render.bake.margin_type = 'EXTEND'
+    sc.render.bake.use_selected_to_active = True; sc.render.bake.cage_extrusion = C.BAKE_CAGE; sc.render.bake.max_ray_distance = C.BAKE_RAY
+    sc.world = sc.world or bpy.data.worlds.new('w'); sc.world.light_settings.distance = 0.08
+    img = bpy.data.images.new('bake', size, size, alpha=False, float_buffer=True)
+    lm = bpy.data.materials.new('low_target'); lm.use_nodes = True
+    t = lm.node_tree.nodes.new('ShaderNodeTexImage'); t.image = img; lm.node_tree.nodes.active = t
+    low.data.materials.clear(); low.data.materials.append(lm)
+    for a in ('visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission', 'visible_volume_scatter'): setattr(low, a, False)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in his: o.select_set(True); o.hide_render = False
+    low.select_set(True); bpy.context.view_layer.objects.active = low
+    mats = {id(M): M for M in MATS}.values()
+    def grab():
+        a = np.empty(size * size * 4, F32); img.pixels.foreach_get(a); return a.reshape(size, size, 4)[:, :, :3].copy()
+    def emit(which):
+        for M in mats:
+            if which == 'color': M.link(M.col, M.em.inputs['Color'])
+            else:
+                cc = M.node('ShaderNodeCombineColor'); M.link(M.rough, cc.inputs[0]); M.link(M.metal, cc.inputs[1]); M.link(cc.outputs[0], M.em.inputs['Color'])
+            M.link(M.em.outputs[0], M.out.inputs['Surface'])
+    sc.cycles.samples = 4
+    emit('color'); bpy.ops.object.bake(type='EMIT', use_clear=True); col = grab(); log('baked colour')
+    emit('rm'); bpy.ops.object.bake(type='EMIT', use_clear=True); rm = grab(); log('baked rough/metal')
+    for M in mats: M.link(M.bsdf.outputs[0], M.out.inputs['Surface'])
+    sc.render.bake.normal_space = 'TANGENT'; bpy.ops.object.bake(type='NORMAL', use_clear=True); nr = grab(); log('baked normal')
+    sc.cycles.samples = max(24, samples * 2); bpy.ops.object.bake(type='AO', use_clear=True); ao = grab()[:, :, 0]; log('baked AO, mean %.2f' % ao.mean())
+    return dict(col=col, rm=rm, nrm=nr, ao=ao)
+
+def finish(low, maps, hi):
+    import charlib as C
+    ao = 0.35 + 0.65 * np.clip(maps['ao'], 0, 1) ** 0.8
+    p_col = C.save_img(C.lin2srgb(maps['col'] * ao[:, :, None]), os.path.join(OUT, f'{TAG}_col.webp'), 'sRGB')
+    p_orm = C.save_img(np.dstack([np.ones_like(ao), np.clip(maps['rm'][:, :, 0], 0.05, 1), np.clip(maps['rm'][:, :, 1], 0, 1)]), os.path.join(OUT, f'{TAG}_orm.webp'), 'Non-Color')
+    p_nrm = C.save_img(maps['nrm'], os.path.join(OUT, f'{TAG}_nrm.webp'), 'Non-Color', 92)
+    fm = bpy.data.materials.new(TAG); fm.use_nodes = True; nt = fm.node_tree; b = nt.nodes['Principled BSDF']; fm.use_backface_culling = True
+    def tex(p, cs):
+        t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(p); t.image.colorspace_settings.name = cs; return t
+    tc, to, tn = tex(p_col, 'sRGB'), tex(p_orm, 'Non-Color'), tex(p_nrm, 'Non-Color')
+    nt.links.new(tc.outputs['Color'], b.inputs['Base Color'])
+    sp = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(to.outputs['Color'], sp.inputs['Color'])
+    nt.links.new(sp.outputs['Green'], b.inputs['Roughness']); nt.links.new(sp.outputs['Blue'], b.inputs['Metallic'])
+    nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(tn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+    low.data.materials.clear(); low.data.materials.append(fm)
+    for a in ('visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission', 'visible_volume_scatter'): setattr(low, a, True)
+    # skin: each game vertex takes the game-joint weights of the nearest high-detail vertex (no blending across the hip-hand gap)
+    HP, HW = [], []
+    for o, w in hi: HP.append(coords(o)); HW.append(w @ GMAP)
+    HP = np.concatenate(HP); HW = np.concatenate(HW)
+    kd = kdtree.KDTree(len(HP))
+    for i, p in enumerate(HP): kd.insert(p, i)
+    kd.balance()
+    PL = coords(low); WL = np.array([HW[kd.find(p)[1]] for p in PL], F32)
+    order = np.argsort(-WL, 1)[:, :4]; top = np.take_along_axis(WL, order, 1); top[top < 0.02] = 0; top /= np.maximum(top.sum(1, keepdims=True), 1e-6)
+    arm = bpy.data.armatures.new('rig'); ao_ = bpy.data.objects.new('rig', arm); bpy.context.scene.collection.objects.link(ao_)
+    bpy.ops.object.select_all(action='DESELECT'); ao_.select_set(True); bpy.context.view_layer.objects.active = ao_
+    bpy.ops.object.mode_set(mode='EDIT')
+    for j in JOINTS:
+        eb = arm.edit_bones.new(j); p = Vector(JPOS[j]); eb.head = p; eb.tail = p + Vector((0, 0, 0.06 if j in ('hips', 'spine', 'chest', 'neck', 'head') else -0.06))
+    for j in JOINTS:
+        if JPARENT[j]: arm.edit_bones[j].parent = arm.edit_bones[JPARENT[j]]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    low.vertex_groups.clear()
+    for j in JOINTS: low.vertex_groups.new(name=j)
+    for jx in range(len(JOINTS)):
+        g = low.vertex_groups[JOINTS[jx]]
+        for slot in range(4):
+            sel = np.nonzero((order[:, slot] == jx) & (top[:, slot] > 0))[0]
+            for wv in np.unique(np.round(top[sel, slot], 3)):
+                ids = sel[np.round(top[sel, slot], 3) == wv]; g.add(ids.tolist(), float(wv), 'REPLACE')
+    low.parent = ao_; md = low.modifiers.new('rig', 'ARMATURE'); md.object = ao_
+    for o in list(bpy.context.scene.objects):
+        if o not in (low, ao_): o.hide_set(True); o.hide_render = True
+    bpy.ops.object.select_all(action='DESELECT'); low.select_set(True); ao_.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=GLB, export_format='GLB', use_selection=True, export_apply=False, export_yup=True,
+                              export_texcoords=True, export_normals=True, export_tangents=True, export_materials='EXPORT',
+                              export_image_format='AUTO', export_animations=False, export_skins=True, export_morph=False)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f'{TAG}_mh.blend'))
+    log('CHAR_OK', TAG, 'tris', sum(len(p.vertices) - 2 for p in low.data.polygons), 'glb KB', os.path.getsize(GLB) // 1024)
+
+def render(prefix, views):
+    import charlib as C
+    return C.render_views(prefix, views=views)
+
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    os.makedirs(OUT, exist_ok=True)
+    hi, T = build_high()
+    if STAGE == 'look':
+        log('rendered', render(os.path.join(OUT, 'hank_look'), tuple(arg('--views', 'body,back,face,face34').split(','))))
+        return
+    low = game_mesh(hi, T, int(arg('--tris', 40000)))
+    maps = bake_all(low, [o for o, _ in hi], int(arg('--size', 2048)), int(arg('--samples', 16)))
+    finish(low, maps, hi)
+    log('rendered', render(os.path.join(OUT, TAG + '_mh'), ('body', 'back', 'face', 'face34')))
+
+main()

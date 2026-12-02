@@ -1,0 +1,14 @@
+# MakeHuman assets (CC0 1.0)
+
+Used by `tools/blender/mhlib.py` and `tools/blender/make_hank_mh.py`. All files here were released as CC0 by the MakeHuman
+project in September 2020 (see `LICENSE_makehuman.txt` and the header of each asset file). No attribution is required.
+It is given anyway: MakeHuman, makehumancommunity.org.
+
+| What | From | Notes |
+|---|---|---|
+| `base.obj`, `targets/*.target` | github.com/makehumancommunity/makehuman (`makehuman/data/3dobjs`, `makehuman/data/targets/macrodetails`) | base mesh hm08 and the macro morph targets |
+| `pack/makehuman_system_assets_cc0.zip` (280,737,770 bytes, SHA-256 `B542127A8E25547C7C29C19F2D1D2ADB9A664C80396ECD694095DBC8028A0107`), unpacked to `pack/x/` | http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | clothes, skins, eyes, eyebrows, eyelashes, hair. Downloaded 2026-12-02 with the user's OK. |
+
+Hank uses from the pack: `clothes/male_worksuit01` (bib overalls and shirt, recoloured), `clothes/shoes03` (boots),
+`eyes/high-poly` with `eyes/materials/brown_eye.png`, `eyebrows/eyebrow005`, and the skin textures
+`skins/middleage_caucasian_male` and `skins/middleage_african_male` (blended).

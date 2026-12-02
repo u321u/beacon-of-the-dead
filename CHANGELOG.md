@@ -1,6 +1,13 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 8: Hank rebuilt on a real human body (2026-12-02, Manny: "make it ultra realistic", "high quality")
+- New `tools/blender/make_hank_mh.py` + `mhlib.py`: the CC0 MakeHuman body (sculpted face, hands, anatomy) and MakeHuman's CC0
+  clothes, eyes and brows fitted to it, warped onto the game's joints, baked to 2048 maps, 39.9k triangles (old Hank 36k).
+- Hank now wears navy bib overalls over a hi-vis amber shirt with reflective tape, leather work gloves, rubber boots and his
+  hard hat; real skin texture with stubble and a buzz cut; brown eyes.
+- Checked in game (walk, run, crouch, aim, downed, revive): hands stay on the rifle, revive motion numbers unchanged
+  (peak 587 m/s², at the slap swing reversals), no console errors.
 ### Step 7: teammates hold their rifles and walk like people (2026-12-02)
 - Frame-by-frame review of a teammate's poses (idle, walk, run, crouch, aim, downed; side and front) found the hands floating beside the rifle in every pose, and the rifle hanging in the air at 45° above a downed teammate. Both hands are now placed on the rifle by IK (`remote.js` `gripGun`): trigger hand on the pistol grip, the other under the handguard, following recoil. Downed, the rifle is levelled and held one-handed while the other arm props them up.
 - New walk and run for teammates (`gait`; the NPCs keep the shared one): the knee folds through each swing and straightens to plant, the planted foot stays flat, the pelvis turns with the stride and the shoulders against it, and a run leans in with a longer, higher stride and sinks a little at each footfall.

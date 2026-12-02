@@ -13,7 +13,7 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 ## Status (2026-12-02)
 | Slot | Survivor | State |
 |---|---|---|
-| 0 | Hank Duarte | **Built and committed** with all fixes below. |
+| 0 | Hank Duarte | **Rebuilt on the CC0 MakeHuman body** (`make_hank_mh.py`, step 8). The old build script stays for reference. |
 | 1 | Mara Quill | **Built and committed** (neck, collar, scarf, face, belt, coat skirt fixes). Jaw a bit heavy in close-ups. |
 | 2 | Old Fenwick | **Built and committed**, half man, half swamp (Manny, 2026-12-02; name stays "Old Fenwick"). |
 | 3 | Tully Roe | **Built and committed** (sweater kept above z 1.12 under the waders; hat brim fixed). |
@@ -22,17 +22,22 @@ All four survivors are built and committed, and the two menu fixes Manny approve
 The revive was reworked for smoothness (IK hands on collar and cheek, CHANGELOG step 6).
 Nothing is merged or deployed: merging `characters` into master and going live waits for Manny.
 
-**Next (Manny, 2026-12-02): rebuild Hank on a real sculpted human base, showcase quality.** Manny found the code-sculpted
-survivors lumpy and low on detail. blender.org's Human Base Meshes pack is blocked to automated downloads. The CC0 MakeHuman
-base mesh and its macro morph targets are downloaded from GitHub into `tools/assets_src/makehuman/` (not committed; license
-text alongside): 13.4k-quad body with a real face, hands and feet; morphed to a ~45-year-old strong male it renders cleanly
-(scratchpad test `mh_test.py`). Still to do: eyes (separate MakeHuman asset), skin texture, fitting his outfit as shells over
-the body, fitting the game's joint positions (the base stands in an A-pose and is 1.75 m), stubble, then the usual bake/skin/export.
-MPFB2 (MakeHuman for Blender, GPL code, CC0 output) would supply eyes, skins and a rig; installing it waits for Manny's yes.
+**Hank rebuilt on the MakeHuman body (2026-12-02, CHANGELOG step 8).** `tools/blender/make_hank_mh.py` (~80 s, ~1.5 GB):
+the CC0 MakeHuman body morphed, its CC0 clothes fitted through their .mhclo bindings (bib overalls dyed navy with the shirt
+dyed hi-vis amber and taped, boots, eyes, brows), gloves and hard hat made in the script, everything warped by linear-blend
+skinning from MakeHuman's A-pose onto the game's joints (`targets()`), baked, skinned from the MakeHuman heat weights mapped
+to game joints (`game_joint()`), exported to survivor_0.glb. `--stage look` renders the high-detail model only (~15 s).
+Assets and licence: `tools/assets_src/makehuman/SOURCES.md` (the 281 MB CC0 asset pack is not committed).
+Before/after renders: `tools/blender/survivors/compare/`. In game: walk/run/crouch/aim/downed and the revive checked, no errors.
+Game joints vs anatomy: the game's shoulder pivots (x 0.25, z 1.56) sit higher and wider than a real shoulder, so the
+shoulders are pulled most of the way there (x 0.212, z 1.505); further gives shoulder pads, less moves the arm root when aiming.
+
+**Next (Manny, 2026-12-02 evening):** a new mad-scientist survivor first (reference `refs/scientist-reference.jpg`; the copy
+received is damaged below the chest, so his written description fills in), then Mara, Old Fenwick and Tully rebuilt the same
+way as Hank, and a check of the other Blender work. MPFB2 still waits for Manny's yes.
 Blender MCP (`ahujasid/mcp-for-blender` 2.4.1) is installed: add-on in Blender's user add-ons (auto-starts its server on port
 9876 when Blender's window opens; headless builds use `--factory-startup` and are unaffected), registered in Claude Code's user
 config as `blender` with `DISABLE_TELEMETRY=true`; its paid and third-party integrations are off.
-
 ## Build one survivor
 ```
 "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python tools/blender/make_survivors.py -- <0-3>
