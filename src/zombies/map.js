@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // ---------------------------------------------------------------------------
-// Dead Tide map layer: zones, fences, buyable gates, boarded barriers, wall racks,
+// Zombies map layer: zones, fences, buyable gates, boarded barriers, wall racks,
 // Salvage Crate, stim kiosks (perks), Reforge Press, power, traps, beacons, reactor.
 // ---------------------------------------------------------------------------
 // Zones come from the active map layout (src/maps/layouts.js).

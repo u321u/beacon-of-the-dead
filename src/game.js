@@ -291,6 +291,7 @@ export class Game {
   _cleanupRound() {
     for (const b of this.bots) b.remove(); this.bots = []; this.entities = []; this.boss = null;
     for (const c of this.critters) c.remove(); this.critters = [];
+    if (this.ghostShip) { this.ghostShip.dispose(); this.ghostShip = null; }
     for (const p of this.projectiles) this.scene.remove(p.mesh); this.projectiles = []; this.lure = null;
     for (const p of this.pickups) this.scene.remove(p.mesh); this.pickups = [];
     for (const h of this.hazards) this.scene.remove(h.mesh); this.hazards = [];

@@ -7,6 +7,7 @@ import { achieve, achieveRound } from '../steam.js';
 import { prog } from '../progression.js';
 import { BLEED_OUT, REVIVE_HOLD } from '../net/sync.js';
 import { Gull } from './gull.js';
+import { GhostShip, ghostRound } from '../maps/ghostship.js';
 
 const PU_NAMES = { resupply: 'RESUPPLY', payday: 'PAYDAY ×2', deadline: 'DEADLINE', firestorm: 'FIRESTORM', rebuild: 'REBUILD' };
 const BEST_KEY = LAYOUT.bestKey; // high scores are kept per map (co-op runs have their own, so solo records stay solo)
@@ -61,6 +62,7 @@ export class ZombiesMode {
     if (this.dogRound) { g.loader.ensure('dogs'); g.hud.message('THE HOUNDS', 'Infected turret dogs inbound', 2.6); }
     const P = g.player; P.grenades = Math.min(4, P.grenades + 2); g.hud.weapon(P);
     if (P.coopDead) this._coopRespawn();
+    if (LAYOUT.id === 'saltmarrow' && ghostRound(r)) this._ghostShip();
     else if (r >= 5 && r % 5 === 0) g.after(2.5, () => g.keeper.say('round', { round: r }));
   }
   netBeginRound(r, dog) { this.round = r; this.dogRound = dog; this.state = 'active'; this.pistolOnly = true; achieveRound(r); this._roundStartFx(r); }
@@ -71,7 +73,7 @@ export class ZombiesMode {
   }
   netEndRound() { this.state = 'break'; this._roundEndFx(); }
   _roundEndFx() {
-    const g = this.game;
+    const g = this.game; if (g.ghostShip) g.ghostShip.depart();   // the Mourning Star sinks away when the round is won
     if (this.lastCue) { this.lastCue = false; if (!(this.songT > 0)) g.audio.playMusic(this.ambientTrack()); }
     g.audio.play('round_end', { bus: 'ui', vol: 0.9 }); if (this.pistolOnly && this.round > 5) achieve('ACH_PISTOL_ROUND');
     this._saveBest(); prog.round(this.round);
@@ -89,6 +91,7 @@ export class ZombiesMode {
     // downed: Second Wind gets back up on its own; in co-op the bleed-out timer runs until a teammate slaps you awake
     if (P.downed > 0) { P.downed -= dt; if (P.downed <= 0) { if (P.coopDown) this._bleedOut(); else this._revive(); } }
     this._gullUpdate(dt);
+    if (g.ghostShip) { g.ghostShip.update(dt); if (g.ghostShip.gone) g.ghostShip = null; }
     if (!this.auth) { this._shadowLod(dt); this._gasUpdate(dt); this._musicCues(dt, this.aliveZ()); return; }   // joiner: the host runs rounds and spawns
     if (this.state === 'break') { this.t -= dt; if (this.t <= 0) this.beginRound(); return; }
     if (this.state !== 'active') return;
@@ -116,6 +119,13 @@ export class ZombiesMode {
     if (this.gullT === undefined) this.gullT = 35 + Math.random() * 40;
     this.gullT -= dt; if (this.gullT > 0) return; this.gullT = 75 + Math.random() * 75;
     g.critters.push(new Gull(g));
+  }
+  // Saltmarrow, round 25 and every 10th after: the ghost ship rises on the southern horizon for the round
+  _ghostShip() {
+    const g = this.game; if (g.ghostShip && !g.ghostShip.gone) { g.ghostShip.leaving = false; return; }
+    g.ghostShip = new GhostShip(g); g.audio.ui('ghost_horn', 0.8);
+    g.after(2.6, () => g.hud.message('THE MOURNING STAR', 'A ship lost with all hands is back on the horizon', 3));
+    g.after(6, () => g.keeper.say('ghostship', null, true));
   }
   ambientTrack() { return LAYOUT.ambient; }
   // Music cues: a tense bed when only one Drowned is left; the hidden song overrides everything but the boss.

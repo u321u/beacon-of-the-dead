@@ -1,4 +1,4 @@
-// Dead Tide simulation + screenshots. Usage: node scripts/zombies.mjs <outdir>
+// Zombies-mode simulation + screenshots. Usage: node scripts/zombies.mjs <outdir>
 import { chromium } from 'playwright';
 const out = process.argv[2];
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });

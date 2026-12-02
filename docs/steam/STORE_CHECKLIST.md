@@ -1,4 +1,4 @@
-# Steam store checklist – Duskline: Dead Tide
+# Steam store checklist – Beacon of the Dead
 
 Sizes follow Steamworks' current graphical-asset rules; re-check the partner site's *Store Graphical Assets* page
 before uploading, since Valve adjusts them occasionally. All art must be original (no third-party logos, no

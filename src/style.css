@@ -208,7 +208,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0809; col
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
-/* ---------- Dead Tide HUD ---------- */
+/* ---------- zombies HUD ---------- */
 #topbar { display: none; }
 #roundbox { position: absolute; left: 28px; top: 18px; }
 #roundlab { font: 700 12px var(--head); letter-spacing: .4em; color: #8fd8c0; }

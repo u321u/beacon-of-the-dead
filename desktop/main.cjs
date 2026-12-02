@@ -3,6 +3,7 @@
 const { app, BrowserWindow, Menu, protocol, net, ipcMain, session } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const fs = require('fs');
 const steam = require('./steam.cjs');
 
 const DIST = path.join(__dirname, '..', 'dist');
@@ -15,10 +16,13 @@ const DEV_URL = !app.isPackaged && devArg ? devArg.slice('--dev-server='.length)
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 
+// The game used to be called "Duskline Dead Tide": an install from then keeps its save folder (settings, progress and
+// high scores live in its localStorage) instead of starting over under the new name.
+try { const old = path.join(app.getPath('appData'), 'Duskline Dead Tide'); if (fs.existsSync(old) && !fs.existsSync(app.getPath('userData'))) app.setPath('userData', old); } catch {}
+
 // Graphics backend: ANGLE on Vulkan compiles the game's shaders in parallel and cut the cold start from ~25 s to
 // ~10 s on the test laptop (Direct3D 11 compiles them one by one). If WebGL does not come up on Vulkan, the choice is
 // remembered and the game relaunches on Chromium's default backend. Override: --angle=d3d11|gl|vulkan|default.
-const fs = require('fs');
 const GPU_FILE = path.join(app.getPath('userData'), 'gpu.json');
 const gpuPref = (() => { try { return JSON.parse(fs.readFileSync(GPU_FILE, 'utf8')); } catch { return {}; } })();
 const angleArg = (process.argv.find((a) => a.startsWith('--angle=')) || '').slice(8);

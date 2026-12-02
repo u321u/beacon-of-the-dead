@@ -205,6 +205,7 @@ const RECIPES = {
   },
   // co-op and the Keeper: an open-hand slap, the radio squelch, and eight grumbled syllables the Keeper talks in
   coop: {
+    ghost_horn: () => { let a = 0, b = 0, c = 0; return new Buf(4.2).add((t) => { a += 55 / SR; b += 55.8 / SR; c += 82.2 / SR; const e = Math.min(1, t / 0.9) * Math.min(1, (4.2 - t) / 1.6); return (((a % 1) * 2 - 1) + ((b % 1) * 2 - 1) * 0.8 + ((c % 1) * 2 - 1) * 0.45) * e * 0.3; }).lp(420).lp(900).drive(1.4).norm(0.7).fade(0.3); },
     fish_slap: () => new Buf(0.42).mix(bandpass(noiseBuf(0.42, 340, (t) => env(t, 0.002, 0.06)), 700, 1.2), 2.2).mix(sweep(0.42, 230, 85, 0.08, 18), 0.8)
       .mix(bandpass(noiseBuf(0.42, 341, (t) => env(Math.max(0, t - 0.05), 0.002, 0.05)), 1300, 2), 1.0).lp(3500).drive(1.6).norm(0.85).fade(0.05),
     gull_squawk: () => voice(0.55, 350, 1000, 640, [[1500, 5, 1], [2500, 7, 0.7], [3600, 9, 0.3]], (t) => Math.sin(Math.PI * Math.min(1, t / 0.55)) ** 0.6 * (1 - 0.55 * Math.max(0, Math.sin(t * 38))), 0.45).hp(500).drive(1.8).norm(0.75).fade(0.05),

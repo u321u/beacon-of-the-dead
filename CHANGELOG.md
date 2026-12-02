@@ -1,5 +1,17 @@
 # Changelog
 
+## Hornet machine pistol, the ghost ship, one name (branch `extras`, built on `critters`)
+- **HORNET** (original name and design): a full-auto machine pistol from the Salvage Crate (2 in 23 pulls). 24-round magazine, about 18 rounds a second, 27 damage, a snappier sidearm report. Reforges into **MURDER HORNET** (×2.2 damage, 36-round mag).
+  - Model: the modelled sidearm with a long magazine banded in yellow, a ported compensator past the muzzle and a fire-selector switch. A dedicated Blender model would be a later polish item.
+  - Tested: 13 rounds in the first second of holding the trigger, reload back to 24, reforge to MURDER HORNET with 36, shows in the crate.
+- **The Mourning Star (ghost ship), Saltmarrow only:** on round 25 and every 10th round after (35, 45, ...) a pale, see-through three-master with tattered sails rises out of the sea off Wreck Beach, glides across the southern horizon (turning back at either end), sounds a low horn now and then, and sinks away when the round is won. No lights, no collision, nothing to shoot; code-built. The Keeper has a line about his old ship.
+  - Tested: appears at round 25 (fully risen), sinks and is gone after the round ends, absent on 26, back on 35; frame time 16.6 ms with it, 16.7 ms without; never on the other maps (it is keyed to Saltmarrow).
+- **One name:** the build now says Beacon of the Dead everywhere it said Duskline Dead Tide: `package.json` product name, author (Scout Goat), app id `com.scoutgoat.beaconofthedead`, `BeaconOfTheDead.exe`, README, Steam build and store docs, credits, code comments.
+  - Kept on purpose: hidden save keys (`duskline.settings`, `duskline.profile.v1`, `deadtide.best…`, `deadtide.map`), so existing players keep settings, progress and records; and the in-world "DUSKLINE MARITIME" checkpoint sign (a fictional harbor company).
+  - The desktop app keeps using its old save folder (`%APPDATA%\Duskline Dead Tide`) if one exists, so a renamed install doesn't start over.
+  - Tested: `npm run desktop:build` → `release/win-unpacked/BeaconOfTheDead.exe`; the desktop app reports its name and window title as "Beacon of the Dead" and plays co-op with a browser both ways (host and join, round 2, voice).
+- Regression on this build: solo round 1 → 2 on all 4 maps (6 kills each, no errors); 2-player co-op test 30 / 30 on The Terminal.
+
 ## Soggy Steve and the ammo-stealing gull (branch `critters`, built on `guns`)
 - **Soggy Steve (the fish):** a new Salvage Crate pull (1 in 22). Built in Blender (`tools/blender/make_fish.py`): fat orange harbor fish with a pale belly, huge googly eyes with droopy lids, and even bigger glossy pink lips; 8.4k triangles, 321 KB.
   - He is useless on purpose: takes a weapon slot (swaps a gun out like any pull), never needs ammo, can't be reforged, and "fires" a limp overhand slap with a wet squelch: 0 damage, 0 points, a zombie in reach barely flinches.

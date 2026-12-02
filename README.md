@@ -1,4 +1,4 @@
-# Duskline: Dead Tide
+# Beacon of the Dead
 
 Browser 3D FPS (Three.js + Vite) set in a sunset container terminal in the rain.
 
@@ -8,7 +8,7 @@ npm run dev        # http://localhost:5173
 npm run build      # static build in dist/ (deploy anywhere)
 ```
 
-## Dead Tide (round-based zombies)
+## Zombies (round-based)
 Original round-based zombies game. All names, characters, machines, maps and music are original.
 - **Maps** (pick on the title screen, or `?map=harbor` / `?map=depot`):
   - **The Terminal**: rainy sunset container port. Gatehouse Lot → Crane Plaza / West & East Stacks → Harbor Docks → Pier 9. Boss: the Tide Warden.
@@ -46,7 +46,7 @@ A wave that needs an unfinished stage completes it on demand.
 ## Tests
 With the dev server on port 5179 (`npx vite --port 5179`):
 `node scripts/smoke.mjs <outdir>` (screenshots + audio bus checks), `node scripts/gameplay.mjs <outdir>`
-(legacy modes), `node scripts/zombies.mjs <outdir>` (Dead Tide full-loop sim + screenshots), `node scripts/armor.mjs`,
+(legacy modes), `node scripts/zombies.mjs <outdir>` (zombies full-loop sim + screenshots), `node scripts/armor.mjs`,
 `node scripts/maps.mjs <outdir>` (both maps: reachability of every station, perks, Spudbuster, views),
 `node scripts/features.mjs <outdir>` (crawlers, specials, Siren Can, gas, music cues, hidden song),
 `node scripts/zclose.mjs <outdir>` (zombie close-up renders),

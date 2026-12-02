@@ -1,4 +1,4 @@
-# First-person gloved arms for Duskline -> public/models/weapons/arms.glb (original model, built from code).
+# First-person gloved arms for Beacon of the Dead -> public/models/weapons/arms.glb (original model, built from code).
 # Run: blender -b --factory-startup --python tools/blender/make_arms.py -- [ids...] [--export] [--preview DIR]
 #   ids: pistol revolver smg ar dmr lmg sg coach (default all). --preview renders hip/ADS/side checks per gun.
 #

@@ -74,6 +74,11 @@ const LINES = {
     'Feathers everywhere. Justice.',
     'Shot the thief. Count your bullets.',
   ],
+  ghostship: [
+    'The Mourning Star. She only comes for the ones who last.',
+    'My old ship. Do not wave. She waves back.',
+    'She went down with all hands. Most of them are still aboard.',
+  ],
   round: [
     'Round {round}. Still breathing? Unexpected.',
     'Round {round}. The bay is getting crowded.',

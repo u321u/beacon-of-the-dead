@@ -41,6 +41,8 @@ Object.assign(WEAPONS, {
   tide: { id: 'tide', name: 'TIDECALLER', mag: 6, reserve: 36, maxReserve: 36, interval: 0.5, dmg: 1200, head: 1, pellets: 1, hip: 0.002, ads: 0.001, recoil: 0.03, yaw: 0.01, reload: 2.6, auto: false, kick: 0.09, sound: 'zap', adsFov: 0.85, chain: 5, wonder: true },
   // Spudbuster: a junkyard pipe cannon that lobs potatoes which burst on impact. Upgraded, each spud splits into a cluster.
   // Siren Can: tactical, not a gun. Comes three to a crate pull; thrown with T / D-pad down.
+  // Hornet: a full-auto machine pistol (original design and name): extended magazine, ported compensator, a buzzing rate of fire.
+  hornet: { id: 'hornet', name: 'HORNET', mag: 24, reserve: 168, maxReserve: 168, interval: 0.055, dmg: 27, head: 2.2, pellets: 1, hip: 0.024, ads: 0.005, recoil: 0.0105, yaw: 0.008, reload: 1.5, auto: true, kick: 0.03, sound: 'pistol_shot', rate: 1.15, adsFov: 0.85, cost: 1100 },
   // Soggy Steve: the crate's joke pull. A fish. Takes a weapon slot, never runs out, and does nothing at all.
   fish: { id: 'fish', name: 'SOGGY STEVE', joke: true, mag: 1, reserve: 0, maxReserve: 0, interval: 0.55, dmg: 0, head: 1, pellets: 0, hip: 0, ads: 0, recoil: 0, yaw: 0, reload: 1, auto: false, kick: 0, adsFov: 1 },
   siren: { id: 'siren', name: 'SIREN CANS ×3', tactical: true, mag: 0, reserve: 0, maxReserve: 0, interval: 1, dmg: 0, head: 1, pellets: 0, hip: 0, ads: 0, recoil: 0, yaw: 0, reload: 1, auto: false, kick: 0, adsFov: 1 },
@@ -55,6 +57,7 @@ Object.assign(WEAPONS, {
 });
 WEAPONS.ar.cost = 1200; WEAPONS.sg.cost = 1500; WEAPONS.rl.cost = 0;
 export const UPGRADES = {
+  hornet: { name: 'MURDER HORNET', dmg: 2.2, mag: 1.5, reserve: 1.6 },
   pistol: { name: 'GRAVEKEEPER', dmg: 3, mag: 2, reserve: 2, auto: true },
   smg: { name: 'BILGE RAT', dmg: 2.5, mag: 1.5, reserve: 1.5 },
   ar: { name: 'STORMFRONT', dmg: 2.5, mag: 1.67, reserve: 1.6 },
@@ -81,7 +84,7 @@ export function weaponStats(id, up) {
   return { ...w, name: u.name, dmg: w.dmg * u.dmg, splash: w.splash ? w.splash * u.dmg : undefined, mag: Math.round(w.mag * u.mag), maxReserve: Math.round(w.maxReserve * u.reserve), reserve: Math.round(w.reserve * u.reserve), auto: u.auto ?? w.auto, chain: u.chain ?? w.chain, cluster: u.cluster ?? w.cluster, pierce: u.pierce ?? w.pierce, energy: u.energy ?? w.energy, radius: w.radius && w.radius * (u.radius || 1), up: true, interval: w.interval * 0.9 };
 }
 export const ORDER = ['ar', 'sg', 'rl'];
-export const CRATE_POOL = ['smg', 'ar', 'sg', 'lmg', 'rl', 'tide', 'spud', 'fifty', 'ray', 'siren', 'revolver', 'dmr', 'coach', 'revolver', 'dmr', 'coach', 'smg', 'lmg', 'ar', 'sg', 'siren', 'fish'];
+export const CRATE_POOL = ['smg', 'ar', 'sg', 'lmg', 'rl', 'tide', 'spud', 'fifty', 'ray', 'siren', 'revolver', 'dmr', 'coach', 'revolver', 'dmr', 'coach', 'smg', 'lmg', 'ar', 'sg', 'siren', 'fish', 'hornet', 'hornet'];
 
 const gc = new Map();
 const rb = (w, h, d, r = 0.004) => { const k = `${w},${h},${d},${r}`; if (!gc.has(k)) gc.set(k, new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4))); return gc.get(k); };
@@ -141,7 +144,7 @@ function hand(m, left) {
   P(th, rb(0.018, 0.018, 0.05, 0.007), m.glove, 0, 0, -0.022);
   return g;
 }
-const POSE_OF = { rl: 'ar', tide: 'ar', fifty: 'lmg', spud: 'ar', ray: 'pistol', fish: 'pistol' }; // procedural guns borrow a modelled gun's hands
+const POSE_OF = { rl: 'ar', tide: 'ar', fifty: 'lmg', spud: 'ar', ray: 'pistol', fish: 'pistol', hornet: 'pistol' }; // procedural guns borrow a modelled gun's hands
 function showPose(a, key) { const p = a.userData.poses; if (p) for (const k in p) p[k].visible = k === key; }
 function arm(m, left) {
   const g = new THREE.Group(); const side = left ? 'l' : 'r';
@@ -544,7 +547,7 @@ function buildFish() {
   const l = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.03, 8, 16), lip); l.position.z = -0.47; g.add(l);
   g.userData = { sight: new THREE.Vector3(0, 0.12, 0), muzzle: new THREE.Vector3(0, 0, -0.5), eject: new THREE.Vector3(0, 0, -0.2), adsZ: -0.32 }; return g;
 }
-const BUILDERS = { fish: buildFish, revolver: buildRevolver, dmr: buildDMR, coach: buildCoach, fifty: buildFifty, ar: buildAR, sg: buildSG, rl: buildRL, pistol: buildPistol, smg: buildSMG, lmg: buildLMG, tide: buildTide, spud: buildSpud, siren: buildSirenCans, ray: buildRay };
+const BUILDERS = { hornet: buildPistol, fish: buildFish, revolver: buildRevolver, dmr: buildDMR, coach: buildCoach, fifty: buildFifty, ar: buildAR, sg: buildSG, rl: buildRL, pistol: buildPistol, smg: buildSMG, lmg: buildLMG, tide: buildTide, spud: buildSpud, siren: buildSirenCans, ray: buildRay };
 // ---------------------------------------------------------------------------
 // Modelled guns + gloved arms (node tools/build_weapons.mjs -> public/models/weapons/<id>.glb), authored in the
 // procedural builders' frame so their sight / muzzle / eject anchors still apply. Material names are vmMats() keys
@@ -572,7 +575,21 @@ function gunMat(id, base, mesh) {
   return (GUNMATS[k] = c);
 }
 function useMats(o, m, id) { o.traverse((c) => { if (c.isMesh && m[c.material.name]) c.material = gunMat(id, m[c.material.name], c); }); return o; }
+// Hornet: the modelled sidearm turned machine pistol: a long magazine with a yellow band, a ported compensator past the
+// muzzle (the slide's bore shows through it) and a fire-selector switch at the back of the slide
+function hornetModel(m) {
+  const g = GLB.pistol ? useMats(GLB.pistol.clone(), m, 'pistol') : bakeGun(buildPistol(m)); const ref = buildPistol(m);
+  const band = m.hornetBand || (m.hornetBand = new THREE.MeshStandardMaterial({ color: '#e8b818', roughness: 0.45, metalness: 0.2 }));
+  const mag = new THREE.Group(); mag.position.set(0, -0.118, 0.032); mag.rotation.x = 0.26; g.add(mag);
+  P(mag, rb(0.025, 0.07, 0.03, 0.003), m.polymer || m.gunDark, 0, -0.03, 0); P(mag, rb(0.0255, 0.012, 0.031, 0.002), band, 0, -0.02, 0); P(mag, rb(0.03, 0.009, 0.036, 0.003), m.gunDark, 0, -0.068, 0.001);
+  const comp = new THREE.Group(); comp.position.set(0, 0.002, -0.214); g.add(comp);
+  P(comp, rb(0.03, 0.028, 0.034, 0.004), m.gunDark, 0, 0, 0); P(comp, rb(0.0305, 0.006, 0.026, 0.001), band, 0, -0.01, 0.002);
+  for (const z of [-0.008, 0.004]) P(comp, rb(0.012, 0.004, 0.006, 0.001), m.bore || m.gunDark, 0, 0.0142, z);   // ports on top
+  P(g, rb(0.004, 0.006, 0.014, 0.001), band, 0.0155, 0.012, 0.012);                                                 // selector switch
+  g.userData = { ...ref.userData, muzzle: new THREE.Vector3(0, 0.002, -0.235) }; g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); return g;
+}
 function gunModel(id, m) {
+  if (id === 'hornet') return hornetModel(m);
   const g = BUILDERS[id](m); if (!GLB[id]) return bakeGun(g);
   const out = useMats(GLB[id].clone(), m, id); g.updateMatrixWorld(true);
   // the see-through optic glass and reticle stay procedural (transparent, on the exact sight axis)
@@ -649,6 +666,7 @@ export class Viewmodel {
       revolver: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
       ray: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
       fish: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
+      hornet: { r: [0.0, -0.075, 0.015, 0.35, 0.45, 0.1], l: [-0.03, -0.085, 0.03, 0.4, -0.5, -0.2] },
       dmr: { r: [0.005, -0.085, 0.07, 0.35, 0.55, 0.15], l: [-0.012, -0.058, -0.36, 0.3, -0.7, -0.45] },
       coach: { r: [0.005, -0.09, 0.08, 0.38, 0.55, 0.15], l: [-0.012, -0.06, -0.26, 0.3, -0.7, -0.5] },
       fifty: { r: [0.005, -0.1, 0.09, 0.35, 0.55, 0.15], l: [-0.015, -0.065, -0.4, 0.3, -0.7, -0.45] },

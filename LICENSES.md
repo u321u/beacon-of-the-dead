@@ -82,7 +82,8 @@ to players.
 2. **Trademark search on the title and studio names.** "Beacon of the Dead", "Duskline: Dead Tide" and "Dead Tide"
    should be searched (USPTO, EUIPO, Steam and itch.io) before a store page goes up. "... of the Dead" titles are
    common, but Sega owns "The House of the Dead" and Call of Duty has maps named "Call of the Dead" and "Mob of the Dead".
-   Also, `package.json` and the Electron build still use "Duskline Dead Tide" while the game shows "Beacon of the Dead".
+   The build files now also say "Beacon of the Dead" (package.json, the desktop exe and installer, docs); only hidden save keys keep the old
+   names (`duskline.settings`, `deadtide.best…`) so existing players keep their settings and records.
    Pick one name before release.
 3. **Scout Goat logo.** Confirm you own the logo artwork (if a designer made it, get the rights in writing).
 4. **Minor word overlaps, judged low risk and left alone:** "the Drowned" (also a Minecraft mob name, and an ordinary
