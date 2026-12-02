@@ -1,5 +1,12 @@
 # Changelog
 
+## Merged into master (2026-12-01)
+- `extras` merged into `master` (merge 34fcc64). It carries every finished branch: release-candidate (legal audit, gun upgrade, perk detail, load time), lighting, feel, coop, crate, guns, critters, extras. Not merged: `gun-detail` and `crate-rebuild` (old WIP, superseded by `guns` and `crate`) and `hound-knife-wip` (unfinished).
+- Rollback: `git reset --hard pre-coop-merge` (tag on the old master, 84ef412).
+- After the merge (production build, real GPU): a full round 1 → 2 solo on The Terminal, Ashfall Depot, Blackwood Museum and Saltmarrow Lighthouse, 6 kills each, no errors. 2-player co-op test on Ashfall Depot: 30 / 30.
+  - An earlier co-op run failed 3 checks while three preview servers and extra windows were running; the slap revive passed once the machine was quieter, and a focused probe showed the 30 s bleed-out timer is exact. The test now waits for the bleed-out instead of a fixed 31.5 s.
+- Testing changed afterwards on request: one test window at a time, light checks while the computer is in use.
+
 ## Hornet machine pistol, the ghost ship, one name (branch `extras`, built on `critters`)
 - **HORNET** (original name and design): a full-auto machine pistol from the Salvage Crate (2 in 23 pulls). 24-round magazine, about 18 rounds a second, 27 damage, a snappier sidearm report. Reforges into **MURDER HORNET** (×2.2 damage, 36-round mag).
   - Model: the modelled sidearm with a long magazine banded in yellow, a ported compensator past the muzzle and a fire-selector switch. A dedicated Blender model would be a later polish item.
