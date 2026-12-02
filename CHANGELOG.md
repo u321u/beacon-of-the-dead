@@ -1,6 +1,15 @@
 # Changelog
 
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, not merged)
+### Step 2: Hank's fixes, before the other three (2026-12-01, in progress)
+- Hank rebuilt with the mesher fix (10.7 min, Blender peak 3.74 GB, 36k tris, 3.8 MB). The renders showed three faults, now fixed in the script:
+  - **Eyes** (shared face code, so Mara, Fenwick and Tully get it too): they read hollow, too big and goggle-like. Smaller eyeball (radius 12.2 → 11.4 mm), a soft shallow socket no wider than the lids instead of a deep carve that left a trench round a proud eyeball dome, lids blended into the face, and an orbital fill round the lids. Checked with the fast head build.
+  - **Jacket hem notch**: at the hips the trousers were 1-2 cm wider than the jacket and showed through its sides. The jacket hips are now 1.14 wide; a probe confirms the trousers stay at least 5 mm inside everywhere at the hem.
+  - **Pale spots on the collar** (looked like holes): the bake casts from 12 mm outside the game mesh, and the silver braces ran 6 mm from the collar, so their colour baked onto it. The braces now keep 20 mm clear of the collar.
+  - Cuffs on Mara, Fenwick and Tully: each side gets its own cuff (`XSide`); before, both cuffs landed on each side.
+  - `render_survivor.py` makes its paths absolute (relative paths rendered nowhere without an error).
+- The full rebuild with these fixes was stopped during the bake by Claude Code's low-memory guard (other apps open). Not rebuilt yet; the GLB on disk is from before the fixes and stays uncommitted.
+
 ### Step 1: survivor pipeline, game hookup, revive (2026-12-01)
 - **New Blender pipeline** (`tools/blender/charlib.py`, `make_survivors.py`): each survivor is sculpted as signed-distance "clay" (head and hands at 1 mm, body at 2 mm), meshed with OpenVDB, baked onto a ~36k-triangle game mesh (colour, roughness/metal, normal, AO), skinned to the game's humanoid joints and exported to `public/models/characters/survivor_<slot>.glb`. `render_survivor.py` renders a built GLB for review.
   - Mesher fix: the coarse pass could skip a cell that held surface, which left rectangular holes with fin-like edges (seen on Hank's sleeves and collar). The search margin now covers the whole keep distance.

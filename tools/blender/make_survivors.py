@@ -77,12 +77,15 @@ def head(S, P, skin='skin'):
     # eyes: carve the sockets, set the eyeballs, lids over them
     ex, ey, ez, er = P['eye_x'], P['eye_y'], P['eye_z'], P['eye_r']
     eyes = []
+    # the socket is a soft, shallow hollow no wider than the lids: a bigger carve left a trench round each eye and the
+    # eyeball dome stood proud inside it (read as goggles)
     for s in (-1, 1):
-        S.sub(Ell(hp(s * ex, ey - 0.014, ez + 0.002), (0.0185, 0.012, 0.0128), rot=(0, 0, -s * 10)), k=0.006)
+        S.sub(Ell(hp(s * ex, ey - 0.0085, ez + 0.0015), (0.0158, 0.0085, 0.0102), rot=(0, 0, -s * 10)), k=0.009)
     for s in (-1, 1):
         c = hp(s * ex, ey, ez); eyes.append((c, er))
         S.add(Sph(c, er), 'eye', 0, g='H')
-        S.add(lid(c, er, P['lid_t'], P['lid_up'], P['lid_lo'], 0.62, 0.48, s * P['tilt']), skin, 0.0016)
+        S.add(lid(c, er, P['lid_t'], P['lid_up'], P['lid_lo'], 0.62, 0.48, s * P['tilt']), skin, 0.0038)   # lids blend into brow and cheek
+        S.add(Ell(hp(s * (ex + 0.002), ey + 0.0045, ez - 0.001), (0.0195, 0.0105, 0.0145), rot=(0, 0, -s * 10)), skin, 0.006, g='H')   # orbital fill round the lids
     for s in (-1, 1):
         pts = [(s * ex + s * dx, surf_y(S, s * ex + s * dx, H0 + ez + dz) + 0.0009, H0 + ez + dz) for dx, dz in ((-0.012, 0.0075), (-0.004, 0.0105), (0.005, 0.0105), (0.0125, 0.0068))]
         S.sub(Tube(pts, [0.0005, 0.0009, 0.0009, 0.0005]), 0.0018)
@@ -218,6 +221,7 @@ def region_xz(xmin, xmax, zmin, zmax, y=(-1, 1)):
 def XIn(w): return I(Half((w, 0, 0), (1, 0, 0)), Half((-w, 0, 0), (-1, 0, 0)))
 def XOut(w): return U(Half((w, 0, 0), (-1, 0, 0)), Half((-w, 0, 0), (1, 0, 0)))
 def slab(z0, z1): return I(Above(z0), Below(z1))
+def XSide(sx, w): return Half((sx * w, 0, 0), (-sx, 0, 0))   # the side x * sx > w
 def torso_form(chest=1.0, waist=1.0, hips=1.0, belly=1.0, back=1.0, drop=True):
     f = Clay()
     f.add(Ell((0, 0.0, 1.37), (0.165 * chest, 0.118 * chest, 0.19)), None, 0)
@@ -281,7 +285,7 @@ def hardhat(S, mat='hardhat'):
 def faceparams(**kw):
     P = dict(skull=(0.074, 0.098, 0.088), cheek=(0.024, 0.02, 0.017), cheek_x=0.047, cheek_y=-0.055,
              jaw_w=0.044, chin=(0.021, 0.014, 0.012), chin_y=-0.079, chin_z=-0.101, brow=0.011, brow_y=-0.083, brow_hair=1.0,
-             eye_r=0.0122, eye_x=0.0315, eye_y=-0.0655, eye_z=0.0, lid_t=0.0026, lid_up=0.0029, lid_lo=-0.0049, tilt=4, age=0.5,
+             eye_r=0.0114, eye_x=0.0315, eye_y=-0.0655, eye_z=0.0, lid_t=0.0026, lid_up=0.0029, lid_lo=-0.0049, tilt=4, age=0.5,
              nose_len=1.0, nose_w=1.0, tip_y=0.0, tip_r=1.0, mouth_z=-0.0705, mouth_w=0.025, lip_up=0.0052, lip_lo=0.0064,
              ear=1.0, neck=0.056, adam=True, face=(0.058, 0.062, 0.065), fill=0.0)
     P.update(kw); return P
@@ -302,7 +306,7 @@ def hank():
     MAT.define('rubber', (0.018, 0.018, 0.02), 0.5, kind='rubber'); MAT.define('sole', (0.5, 0.2, 0.02), 0.7, kind='rubber')
     MAT.define('glove', (0.42, 0.3, 0.16), 0.8, kind='leather'); MAT.define('hardhat', (0.82, 0.5, 0.02), 0.32, kind='plastic')
     MAT.define('snap', (0.55, 0.55, 0.57), 0.3, 1.0, kind='metal'); MAT.define('decal', (0.75, 0.75, 0.72), 0.4, kind='tape')
-    UF = upper_form(S, chest=1.04, waist=1.05, belly=1.06, sleeve=0.98)
+    UF = upper_form(S, chest=1.04, waist=1.05, hips=1.14, belly=1.06, sleeve=0.98)   # hips: the jacket hangs over the trousers (at 1.0 they poked through at the sides)
     jreg = U(I(Above(0.79), XIn(0.205)), I(Above(1.075), XOut(0.2)))
     jdisp = combine(noise_disp(0.0018, 8, 1.0), elbow_folds(0.003), gate(folds(None, 1.09, 0.035, 0.04, 0.0018, 9.0), XIn(0.2)))
     S.wear(UF, 0.011, 'jacket', jreg, k=0.004, kr=0.004, disp=jdisp)
@@ -311,9 +315,10 @@ def hank():
     # reflective tape: two hoops round the body, two round each sleeve, braces over the shoulders
     for z0 in (1.0, 1.1): patch(S, UF, 0.0122, 'tape', I(slab(z0, z0 + 0.034), XIn(0.205)), disp=jdisp)
     for z0 in (1.15, 1.215): patch(S, UF, 0.0122, 'tape', I(slab(z0, z0 + 0.03), XOut(0.2)), disp=jdisp)
-    neckclear = Fn(lambda Q: 0.094 - np.sqrt(Q[:, 0] ** 2 + (Q[:, 1] - 0.006) ** 2), (-0.3, -0.3, 1.0), (0.3, 0.3, 1.7))
+    # braces keep more than the bake cage (12 mm) clear of the collar: closer, the collar baked pale tape spots
+    neckclear = Fn(lambda Q: 0.108 - np.sqrt(Q[:, 0] ** 2 + (Q[:, 1] - 0.006) ** 2), (-0.3, -0.3, 1.0), (0.3, 0.3, 1.7))
     for sx in (-1, 1):
-        patch(S, UF, 0.0122, 'tape', I(RBox((sx * 0.09, 0, 1.4), (0.0175, 0.3, 0.27)), neckclear), disp=jdisp)
+        patch(S, UF, 0.0122, 'tape', I(RBox((sx * 0.1, 0, 1.4), (0.0175, 0.3, 0.27)), neckclear), disp=jdisp)
     # storm flap over the zip with snaps, two flap pockets, a chest pocket
     patch(S, UF, 0.0145, 'jacket', frontbox(0.012, 1.2, 0.017, 0.41, r=0.003), disp=jdisp)
     for z in (0.86, 0.99, 1.12, 1.25, 1.38, 1.51):
@@ -488,7 +493,7 @@ def mara():
     for sx in (-1, 1):
         patch(S, CF, 0.016, 'oilskin', frontbox(sx * 0.11, 0.86, 0.055, 0.048), disp=cdisp)
         patch(S, CF, 0.0185, 'oilskin', frontbox(sx * 0.11, 0.922, 0.06, 0.017), disp=cdisp)
-        patch(S, UF, 0.0165, 'oilskin', I(slab(1.055, 1.115), XOut(0.2)), disp=cdisp)         # turned cuffs
+        patch(S, UF, 0.0165, 'oilskin', I(slab(1.055, 1.115), XSide(sx, 0.2)), disp=cdisp)    # turned cuffs
     # belt with a brass buckle
     patch(S, CF, 0.0158, 'belt', slab(1.035, 1.075), disp=cdisp)
     y = surf_y(S, 0.0, 1.055); S.add(Onion(RBox((0, y - 0.002, 1.055), (0.026, 0.004, 0.024), 0.004), 0.005), 'brass', 0.002)
@@ -580,7 +585,7 @@ def fenwick():
         for bx in (-0.075, 0.075): button(S, bx, z, 0.011, 'brass')
     for sx in (-1, 1):
         patch(S, CF, 0.0165, 'wool', frontbox(sx * 0.12, 0.85, 0.05, 0.013), disp=cdisp)            # pocket welts
-        patch(S, UF, 0.016, 'wool', I(slab(1.06, 1.12), XOut(0.2)), disp=cdisp)                    # cuffs
+        patch(S, UF, 0.016, 'wool', I(slab(1.06, 1.12), XSide(sx, 0.2)), disp=cdisp)               # cuffs
     LF = lower_form(S, r=1.02)
     S.wear(LF, 0.008, 'trousers', I(Below(1.0), Above(0.25)), k=0.004, kr=0.003,
            disp=combine(noise_disp(0.0015, 9, 4.0), folds(None, 0.32, 0.04, 0.03, 0.003, 13.0)))
@@ -648,7 +653,7 @@ def tully():
     kd = lambda Q: np.where(np.abs(Q[:, 0]) < 0.2, cables(Q), sleeve_ribs(Q)) + 0.0012 * fbm(Q, 9, 2, 1.0)
     S.wear(UF, 0.012, 'sweater', U(I(Above(0.82), XIn(0.205)), I(Above(1.04), XOut(0.2))), k=0.004, kr=0.004, disp=combine(kd, elbow_folds(0.003)))
     S.add(Garment(Tor((0, 0.008, 1.575), 0.07, 0.016, sq=(1.0, 1.0)), 0.0, None, 0.002, ribs(90, 0.0011)), 'sweater', 0.006); S.tag(Tor((0, 0.008, 1.575), 0.07, 0.016), 'N')
-    for sx in (-1, 1): patch(S, UF, 0.0145, 'sweater', I(slab(1.035, 1.09), XOut(0.2)), disp=ribs(60, 0.0012, cx=sx * 0.25, cy=0.0))
+    for sx in (-1, 1): patch(S, UF, 0.0145, 'sweater', I(slab(1.035, 1.09), XSide(sx, 0.2)), disp=ribs(60, 0.0012, cx=sx * 0.25, cy=0.0))
     # chest waders over it: bib to the chest, braces over the shoulders, boots built in
     W = Clay(); TT = torso_form(1.02, 1.04, 1.04, 1.02, drop=False); W.add(TT, None, 0); S.tag(TT, 'T')
     LF = lower_form(S, r=1.12, hips=1.04); W.add(LF, None, 0.03)

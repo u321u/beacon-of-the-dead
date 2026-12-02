@@ -1,74 +1,75 @@
-# Handoff: co-op player characters + pick-up-and-slap revive (branch `characters`)
+# Handoff: co-op survivors (branch `characters`)
 
-Branch `characters` is off `master` (579133b). Nothing from it is merged or deployed.
+Branch `characters` is off `master` (579133b). Nothing from it is merged or deployed. The revive and the game hookup
+(`src/net/survivor.js`, `remote.js`, `revive.js`) are done and committed (b397a24); what is left is building the four models.
 
 ## Rules
-- Master and the live game (beacon-of-the-dead.vercel.app) stay untouched until Manny OKs it.
-- Add a CHANGELOG.md entry for each step. Nothing paid.
+- Master and the live game (beacon-of-the-dead.vercel.app) stay untouched until Manny OKs it. Nothing paid; ask Manny before installing anything.
+- Add a CHANGELOG.md entry for each step.
 - Tests stay light: one test window at a time. Extra windows froze his computer; close servers and windows afterwards.
-- One Blender process at a time. Files stay LF. `tools/` is in `.git/info/exclude`, so use `git add -f`.
+- **One Blender process at a time, and nothing else heavy while it runs** (no vite build, no browser). Files stay LF.
+  `tools/` is in `.git/info/exclude`, so use `git add -f`.
 
-## Where things stand
-- `tools/blender/make_survivors.py -- <0-3>` builds one survivor with `kitlib` and bakes it into `public/models/characters/survivor_<n>.glb`.
-  - Rest pose: standing, arms straight down. Blender Z up, front = Blender -Y (= game +Z).
-- Built so far: only **Hank (0)**, 18.2k triangles, 1.2 MB, about 2 minutes in Blender.
-- Preview render script: copy `render_char.py` (body + face close-up, EEVEE) from the old session scratchpad, or rewrite it. It imports the GLB, adds two suns and renders from (0.9, -3.2, 1.2) and from the face at (0.16, -0.55, 1.82) with an 85 mm lens.
+## Status (2026-12-01, late)
+| Slot | Survivor | State |
+|---|---|---|
+| 0 | Hank Duarte | Script fixed (eyes, hem, collar). **Full rebuild not finished**: it was stopped twice for low system memory. `public/models/characters/survivor_0.glb` on disk is the build from before these fixes (uncommitted). |
+| 1 | Mara Quill | Not built. Cuff fix in the script. |
+| 2 | Old Fenwick | Not built. Cuff fix in the script. |
+| 3 | Tully Roe | Not built. Cuff fix in the script. |
 
-## What's wrong with Hank (fix before building the others)
-- **Eyes** are buried inside the head. Move the eyeballs forward, or shape eye openings and lids, so they read.
-- **Nose** is a big wedge. It needs a narrower bridge, a smaller rounded tip and nostrils.
-- **Lips** are separate spheres floating off the face. Shape them into the head mesh, or fit thin shells to the surface.
-- **Stubble** dots sit off the skin. Use a beard shell or a darker jaw texture instead.
-- **Body:** shoulder caps and arms are too bulky, the torso is blocky, and the hands are crude.
-- **Textures:** the baked colour looks flat. Add variation: skin tone and blush, fabric wear, dirt at the hems.
-- Use the installed skills in `.claude/skills` (character-artist, sculpting, materials, texture-workflow). Consider a 2048 atlas for the face area if load time allows. Characters are only needed in co-op, so load them lazily.
+Next: rebuild Hank, check renders + game, commit the GLB; then Mara, Fenwick, Tully, one at a time, same loop.
+
+## Build one survivor
+```
+"C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup --python tools/blender/make_survivors.py -- <0-3>
+```
+- About 11 min. Blender peaks at ~3.7 GB (meshing 1 mm head + hands, 2 mm body, then the bake; the AO bake alone is ~3 min).
+  It needs roughly 4 GB free; close Discord/ChatGPT/Epic/browser windows first. The last run was killed by Claude Code's
+  low-memory reaper during the bake while other apps were open.
+- A memory-watching wrapper (samples Blender's peak, stops it below 0.6 GB free) was used this session; it lives in the session
+  scratchpad, so rewrite it if needed: Start-Process blender, poll `WorkingSet64` and `Win32_OperatingSystem.FreePhysicalMemory`.
+- Output: `public/models/characters/survivor_<n>.glb` plus `tools/blender/survivors/survivor_<n>.blend` and the baked webp maps.
+- **Fast face check** (~1.7 min, head only, no bake): add `--quick head --out <dir>`; `--quick body` for a 4 mm body preview.
+
+## Review renders
+```
+blender -b --factory-startup --python tools/blender/render_survivor.py -- public/models/characters/survivor_<n>.glb tools/blender/survivors/renders/<name>
+```
+Writes `<name>_body/back/face/face34.png` (~20 s). (Paths are made absolute now; before, relative paths silently went nowhere.)
+
+## Known pitfalls (found on Hank, check them on every survivor)
+1. **Inner layers poking through.** At the hips, Hank's trousers were 1-2 cm wider than the jacket, which showed as a notch at the
+   jacket's sides. Fixed with `upper_form(..., hips=1.14)`. Coats (Mara, Fenwick) and Tully's sweater under the waders can do the same.
+   Check before building: rays from outside round the middle report the outermost material per height (probe below).
+2. **Bake cage picks up nearby parts.** `bake()` casts from 12 mm outside the game mesh (`cage_extrusion 0.012`). A differently
+   coloured part within ~12 mm *outside* a thin shell bakes onto it: Hank's silver braces passed 6 mm from the collar and left pale
+   spots with dark rims that looked like holes. Fixed by keeping the braces clear (`neckclear` 0.108, braces at x ±0.10).
+   Watch Mara's scarf, Fenwick's beard and lapels, Tully's bib edge and braces.
+3. **Eyes** (shared `head()`, fixed for everyone): eyeball radius 0.0114 (was 0.0122); the socket carve is a soft shallow hollow no
+   wider than the lids (the old one left a trench round a proud eyeball dome = goggle look); lids blend with k 0.0038; an orbital
+   fill ellipsoid smooths the lids into brow and cheek.
+4. Cuff patches use `XSide(sx, 0.2)` per side (the old `XOut` put both cuffs on each side).
+
+Probe for pitfall 1 (rewrite into a scratch file if gone): with `SURV_NOMAIN=1`, import `make_survivors as M`,
+`S, eyes, P = M.SURV[slot][0]()`, cast rays inward at each height, `S.eval(Q)` for the first hit, `S.eval(hit, mats=True)` for its
+material, and print the counts per height (`M.MAT.names`).
+
+## Game check (one window)
+1. `npm run build:ship` once, then after each new GLB: copy it to `dist/models/characters/` and run
+   `node tools/compress_assets.mjs dist --only survivor_<n>`.
+2. One `npx vite preview` (port 4173) and one headful Chromium (`--use-angle=vulkan`, Playwright from `C:/Users/manue/node_modules`).
+3. Host co-op alone, push roster pids 4, 1, 2, 3 (= slots 0-3), `net.startMatch()`, drive stand-ins with `RemotePlayer.applyState`
+   every 50 ms (kill enemy bots in the same tick), check `rig.userData.survivor` is set, and screenshot line-up, front, side, back,
+   face and a walk. Log `console` errors. Close the server and window afterwards.
+
+## Rig facts
+- The game humanoid (`src/characters.js` `buildHumanoid`) is joint Groups; rest world positions (rig root at 0): hips (0, 0.98, 0);
+  spine 1.08; chest 1.34; neck 1.61; head 1.71; shoulders (∓0.25, 1.56, 0), fore 1.28, hand 1.02; thighs (∓0.1, 0.92, 0), shin 0.48,
+  foot 0.05. `l` is at -x; front is +z (Blender -Y).
 
 ## The four survivors (one per co-op slot, slot colour in the outfit)
 0. **Hank Duarte** (amber): stevedore. Amber hi-vis rain jacket with reflective tape, hard hat, navy work trousers, rubber boots, stubble, work gloves.
 1. **Mara Quill** (teal): keeper's apprentice. Long teal oilskin, red knit scarf, hair in a bun, leather boots.
 2. **Old Fenwick** (red): bosun. Navy double-breasted pea coat with brass buttons, red watch cap, big white beard.
 3. **Tully Roe** (green): young fisherman. Green chest waders over a cream cable-knit sweater, bucket hat, stubble.
-
-## Rig approach (works with the current animations)
-- The game's humanoid (`src/characters.js` `buildHumanoid`) is joint Groups that `animateHumanoid` rotates. Rest world positions (rig root at 0):
-  - hips (0, 0.98, 0); spine 1.08; chest 1.34; neck 1.61; head 1.71
-  - l/rShoulder = Upper (∓0.25, 1.56, 0); Fore 1.28; Hand 1.02
-  - l/rThigh (∓0.1, 0.92, 0); Shin 0.48; Foot 0.05
-  - Note: `l` is at -x. The front is +z.
-- Plan (new file `src/net/survivor.js`):
-  1. Load the GLB lazily when a co-op session starts.
-  2. Build the operator rig and hide its meshes, keeping the joints and the held rifle.
-  3. Make a `SkinnedMesh` from the baked geometry, with `frustumCulled = false`.
-  4. Compute skin weights at load by body region with smooth blends along height: head/neck; arms by `|x| > 0.2` → upper/fore/hand; legs below the hips → thigh/shin/foot by side; torso → hips/spine/chest.
-  5. Bind with `new THREE.Skeleton(jointGroups)`, taking the inverses from the rest-pose matrixWorld (the rig at the origin), then `mesh.bind(skeleton, mesh.matrixWorld)`.
-- In `src/net/remote.js`:
-  - Use the survivor rig for slot `pid % 4`, falling back to `buildHumanoid('operator')` until it loads.
-  - Drop the procedural colour bands; keep the name tags.
-
-## Pick-up-and-slap revive (replaces the current 1.5 s hold + single slap)
-- Hold Use 0.5 s, then a committed sequence of about 2.7 s:
-  - lift 0–0.9 s
-  - slaps at 1.0, 1.38 and 1.76 s (forehand, backhand, forehand)
-  - let go, the revived player staggers, until 2.7 s
-- The `rv` message already reaches everyone. On receipt, each machine runs the same timeline locally and plays the slap sounds at the same times.
-- **Reviver, first person:**
-  - Input is locked; the player steps to about 0.75 m from the target.
-  - The camera stays on the target's head as it rises from 0.5 m to 1.6 m.
-  - The gun is lowered and the free hand reaches down and lifts.
-  - Then three slaps using `SLAP_POSE` (in `weapons.js` `Viewmodel.update`), alternating direction, with small shakes.
-- **Downed player, first person:**
-  - Invulnerable during the sequence; the bleed-out timer is frozen.
-  - The camera faces the reviver and rises from eye height 0.55 to 1.65 m during the lift.
-  - On each slap: a hard yaw jolt (alternating), pitch jitter, shake, red flash and the slap sound.
-  - At the end: back up at 60% health, keeping perks, plus a Keeper line.
-- **Third person** (`RemotePlayer.startRevive(role, other)`, an override after `animateHumanoid`):
-  - **Reviver:** crouch to stand while both arms reach down then up. Then the right arm holds the collar while the left arm slaps three times.
-  - **Target:** blend from the downed pose to standing. The head snaps on each slap (`J.head.rotation.y` ±0.6, decaying) with limp arms, then a stagger.
-  - Both face each other.
-
-## One-window test setup
-1. Shipping build (`npm run build:ship`), then one `vite preview` server and one headful Chromium window (`--use-angle=vulkan`).
-2. Host a co-op session alone, push fake roster entries (pids 1–3), call `startMatch()`, then place stand-in `RemotePlayer`s with `applyState` to screenshot the models and the third-person anims.
-3. First-person checks: run the reviver sequence against a stand-in. For the target view, put the local player in `coopDown` and start the sequence from a stand-in reviver.
-4. Network handlers: call `g.net._msg({ t: 'rv', tp, by }, from)` directly. No second window.
-5. Also run the solo round test (`roundtest.mjs`) on one map at a time.
