@@ -118,6 +118,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0809; col
 .kf em { color: var(--amber); font-style: normal; }
 .kf.hs { border-right-color: var(--red); }
 @keyframes kfin { from { transform: translateX(20px); opacity: 0; } }
+#hud.spectating #vitals, #hud.spectating #weaponbox, #hud.spectating #overdrive { visibility: hidden; }
 #vitals { position: absolute; left: 28px; bottom: 26px; width: 330px; }
 .vrow { display: grid; grid-template-columns: 64px 1fr 44px; align-items: center; gap: 10px; margin-top: 7px; }
 .vlab { font: 600 12px var(--head); letter-spacing: .2em; color: var(--dim); }

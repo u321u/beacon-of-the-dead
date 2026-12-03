@@ -845,11 +845,22 @@ export class Game {
     let R = ok(R0) ? R0 : [...this.net.remotes.values()].find(ok) || null;
     if (this.lastA && this.lastA.firePressed) { const list = [...this.net.remotes.values()].filter(ok); if (list.length) R = list[(list.indexOf(R) + 1) % list.length]; }
     this.specTarget = R; if (!R) return;
-    const yaw = R.visYaw, back = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(2.6);
-    const want = R.vis.clone().add(back).add(new THREE.Vector3(Math.cos(yaw) * 0.6, R.downed ? 1.4 : 2.1, -Math.sin(yaw) * 0.6));
-    const eye = R.eyePos(new THREE.Vector3()); const h = this.world.raycast(eye, want.clone().sub(eye).normalize(), want.distanceTo(eye));
-    if (h) want.copy(eye).addScaledVector(want.clone().sub(eye).normalize(), Math.max(0.3, h.t - 0.25));   // keep the camera out of walls
-    cam.position.lerp(want, Math.min(1, dt * 8)); cam.lookAt(eye.x - Math.sin(yaw) * 6, eye.y - 0.4 + Math.sin(R.pitch) * 3, eye.z - Math.cos(yaw) * 6);
+    // Follow the target's smoothed body (vis, visYaw) only: its raw network position and pitch step at the packet rate,
+    // which shook the view. The eye height, pitch and wall-clip distance are eased too; a new target (or a new death) cuts.
+    const now = performance.now(), S = this._spec || (this._spec = { R: null, t: 0, eye: new THREE.Vector3(), pitch: 0, dist: 0, h: 0, yaw: 0 });
+    const fresh = S.R !== R || now - S.t > 500; S.R = R; S.t = now;
+    const k = (rate) => 1 - Math.exp(-dt * rate), down = R.downed > 0;
+    let dy = R.visYaw - S.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+    S.yaw = fresh ? R.visYaw : S.yaw + dy * k(5); const yaw = S.yaw;   // a camera turns slower than the body (no network yaw noise)
+    const eyeH = down ? 0.55 : 1.65 - (R.crouchAmt || 0) * 0.6;
+    if (fresh) { S.h = eyeH; S.pitch = R.pitch || 0; } else { S.h += (eyeH - S.h) * k(5); S.pitch += ((R.pitch || 0) - S.pitch) * k(6); }
+    S.eye.set(R.vis.x, R.vis.y + S.h, R.vis.z);
+    const off = new THREE.Vector3(Math.sin(yaw) * 2.6 + Math.cos(yaw) * 0.6, down ? 0.85 : 0.45, Math.cos(yaw) * 2.6 - Math.sin(yaw) * 0.6);
+    const full = off.length(), dir = off.divideScalar(full);
+    const hit = this.world.raycast(S.eye, dir, full + 0.3), want = hit ? Math.max(0.3, hit.t - 0.3) : full;   // keep the camera out of walls
+    S.dist = fresh ? want : S.dist + (want - S.dist) * (want < S.dist ? k(30) : k(3));                        // in fast, back out gently
+    cam.position.copy(S.eye).addScaledVector(dir, S.dist);
+    cam.lookAt(S.eye.x - Math.sin(yaw) * 6, S.eye.y - 0.4 + Math.sin(S.pitch) * 3, S.eye.z - Math.cos(yaw) * 6);
     cam.fov += (this.settings.fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     this.world.followShadow(R.vis); this.audio.setListener(cam.position, yaw);
   }

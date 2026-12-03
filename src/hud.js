@@ -103,6 +103,8 @@ export class HUD {
 
   update(dt) {
     const g = this.game, p = g.player, E = this.el;
+    // spectating after bleeding out: no own crosshair, health tint, vitals or ammo over the teammate's view
+    const spec = !!(p.coopDead && g.net); if (this.lastVals.spec !== spec) { this.lastVals.spec = spec; E.hud.classList.toggle('spectating', spec); }
     // vitals
     const set = (k, v, fn) => { if (this.lastVals[k] !== v) { this.lastVals[k] = v; fn(v); } };
     const ap = p.armor / p.maxArmor, hp = p.hp / p.maxHp;
@@ -125,12 +127,12 @@ export class HUD {
     E.odfill.style.width = `${odv * 100}%`; set('odr', p.od >= 1 && p.odActive <= 0, (v) => E.overdrive.classList.toggle('ready', v));
     // vignette: blood-red screen edge by health (no blur, no chromatic split)
     const low = Math.max(0, 1 - hp / 0.6); const pulse = hp < 0.3 ? 0.12 * Math.sin(performance.now() * 0.008) : 0;
-    E.vignette.style.opacity = Math.min(1, low * 0.95 + pulse + this.dmgPulse * 0.5).toFixed(3); this.dmgPulse = Math.max(0, (this.dmgPulse || 0) - dt * 2.5);
+    E.vignette.style.opacity = spec ? '0' : Math.min(1, low * 0.95 + pulse + this.dmgPulse * 0.5).toFixed(3); this.dmgPulse = Math.max(0, (this.dmgPulse || 0) - dt * 2.5);
     this.armorFlashT = Math.max(0, this.armorFlashT - dt); E.armorflash.style.opacity = (this.armorFlashT * 2).toFixed(3);
     this.odFlashT = p.odActive > 0 ? 0.55 + 0.25 * Math.sin(performance.now() * 0.01) : Math.max(0, this.odFlashT - dt * 2); E.odflash.style.opacity = this.odFlashT.toFixed(3);
     // crosshair: hidden while aiming (optic / iron sights do the job)
     const spread = p.weapon.hip * (1 + Math.hypot(p.vel.x, p.vel.z) * 0.06 + (p.airborne ? 0.8 : 0)) * 260;
-    E.crosshair.style.setProperty('--gap', `${Math.max(4, spread)}px`); E.crosshair.style.opacity = g.vm.state.ads > 0.3 || p.sliding > 0 && false ? 0 : (1 - g.vm.state.sprint * 0.8).toFixed(2);
+    E.crosshair.style.setProperty('--gap', `${Math.max(4, spread)}px`); E.crosshair.style.opacity = spec || g.vm.state.ads > 0.3 ? 0 : (1 - g.vm.state.sprint * 0.8).toFixed(2);
     this.hitT = Math.max(0, this.hitT - dt); E.hitmarker.style.opacity = Math.min(1, this.hitT * 6).toFixed(2);
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) E['center-msg'].classList.remove('show'); }
     if (g.boss) this.boss(g.boss);

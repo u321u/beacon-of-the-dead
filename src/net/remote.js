@@ -106,7 +106,7 @@ export class RemotePlayer {
   // s: { x, y, z, yw, pt, vx, vz, a, d, c, w, b, hp, pts, k }
   applyState(s) {
     const first = !this.got; this.got = true;
-    this.pos.set(s.x, s.y, s.z); this.vel.set(s.vx || 0, 0, s.vz || 0); this.yaw = s.yw; this.pitch = s.pt;
+    this.pos.set(s.x, s.y, s.z); this.vel.set(s.vx || 0, 0, s.vz || 0); this.yaw = s.yw; this.pitch = s.pt; this.stAt = performance.now();
     if (first) { this.vis.copy(this.pos); this.visYaw = this.yaw; }
     this.dead = !s.a; this.alive = !!s.a; this.downed = s.d ? 1 : 0; this.crouchAmt = s.c || 0; this.crouched = this.crouchAmt > 0.5;
     this.weapon = s.w || this.weapon; this.bleed = s.b ?? 1; this.hpFrac = s.hp ?? 1; this.points = s.pts ?? this.points; this.kills = s.k ?? this.kills;
@@ -125,8 +125,10 @@ export class RemotePlayer {
     const show = this.got && !this.dead; this.rig.visible = show; this.tag.visible = show && !downed; this.downTag.visible = show && downed;
     this.talkMark.visible = show && this.talkT > 0; this.talkT = Math.max(0, this.talkT - dt);
     if (!show) return;
-    // smooth toward the latest report (messages arrive 20 times a second)
-    const k = 1 - Math.exp(-dt * 14); this.vis.lerp(this.pos, k);
+    // smooth toward the latest report carried forward by its velocity (messages arrive 20 times a second: chasing the bare
+    // report made a 20 Hz sawtooth in the body's speed, seen most as shake in the spectate camera)
+    const age = Math.min(0.15, (performance.now() - (this.stAt || 0)) / 1000), aim = this._aim || (this._aim = new THREE.Vector3());
+    const k = 1 - Math.exp(-dt * 14); this.vis.lerp(aim.copy(this.pos).addScaledVector(this.vel, age), k);
     let dy = this.yaw - this.visYaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; this.visYaw += dy * k;
     const A = this.anim, R = this.rig, J = R.userData.joints; const sp = Math.hypot(this.vel.x, this.vel.z);
     A.speed += (Math.min(1, sp / 6) - A.speed) * Math.min(1, dt * 8); A.phase += dt * sp * 1.35; A.crouch = Math.min(1, this.crouchAmt); A.aimPitch = this.pitch; A.recoil *= Math.exp(-dt * 14);
