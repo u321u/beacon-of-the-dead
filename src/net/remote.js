@@ -114,7 +114,7 @@ export class RemotePlayer {
   }
   // the pick-up-and-slap revive: role 'reviver' (hauls `partner` up and slaps them) or 'target' (the one being revived).
   // quiet: this machine's player is the partner and plays the slaps in first person.
-  startRevive(role, partner, quiet = false) { this.rv = { role, partner, t: 0, quiet }; }
+  startRevive(role, partner, quiet = false) { this.rv = { role, partner, t: 0, quiet }; this.bodyYaw = this.visYaw; }
   get reviving() { return !!this.rv; }
   fired() { this.anim.recoil = 1; }
   update(dt, camPos) {
@@ -122,6 +122,8 @@ export class RemotePlayer {
     const rv = this.rv, t0 = rv ? rv.t : 0; if (rv) { rv.t += dt; if (rv.t >= RV.LEN) { this.rv = null; this.rvGrace = 0.7; } }
     this.rvGrace = Math.max(0, this.rvGrace - dt);
     const downed = !!this.downed && !rv && this.rvGrace <= 0;
+    // a revive's first 0.35 s starts from the downed pose (the revive pose blends in over it, see _revivePose)
+    const lying = downed || (rv && rv.role === 'target' && rv.t < 0.35);
     const show = this.got && !this.dead; this.rig.visible = show; this.tag.visible = show && !downed; this.downTag.visible = show && downed;
     this.talkMark.visible = show && this.talkT > 0; this.talkT = Math.max(0, this.talkT - dt);
     if (!show) return;
@@ -133,17 +135,20 @@ export class RemotePlayer {
     const A = this.anim, R = this.rig, J = R.userData.joints; const sp = Math.hypot(this.vel.x, this.vel.z);
     A.speed += (Math.min(1, sp / 6) - A.speed) * Math.min(1, dt * 8); A.phase += dt * sp * 1.35; A.crouch = Math.min(1, this.crouchAmt); A.aimPitch = this.pitch; A.recoil *= Math.exp(-dt * 14);
     const pp = rv && rv.partner ? (rv.partner.vis || rv.partner.pos) : null;
-    R.position.copy(this.vis); R.rotation.set(0, (pp && rv.role === 'target' ? yawTo(this.vis, pp) : this.visYaw) + Math.PI, 0);
+    // the hauled body turns to face the reviver, and back to its own heading afterwards, eased (it used to snap round)
+    const wantYaw = pp && rv.role === 'target' ? yawTo(this.vis, pp) : this.visYaw;
+    if (rv || this.rvGrace > 0) { let d = wantYaw - (this.bodyYaw ?? wantYaw); while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; this.bodyYaw = (this.bodyYaw ?? wantYaw) + d * (1 - Math.exp(-dt * 9)); } else this.bodyYaw = wantYaw;
+    R.position.copy(this.vis); R.rotation.set(0, this.bodyYaw + Math.PI, 0);
     J.chest.rotation.y = 0; J.chest.rotation.z = 0; J.neck.rotation.y = 0; J.neck.rotation.z = 0; J.spine.rotation.z = 0;
     animateHumanoid(R, A, dt);
-    J.hips.rotation.y = 0; J.hips.rotation.z = 0; if (!downed) gait(J, A);
-    if (downed) { // on the ground, propped on one arm, sidearm still up
+    J.hips.rotation.y = 0; J.hips.rotation.z = 0; if (!lying) gait(J, A);
+    if (lying) { // on the ground, propped on one arm, sidearm still up
       J.hips.position.y = 0.32; J.lThigh.rotation.x = -1.45; J.rThigh.rotation.x = -1.25; J.lShin.rotation.x = 0.25; J.rShin.rotation.x = 0.55;
       J.spine.rotation.x = -0.35; J.chest.rotation.x = -0.15 - this.pitch * 0.4; J.lUpper.rotation.set(0.5, 0, -0.5); J.lFore.rotation.set(-0.2, 0, 0);
-      R.rotation.z = Math.sin(performance.now() * 0.004) * 0.04;
+      R.rotation.z = Math.sin(performance.now() * 0.004) * 0.04 * (rv ? 1 - smooth(0, 0.3, rv.t) : 1);
     }
-    if (J.gun) { J.gun.visible = true; J.gun.rotation.x = downed ? 0.7 : 0; }   // downed: level the rifle (the chest leans back)
-    gripGun(R, J, downed);
+    if (J.gun) { J.gun.visible = true; J.gun.rotation.x = lying ? 0.7 : 0; }   // downed: level the rifle (the chest leans back)
+    gripGun(R, J, lying);
     if (rv) this._revivePose(J, Math.min(rv.t, RV.LEN), t0);
     R.updateMatrixWorld(true);
     const top = downed ? 1.25 : 2.15 - this.crouchAmt * 0.5;
@@ -175,7 +180,10 @@ export class RemotePlayer {
   }
   // Third-person revive. The rig's 'r' arm is the player's left (the first-person free hand); 'l' is their right.
   _revivePose(J, t, t0) {
-    const rv = this.rv || { role: 'target' }, w = 1 - smooth(RV.RELEASE, RV.LEN - 0.2, t);   // back to the normal pose at the end
+    const rv = this.rv || { role: 'target' };
+    // weight of the revive pose over the base pose: blends in from the downed pose over the first 0.3 s (the hauled body was
+    // snapping from propped-on-an-arm to limp in one frame), and back to the normal pose at the end
+    const w = (rv.role === 'target' ? smoother(0, 0.3, t) : 1) * (1 - smooth(RV.RELEASE, RV.LEN - 0.2, t));
     const set = (o, k, v) => { o[k] = lerp(o[k], v, w); };
     if (J.gun) J.gun.visible = w < 0.35;
     if (rv.role === 'reviver') {
@@ -215,7 +223,10 @@ export class RemotePlayer {
       set(J.neck.rotation, 'y', 0.75 * j); set(J.neck.rotation, 'z', -0.2 * j); set(J.neck.rotation, 'x', lerp(0.35, 0.1, k));
       J.lUpper.rotation.set(lerp(J.lUpper.rotation.x, 0.12 + wob, w), lerp(J.lUpper.rotation.y, 0, w), lerp(J.lUpper.rotation.z, -0.1, w));
       J.rUpper.rotation.set(lerp(J.rUpper.rotation.x, 0.12 - wob, w), lerp(J.rUpper.rotation.y, 0, w), lerp(J.rUpper.rotation.z, 0.1, w));
-      set(J.lFore.rotation, 'x', -0.25); set(J.rFore.rotation, 'x', -0.25);
+      // limp forearms and hands, set on every axis: the gun grip under this pose differs lying down and standing, and a
+      // partial override let the hands jump when the base pose switched (0.35 s)
+      for (const n of ['lFore', 'rFore']) { set(J[n].rotation, 'x', -0.25); set(J[n].rotation, 'y', 0); set(J[n].rotation, 'z', 0); }
+      for (const n of ['lHand', 'rHand']) { set(J[n].rotation, 'x', 0); set(J[n].rotation, 'y', 0); set(J[n].rotation, 'z', 0); }
       if (!rv.quiet) for (let i = 0; i < slapsBetween(t0, t).length; i++) this.game.audio.play('slap', { pos: this.vis, vol: 1, ref: 8 });
     }
   }

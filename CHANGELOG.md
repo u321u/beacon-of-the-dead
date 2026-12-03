@@ -2,6 +2,14 @@
 
 ## Ultra-detail pass, spectate, controller settings (branch `characters`, 2026-12-03, not deployed)
 Manny: "super high ultra detail on everything", the spectate screen glitchy, controller sensitivity settings.
+### Step 18: revive smoothed again (Manny, after playing step 6: "make the animations a little smoother for the revive")
+- The hauled body jumped from propped-on-an-arm to the haul pose in one frame when the revive started (a joint moved
+  78 cm in one frame). The revive pose now blends in over the downed pose across the first 0.3 s: 4 mm.
+- It also snapped round to face the reviver; it now turns to them, and back afterwards, eased.
+- The limp arms set the forearms and hands on every axis, so they no longer jump when the base pose switches at 0.35 s.
+- The slapped player's own view: the 10 Hz pitch buzz on each slap is gone (a single dip that eases back), the head-turn
+  is softer (0.42 to 0.3 rad) and the shake lighter (0.45 to 0.3). View angular acceleration over the sequence: mean 35
+  to 20 rad/s^2, 95th percentile 214 to 87, peak 333 to 212. The reviver's motion is unchanged (peak 587 m/s^2).
 ### Step 17: the five survivors re-baked in ultra detail
 - Shared skin layer (`skin_micro` in `make_hank_mh.py`): Voronoi pores, blotch and sallow tints kept off the hair, an
   oily T-zone (lower roughness), and forehead lines and crow's feet scaled by age (Tully 0.15, Mara 0.35, Hank 0.5,

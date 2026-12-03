@@ -350,10 +350,12 @@ export class ZombiesMode {
       const eye = P.pos.y + P.eye, head = op ? op.y + 1.62 : eye, hd = op ? Math.max(0.4, Math.hypot(P.pos.x - op.x, P.pos.z - op.z)) : 1;
       S.pitch = ease(S.pitch, Math.atan2(head - eye, hd) * (1 - 0.6 * liftK(t)), 9);
       for (const i of slapsBetween(t0, t)) {
-        g.audio.play('slap', { bus: 'ui', vol: 1.2 }); g.shake(0.45); g.input.rumble(1, 0.6, 140); S.pk = 0.07 * (i === 1 ? -1 : 1);
+        g.audio.play('slap', { bus: 'ui', vol: 1.2 }); g.shake(0.3); g.input.rumble(1, 0.6, 140); S.pk = 0.07;
         g.hud.dmgPulse = Math.min(1, (g.hud.dmgPulse || 0) + 0.4);
       }
-      P.yaw = S.yaw + headJolt(t) * 0.42 + stagger(t) * 0.06; P.pitch = S.pitch + S.pk * Math.sin(t * 60) + stagger(t) * 0.03;
+      // each slap turns the view with the head (softer than before) and knocks it down a touch, easing back; the old
+      // 10 Hz pitch buzz on top of the shake read as a glitch
+      P.yaw = S.yaw + headJolt(t) * 0.3 + stagger(t) * 0.06; P.pitch = S.pitch - S.pk * 0.5 + stagger(t) * 0.03;
     }
     if (t >= RV.LEN) this._endSeq(true);
   }
