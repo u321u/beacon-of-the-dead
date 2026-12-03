@@ -570,16 +570,19 @@ export async function preloadWeapons(vm) {
     try { GLB[n] = (await L.loadAsync(`/models/weapons/${n}.glb`)).scene; } catch (e) { console.warn(`weapon model ${n} unavailable`, e); }
     // per-gun baked map (tools/blender/upgrade_guns.py): R ambient occlusion, G roughness, B metalness, on the 2nd UV set
     if (n !== 'arms' && n !== 'fish' && GLB[n]) try { const t = await T.loadAsync(`/models/weapons/${n}_maps.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 4; GUNMAPS[n] = t; } catch { /* no map: shared materials */ }
+    // its detail normal map (machining, scratches, pitting, stippling), same UV set
+    if (GUNMAPS[n]) try { const t = await T.loadAsync(`/models/weapons/${n}_nrm.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; GUNNRM[n] = t; } catch { /* tiling detail normals stay */ }
   }));
   vm?.buildGuns(); // the viewmodel was built before boot: rebuild it with the models
 }
-const GUNMAPS = {}, GUNMATS = {};
+const GUNMAPS = {}, GUNMATS = {}, GUNNRM = {};
 // the shared material, or (when the gun has a baked map and the mesh carries its UVs) that gun's copy of it with the map
 function gunMat(id, base, mesh) {
   const map = GUNMAPS[id]; if (!map || !mesh.geometry.attributes.uv1 || base.transparent) return base;
   const k = id + ':' + base.userData.key; if (GUNMATS[k]) return GUNMATS[k];
   const c = base.clone(); c.aoMap = map; c.aoMapIntensity = 1; c.roughnessMap = map; c.metalnessMap = map;
   c.roughness = Math.min(1, base.roughness / 0.85);   // the map's G averages ~0.85: keep the overall finish where it was
+  if (GUNNRM[id]) { c.normalMap = GUNNRM[id]; c.normalScale.set(1.8, -1.8); }   // x1.8: reads at arm's length; y flipped: glTF-style UVs with derivative tangents (as GLTFLoader does)
   return (GUNMATS[k] = c);
 }
 function useMats(o, m, id) { o.traverse((c) => { if (c.isMesh && m[c.material.name]) c.material = gunMat(id, m[c.material.name], c); }); return o; }

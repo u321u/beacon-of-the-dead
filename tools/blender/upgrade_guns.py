@@ -15,7 +15,7 @@ OUT = os.path.join(ROOT, 'public', 'models', 'weapons')
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 GID = argv[0]
 opt = lambda k, d: type(d)(argv[argv.index(k) + 1]) if k in argv else d
-SIZE = opt('--size', 1024 if GID in ('pistol', 'revolver', 'smg', 'coach') else 2048)
+SIZE = opt('--size', 2048)   # every gun at 2K now: the detail normal map needs the texels (was 1K for the small guns)
 SAMPLES = opt('--samples', 48)
 SHARP = math.radians(40)
 
@@ -84,6 +84,65 @@ for mt in mats:   # edge mask: emit 1 - dot(bevelled normal, true normal), scale
 sc.cycles.samples = max(8, SAMPLES // 3)
 bpy.ops.object.bake(type='EMIT', use_clear=True); edge = pixels()
 
+# ---- 3b. detail normal map on AtlasUV: machining lines, scratches, pitting and edge dings on metal; stippling and grain
+# on polymer; scuffs on brass. Procedural bump per material (by its vmMats key), baked to tangent space.
+def detail_bump(mt):
+    nt = mt.node_tree; N = nt.nodes; L = nt.links; made = []
+    def node(kind, **kw):
+        n = N.new(kind); made.append(n)
+        for k, v in kw.items():
+            if k.startswith('i_'): n.inputs[k[2:].replace('_', ' ')].default_value = v
+            else: setattr(n, k, v)
+        return n
+    def math(op, a, b, clamp=False):
+        n = node('ShaderNodeMath', operation=op, use_clamp=clamp)
+        for i, x in enumerate((a, b)):
+            if x is None: continue
+            if isinstance(x, (int, float)): n.inputs[i].default_value = x
+            else: L.new(x, n.inputs[i])
+        return n.outputs[0]
+    co = node('ShaderNodeTexCoord').outputs['Object']
+    def stretched(scale, rot, stretch, detail=2.0):   # noise squashed along one direction: a field of fine parallel scratches
+        mp = node('ShaderNodeMapping'); L.new(co, mp.inputs['Vector']); mp.inputs['Rotation'].default_value = rot; mp.inputs['Scale'].default_value = stretch
+        nz = node('ShaderNodeTexNoise', i_Scale=scale, i_Detail=detail); L.new(mp.outputs['Vector'], nz.inputs['Vector']); return nz.outputs['Fac']
+    def ridge(f, w):   # thin lines where the noise crosses 0.5
+        return math('SUBTRACT', 1.0, math('MULTIPLY', math('ABSOLUTE', math('SUBTRACT', f, 0.5), None), 1.0 / w, True), True)
+    key = mt.name.split('.')[0]
+    if key in ('gun', 'gunDark', 'brass', 'blade', 'bore'):
+        scr = math('MAXIMUM', ridge(stretched(90.0, (0.3, 0.2, 0.7), (1, 60, 1)), 0.012), ridge(stretched(70.0, (0.1, 1.1, -0.4), (60, 1, 1)), 0.01))
+        scr = math('MULTIPLY', scr, math('GREATER_THAN', stretched(18.0, (0, 0, 0), (1, 1, 1)), 0.52))   # in patches, not everywhere
+        h = math('MULTIPLY', scr, -0.6)
+        if key != 'brass':
+            wv = node('ShaderNodeTexWave', wave_type='BANDS', bands_direction='Y', i_Scale=900.0, i_Distortion=1.5, i_Detail=1.0)
+            L.new(co, wv.inputs['Vector']); h = math('ADD', h, math('MULTIPLY', wv.outputs['Fac'], 0.08))      # machining marks
+            vo = node('ShaderNodeTexVoronoi', i_Scale=1800.0); L.new(co, vo.inputs['Vector'])
+            pit = math('MULTIPLY', math('LESS_THAN', vo.outputs['Distance'], 0.08), math('GREATER_THAN', stretched(40.0, (0, 0, 0), (1, 1, 1)), 0.55))
+            h = math('SUBTRACT', h, math('MULTIPLY', pit, 0.35))                                                 # corrosion pits
+        strength, dist = 0.5, 0.0004
+    elif key in ('polymer', 'fde'):
+        vo = node('ShaderNodeTexVoronoi', i_Scale=2600.0 if key == 'polymer' else 3400.0); L.new(co, vo.inputs['Vector'])
+        h = math('ADD', math('MULTIPLY', vo.outputs['Distance'], 0.8), math('MULTIPLY', stretched(400.0, (0, 0, 0), (1, 1, 1), 4.0), 0.3))
+        scuff = ridge(stretched(60.0, (0.4, 0.9, 0.2), (1, 30, 1)), 0.02)
+        h = math('SUBTRACT', h, math('MULTIPLY', math('MULTIPLY', scuff, math('GREATER_THAN', stretched(12.0, (0, 0, 0), (1, 1, 1)), 0.55)), 0.7))
+        strength, dist = 0.35, 0.0004
+    else:
+        h = math('MULTIPLY', stretched(500.0, (0, 0, 0), (1, 1, 1), 3.0), 0.3); strength, dist = 0.15, 0.0003
+    bp = node('ShaderNodeBump', i_Strength=strength, i_Distance=dist); L.new(h, bp.inputs['Height'])
+    bs = node('ShaderNodeBsdfDiffuse'); L.new(bp.outputs['Normal'], bs.inputs['Normal'])
+    return bs, made
+for mt in mats:
+    nt = mt.node_tree; out, _, extra = saved[mt.name]
+    bs, made = detail_bump(mt); extra += made; nt.links.new(bs.outputs['BSDF'], out.inputs['Surface'])
+nimg = bpy.data.images.new('nrm', SIZE, SIZE, alpha=False, float_buffer=True); nimg.colorspace_settings.name = 'Non-Color'
+for mt in mats: saved[mt.name][2][1].image = nimg   # the bake target node
+sc.cycles.samples = 4
+bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT', use_clear=True, uv_layer='AtlasUV')
+a = np.empty(SIZE * SIZE * 4, dtype=np.float32); nimg.pixels.foreach_get(a)
+n8 = bpy.data.images.new('nrm8', SIZE, SIZE, alpha=False); n8.pixels.foreach_set(a); n8.filepath_raw = os.path.join(OUT, GID + '_nrm.webp'); n8.file_format = 'WEBP'
+sc.render.image_settings.file_format = 'WEBP'; sc.render.image_settings.quality = 94; sc.render.image_settings.color_mode = 'RGB'
+n8.save_render(n8.filepath_raw, scene=sc)
+nflat = float(np.abs(a.reshape(-1, 4)[:, :2] - 0.5).mean())
+
 # ---- 4. pack the map: R = AO, G = roughness factor, B = metalness factor ----------------------------------------
 sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
 wear = edge * sm(0.55, 0.9, ao)                          # convex edges (open, so AO stays high) get rubbed shiny
@@ -109,4 +168,4 @@ bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, GID + '.glb'), export_forma
                           export_apply=False, export_animations=False)
 print('UPGRADED', GID, 'faces', stats, 'map', SIZE, 'glb KB', os.path.getsize(os.path.join(OUT, GID + '.glb')) // 1024,
       'map KB', os.path.getsize(os.path.join(OUT, GID + '_maps.webp')) // 1024,
-      'AO mean %.2f edge mean %.3f wear px %.3f' % (ao.mean(), edge.mean(), (wear > 0.3).mean()))
+      'AO mean %.2f edge mean %.3f wear px %.3f nrm dev %.4f' % (ao.mean(), edge.mean(), (wear > 0.3).mean(), nflat))
