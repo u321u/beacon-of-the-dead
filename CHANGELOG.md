@@ -2,6 +2,16 @@
 
 ## Ultra-detail pass, spectate, controller settings (branch `characters`, 2026-12-03, not deployed)
 Manny: "super high ultra detail on everything", the spectate screen glitchy, controller sensitivity settings.
+### Step 20: black screen near the rebuilt scientist on High quality fixed
+- Found in the in-game check of today's rebuild: on High, close to Doc Halloran, the whole frame went black (side-on every
+  frame, facing the camera in flickers). Cause: his new normal bake has texels pointing into the surface at seams;
+  texture filtering between two opposite texels averages to a zero vector, three.js normalizes it to NaN, and the
+  bloom blur spreads one NaN pixel over the screen. Medium and Low (no bloom) were fine; hiding the normal map fixed it.
+- `matnorm.js` patches three's normal-map shader chunk on import: a zero vector keeps the surface normal. Every
+  material gets the guard. Checked: 24 frames after turns and all six shots normal.
+- The live build's scientist (deployed 2026-12-02) does not black out with the old shader: this came in with today's bake.
+- The survivor bake now repairs such texels (z at least 0.2, renormalized) before saving the normal map.
+
 ### Step 19: every gun gets a 2K detail normal map
 - `upgrade_guns.py` now bakes a tangent-space detail normal map per gun on its atlas UVs, from procedural bump per
   material: fine scratches in patches, machining marks and corrosion pits on steel, scuffs on brass, stippling, grain

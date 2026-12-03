@@ -6,6 +6,15 @@ import * as THREE from 'three';
 // standard material the same set of maps, with tiny shared neutral textures where it had none, collapses them onto a
 // handful of programs. Neutral = no visual change: white map / roughness / metalness multiply by 1, the flat normal
 // map leaves the normal as is.
+// NaN guard for tangent-space normal maps. Texture filtering between two opposite baked normals (bake seams) can average to
+// exactly zero; normalize(0) is NaN, and on High quality the bloom blur smeared that one NaN pixel over the whole screen
+// (the frame went black near the scientist). A zero vector now keeps the surface normal instead. Patched on import, before
+// any program compiles; every material shares it.
+{
+  const C = THREE.ShaderChunk, from = 'normal = normalize( tbn * mapN );';
+  if (C.normal_fragment_maps.includes(from)) C.normal_fragment_maps = C.normal_fragment_maps.replace(from, 'vec3 mapW = tbn * mapN; normal = dot( mapW, mapW ) > 1e-10 ? normalize( mapW ) : normal;');
+  else console.warn('matnorm: normal map NaN guard not applied (three changed the chunk)');
+}
 let N;
 function neutral() {
   if (N) return N;
