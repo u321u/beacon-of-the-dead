@@ -10,6 +10,14 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 - **One Blender process at a time, and nothing else heavy while it runs** (no vite build, no browser). Files stay LF.
   `tools/` is in `.git/info/exclude`, so use `git add -f`.
 
+## Props (branch `props-test`, 2026-12-03): paused mid-way, not deployed
+- Dock crate and mooring bollard from Forma sources (tools/props: `gen_crate.py` -> `crate.forma`, `bollard.forma`), textured and baked by
+  `tools/props/texture_props.py` (Poly Haven CC0: rough_wood, rusty_metal_02, rust_coarse_01; one 2048 atlas, one mesh, one material each).
+- Done: `public/models/props/dock_crate.glb` (2,986 tris, 2.6 MB; checked in the studio viewer) and `dock_bollard.glb` (11,714 tris, 6.0 MB; not yet looked at).
+- Open: bollard file size (JPEG quality 82 didn't shrink it; try 1024 ORM/normal), look at the bollard render, optional "BEACON ISL." stencil,
+  place a handful on the docks (GLTFLoader once + clone(), shadows, random Y rotation), FPS check, screenshots.
+- Paused 2026-12-03 for the Scout Android build. Queued after it: the deploy of `characters` Manny asked for (tag a rollback on master first).
+
 ## Status (2026-12-03): ultra-detail pass on `characters`, not deployed
 Manny's queue, in order: spectate fix, smoother revive, controller sensitivity, then the ultra-detail pass. Commits:
 - 3d5b42d spectate camera steadied (CHANGELOG step 15); dcaf6de controller settings (16); c050891 revive smoothed (18).
