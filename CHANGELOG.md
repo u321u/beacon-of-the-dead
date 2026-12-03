@@ -1,5 +1,26 @@
 # Changelog
 
+## Ultra-detail pass, spectate, controller settings (branch `characters`, 2026-12-03, not deployed)
+Manny: "super high ultra detail on everything", the spectate screen glitchy, controller sensitivity settings.
+### Step 17: the five survivors re-baked in ultra detail
+- Shared skin layer (`skin_micro` in `make_hank_mh.py`): Voronoi pores, blotch and sallow tints kept off the hair, an
+  oily T-zone (lower roughness), and forehead lines and crow's feet scaled by age (Tully 0.15, Mara 0.35, Hank 0.5,
+  Doc Halloran 0.95, Fenwick 1.0). Bump strength 0.35 at 0.6 mm.
+- Cloth folds (`cloth_folds`): bump rings at elbows and knees on every clothing material.
+- Strand-card eyebrows for all five (`hairlib.brow_cards`), laid on the skin, flat arch, feathered roots. Mara's use the
+  lighter strand colours (her first pass read near black in game). Scalp and beard cards as before.
+- Hair cards: feathered root edge (no sawtooth hairline), specular tinted by the strand colour (no white rim).
+- Bakes at 2048. In game: Hank 39.9k tris, Mara 41.6k, Fenwick 41.1k, Tully 42.0k, Doc Halloran 45.0k; no errors.
+- GLB export goes to a temp file then `os.replace`, with retries (Windows Errno 22 when the game had the file open).
+### Step 16: controller sensitivity settings (dcaf6de)
+- Settings rows: stick look X and Y, aiming multiplier, deadzone, invert Y. Mouse sensitivity no longer changes stick
+  speed. Defaults keep the old stick speed.
+### Step 15: spectate camera steadied (3d5b42d)
+- The downed player's view of a teammate is eased (eye height, yaw, pitch), the camera pulls in fast at walls and
+  eases back out slowly, and the remote position is dead-reckoned between network packets. Measured shake: camera
+  acceleration mean 317 to 22 m/s^2, view angular acceleration 45 to 5 rad/s^2. The HUD hides vitals and the weapon box
+  while spectating. Revive unchanged (rechecked).
+
 ## Co-op survivors and the pick-up-and-slap revive (branch `characters`, merged into master 2026-12-02)
 - Merged on Manny's word ("add everything so far that you've upgraded, and put it onto the Vercel link"): fast-forward of
   `characters` into `master`, deployed to beacon-of-the-dead.vercel.app. Rollback: `git reset --hard pre-characters-merge`

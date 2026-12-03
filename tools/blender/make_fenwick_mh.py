@@ -174,7 +174,7 @@ def build_high():
     c = sk.mix(sk.math('MULTIPLY', K.attr(sk, 'mud'), 0.8), c, (0.11, 0.08, 0.05))
     c = sk.mix(K.attr(sk, 'nape'), c, sk.mix(ss(sk, 0.3, 0.7, stretched_noise(sk, (1.0, 1.0, 0.1), 120.0)), (0.36, 0.36, 0.32), (0.66, 0.65, 0.6)))   # hair under the cap's edge
     bwl = sk.node('ShaderNodeRGBToBW'); sk.link(a.outputs['Color'], bwl.inputs[0]); bp = sk.node('ShaderNodeBump', i_Strength=0.35, i_Distance=0.001); sk.link(bwl.outputs[0], bp.inputs['Height'])
-    sk.finish(c, 0.45, 0.0, bp.outputs['Normal']); body.data.materials.append(sk.m)
+    sk.finish(*K.skin_micro(sk, c, eye, age=1.0, rough=0.45, normal=bp.outputs['Normal'], hair=K.attr(sk, 'nape'))); body.data.materials.append(sk.m)
 
     # ---------------- shirt, trousers, coat
     def part_obj(name, n, fids, mat):
@@ -253,7 +253,8 @@ def build_high():
     ey.finish(ey.mix(0.25, t.outputs['Color'], (0.6, 0.55, 0.35)), 0.06)   # yellowed
     px = PX['eyes']; fs = [i for i in range(len(px.F)) if not (px.VT[px.FT[i]][:, 0].mean() > 0.82 and px.VT[px.FT[i]][:, 1].mean() < 0.18)]
     o = make_mesh('hi_eyes', PPw['eyes'], [px.F[i] for i in fs], loop_uv(px.VT, [px.FT[i] for i in fs])); o.data.materials.append(ey.m); hi.append((o, WP['eyes']))
-    px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT))
+    px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT)); o['tex'] = px.mhmat('diffuseTexture')
+    import hairlib as HL_; HL_.snap_to(o, body)
     add_uv(o, 'skinUV', np.concatenate([(uvv[px.refs[f]] * px.wts[f][:, :, None]).sum(1) for f in [np.array(ff) for ff in px.F]]))
     for nm_ in ('beard', 'mud', 'algae', 'blot', 'nape'): set_attr(o, nm_, np.zeros(len(px.V)))
     bw = Mat('brows'); t = bw.img(px.mhmat('diffuseTexture')); sk2 = bw.img(skin_png, uv='skinUV')
@@ -271,7 +272,8 @@ def build_high():
         return q
     Nb = vnormals(body)
     beard_s, beard_m, bpaths = grow_beard(Pb, Nb, beard, eye, collide)
-    hair_s, hair_m = grow_under_cap_hair(body, Pb, Nb, headv, hc, cap_edge, collide)
+    hair_s, hair_m, hpaths = grow_under_cap_hair(body, Pb, Nb, headv, hc, cap_edge, collide)
+    CARDS.update(beard=[list(p) for p in bpaths], hair=[list(p) for p in hpaths], centre=Vector(hc), chin=Vector(eye) + Vector((0, 0.01, -0.1)))
     hm = Mat('whitehair'); a = K.attr(hm, 'hv'); t = K.attr(hm, 't')
     col = hm.mix(a, (0.66, 0.64, 0.57), (0.4, 0.39, 0.35))
     col = hm.mix(hm.math('MULTIPLY', ss(hm, 0.8, 1.0, a), 0.6), col, (0.62, 0.55, 0.38))   # yellowed
@@ -370,7 +372,7 @@ def grow_under_cap_hair(body, Pb, Nb, headv, hc, cap_edge, collide):
     for pth in [paths[i] for i in RNG.choice(len(paths), min(55, len(paths)), replace=False)]: tube(lk, pth[1:], 0.0042, 0.0012, 5)
     locks = mesh_from_bm('hi_hairmass', lk, None); locks.visible_camera = False
     log('under-cap hair: %d locks' % len(paths))
-    return mesh_from_bm('hi_hair', bm, None), locks
+    return mesh_from_bm('hi_hair', bm, None), locks, paths
 
 def reed_and_cattail(bb, hc, cap_edge):
     """a reed pushed through the cap on his left, leaning back, with a cattail head on it"""
@@ -398,13 +400,24 @@ def render_showcase(prefix, hi):
     for o, _ in hi: o.hide_render = False
     return out
 
+CARDS = {}
+def hair_cards():
+    """the game's beard and hair: cards over the volumes, white going yellow, green and muddy toward the tips"""
+    import hairlib as HL
+    atlas = HL.strand_atlas(os.path.join(OUT, 'fen_hair_cards.png'), (0.6, 0.58, 0.5), (0.22, 0.25, 0.13), wave=(1.5, 2.5), frizz=0.25,
+                            spread=0.18, short=0.25, strands=130, thick=(0.7, 1.4), seed=41)
+    b = HL.card_mesh('cards_beard', CARDS['beard'], CARDS['chin'], atlas, width=(0.03, 0.02), roll=0.4, normal_bias=0.5, segs=7, seed=9)
+    h = HL.card_mesh('cards_hair', CARDS['hair'], CARDS['centre'], atlas, width=(0.02, 0.012), roll=0.35, normal_bias=0.55, segs=6, seed=10)
+    return [b, h, HL.brow_cards(atlas, n=170, width=(0.005, 0.002))]
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(OUT, exist_ok=True)
-    hi, T = build_high()
+    hi, T = build_high(); K.cloth_folds(T)
     if K.arg('--game', ''):   # preview the game's hair: volumes on, strands off
         for n in ('hi_beardmass', 'hi_hairmass'): bpy.data.objects[n].visible_camera = True
         for n in ('hi_beard', 'hi_hair'): bpy.data.objects[n].hide_render = True
+        hair_cards()
     if STAGE == 'look':
         log('rendered', render_showcase(os.path.join(OUT, 'fenwick_look'), hi)); return
     log('rendered', render_showcase(os.path.join(OUT, 'fenwick_high'), hi))
@@ -412,7 +425,7 @@ def main():
     for n in ('hi_beardmass', 'hi_hairmass'): bpy.data.objects[n].visible_camera = True
     low = K.game_mesh([x for x in hi if x[0].name not in skip], T, int(K.arg('--tris', 42000)))
     maps = K.bake_all(low, [o for o, _ in hi if o.name not in ('hi_beard', 'hi_hair', 'hi_lashes')], int(K.arg('--size', 2048)), int(K.arg('--samples', 16)))
-    K.finish(low, maps, hi)
+    K.finish(low, maps, hi, cards=hair_cards())
     log('rendered', K.render(os.path.join(OUT, TAG + '_mh'), ('body', 'back', 'face', 'face34')))
 
 if __name__ == '__main__':

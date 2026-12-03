@@ -178,7 +178,7 @@ def build_high():
     hcol = sk.mix(sk.math('MULTIPLY', ss(sk, 0.4, 0.7, noise(sk, 25.0, 2.0)), 0.3), hcol, (0.1, 0.065, 0.035))
     c = sk.mix(sk.math('MULTIPLY', K.attr(sk, 'scalp'), 0.95), c, hcol)   # short brown hair, combed back (shows under the hat)
     bwl = sk.node('ShaderNodeRGBToBW'); sk.link(a.outputs['Color'], bwl.inputs[0]); bp = sk.node('ShaderNodeBump', i_Strength=0.25, i_Distance=0.001); sk.link(bwl.outputs[0], bp.inputs['Height'])
-    sk.finish(c, 0.5, 0.0, bp.outputs['Normal']); body.data.materials.append(sk.m)
+    sk.finish(*K.skin_micro(sk, c, eye, age=0.15, rough=0.5, normal=bp.outputs['Normal'], hair=K.attr(sk, 'scalp'))); body.data.materials.append(sk.m)
 
     def part_obj(name, n, fids, mat):
         px = PX[n]; idx_ = np.unique(np.concatenate([np.array(px.F[i]) for i in fids])); rm_ = -np.ones(len(px.V), np.int64); rm_[idx_] = np.arange(len(idx_))
@@ -251,7 +251,8 @@ def build_high():
     o = make_mesh('hi_eyes', PPw['eyes'], [px.F[i] for i in fs], loop_uv(px.VT, [px.FT[i] for i in fs])); o.data.materials.append(ey.m); hi.append((o, WP['eyes']))
     uvv = np.zeros((len(P), 2))
     for f, t_ in zip(F, FT): uvv[f] = VT[t_]
-    px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT))
+    px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT)); o['tex'] = px.mhmat('diffuseTexture')
+    import hairlib as HL_; HL_.snap_to(o, body)
     add_uv(o, 'skinUV', np.concatenate([(uvv[px.refs[f]] * px.wts[f][:, :, None]).sum(1) for f in [np.array(ff) for ff in px.F]]))
     for nm_ in ('stub', 'scalp', 'cheek'): set_attr(o, nm_, np.zeros(len(px.V)))
     bw = Mat('brows'); t = bw.img(px.mhmat('diffuseTexture')); sk2 = bw.img(skin_png, uv='skinUV')
@@ -276,7 +277,8 @@ def build_high():
         for s_ in range(6):
             d = (d + Vector((0, 0, -0.25)) + Vector(RNG.normal(0, 0.2, 3))).normalized(); pts.append(collide(pts[-1] + d * L / 6, 0.002))
         return pts
-    hbm, _, _ = grow_clumps(pick, Pb, Nb, guide, collide, 8, 0.004, rr=(0.00025, 0.00035), matted=0.3)
+    hbm, _, hpaths = grow_clumps(pick, Pb, Nb, guide, collide, 8, 0.004, rr=(0.00025, 0.00035), matted=0.3)
+    CARDS['paths'] = [list(p) for p in hpaths]; CARDS['centre'] = Vector(hc)
     hair = mesh_from_bm('hi_hair', hbm, None); hm = Mat('brownhair'); a = K.attr(hm, 'hv')
     hm.finish(hm.mix(a, (0.02, 0.012, 0.006), (0.075, 0.042, 0.02)), 0.75)   # matte: thin strands at low roughness read as grey
     hair.data.materials.append(hm.m); hi.append((hair, rigid(len(hair.data.vertices), 'head')))
@@ -293,18 +295,27 @@ def render_showcase(prefix, hi):
     for o, _ in hi: o.hide_render = False
     return out
 
+CARDS = {'paths': [], 'centre': None}
+def hair_cards():
+    """the game's hair: short dark-brown cards at the sides and back, under the hat, over the painted crop"""
+    import hairlib as HL
+    atlas = HL.strand_atlas(os.path.join(OUT, 'tully_hair_cards.png'), (0.02, 0.012, 0.006), (0.09, 0.05, 0.024), wave=(1.2, 1.5),
+                            spread=0.3, short=0.3, strands=130, thick=(0.6, 1.2), seed=31)
+    return [HL.card_mesh('cards_tully', CARDS['paths'], CARDS['centre'], atlas, width=(0.016, 0.012), roll=0.3, normal_bias=0.55, segs=5, seed=8),
+            HL.brow_cards(atlas, n=240, width=(0.0032, 0.0014), length=(0.005, 0.009), rise=0.7)]
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(OUT, exist_ok=True)
-    hi, T = build_high()
-    if K.arg('--game', ''): bpy.data.objects['hi_hair'].hide_render = True
+    hi, T = build_high(); K.cloth_folds(T)
+    if K.arg('--game', ''): bpy.data.objects['hi_hair'].hide_render = True; hair_cards()
     if STAGE == 'look':
         log('rendered', render_showcase(os.path.join(OUT, 'tully_look'), hi)); return
     log('rendered', render_showcase(os.path.join(OUT, 'tully_high'), hi))
     skip = ('hi_hair', 'hi_lashes')   # short strands: the game shows the hair painted on the scalp
     low = K.game_mesh([x for x in hi if x[0].name not in skip], T, int(K.arg('--tris', 42000)))
     maps = K.bake_all(low, [o for o, _ in hi if o.name not in skip], int(K.arg('--size', 2048)), int(K.arg('--samples', 16)))
-    K.finish(low, maps, hi)
+    K.finish(low, maps, hi, cards=hair_cards())
     log('rendered', K.render(os.path.join(OUT, TAG + '_mh'), ('body', 'back', 'face', 'face34')))
 
 if __name__ == '__main__':

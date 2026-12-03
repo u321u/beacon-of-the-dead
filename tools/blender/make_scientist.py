@@ -237,7 +237,7 @@ def build_high():
     for a_, b_ in ((eye + [0.045, -0.085, 0.035], eye + [0.03, -0.095, 0.006]), (eye + [-0.055, -0.07, -0.035], eye + [-0.04, -0.085, -0.06])):
         sc = ss(sk, 0.0016, 0.0006, seg_dist(sk, a_, b_)); c = sk.mix(sk.math('MULTIPLY', sc, 0.7), c, (0.72, 0.5, 0.45))
     bwl = sk.node('ShaderNodeRGBToBW'); sk.link(a.outputs['Color'], bwl.inputs[0]); bp = sk.node('ShaderNodeBump', i_Strength=0.35, i_Distance=0.0015); sk.link(bwl.outputs[0], bp.inputs['Height'])
-    sk.finish(c, sk.math('ADD', 0.5, sk.math('MULTIPLY', grime, 0.3)), 0.0, bp.outputs['Normal']); body.data.materials.append(sk.m)
+    sk.finish(*K.skin_micro(sk, c, eye, age=0.95, rough=sk.math('ADD', 0.5, sk.math('MULTIPLY', grime, 0.3)), normal=bp.outputs['Normal'], hair=K.attr(sk, 'scalp'))); body.data.materials.append(sk.m)
 
     # ---------------- shirt and trousers (casualsuit03), coat (casualsuit05's jacket, lengthened)
     def parts(px):
@@ -393,7 +393,8 @@ def build_high():
     ey = Mat('eyes'); t = ey.img(os.path.join(P_, 'eyes', 'materials', 'grey_eye.png')); ey.finish(t.outputs['Color'], 0.08)
     px = PX['eyes']; fs = [i for i in range(len(px.F)) if not (px.VT[px.FT[i]][:, 0].mean() > 0.82 and px.VT[px.FT[i]][:, 1].mean() < 0.18)]
     o = make_mesh('hi_eyes', PPw['eyes'], [px.F[i] for i in fs], loop_uv(px.VT, [px.FT[i] for i in fs])); o.data.materials.append(ey.m); hi.append((o, WP['eyes']))
-    px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT))
+    px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT)); o['tex'] = px.mhmat('diffuseTexture')
+    import hairlib as HL_; HL_.snap_to(o, body)
     add_uv(o, 'skinUV', np.concatenate([(uvv[px.refs[f]] * px.wts[f][:, :, None]).sum(1) for f in [np.array(ff) for ff in px.F]]))
     set_attr(o, 'scalp', np.zeros(len(px.V))); set_attr(o, 'stubble', np.zeros(len(px.V)))
     bw = Mat('brows'); t = bw.img(px.mhmat('diffuseTexture')); sk2 = bw.img(os.path.join(P_, 'skins', 'old_caucasian_male', 'old_lightskinned_male_diffuse.png'), uv='skinUV')
@@ -657,6 +658,16 @@ def grow_hair(body, scalp, eye, obstacles):
             if len(q) < 3: continue
             vs = tube(bm, q, RNG.uniform(0.00045, 0.0008), 0.0002, 3); hv = RNG.uniform()
             for k, v in enumerate(vs): v[L_hv] = hv; v[L_t] = min(1.0, (k // 3) / (len(q) - 1))
+    # the game's hair cards follow the guides, plus flyaways that wander off them (hairlib)
+    fly = []
+    for gi in RNG.choice(len(guides), 220, replace=False):
+        pts = guides[gi]; u = Vector(RNG.normal(0, 1, 3)).normalized(); fz = Vector((0, 0, 0)); q = []
+        for j, gp in enumerate(pts):
+            t = j / (len(pts) - 1); fz = fz + Vector(RNG.normal(0, 0.006, 3)) * min(1.0, t * 3)
+            q.append(collide(gp + u * (0.006 + 0.045 * t ** 1.2) + fz, 0.004))
+        fly.append(q)
+    global CARD_PATHS, HAIR_CENTRE
+    CARD_PATHS = [list(p) for p in guides] + fly; HAIR_CENTRE = Vector(hc)
     o = mesh_from_bm('hi_hair', bm, None)
     M = Mat('hair'); a = K.attr(M, 'hv'); t = K.attr(M, 't')
     col = M.mix(a, (0.8, 0.79, 0.76), (0.47, 0.46, 0.43))
@@ -670,13 +681,16 @@ def grow_hair(body, scalp, eye, obstacles):
     hm = K.applied_copy(mo); bpy.data.objects.remove(mo); hm.name = 'hi_hairmass'
     hm.visible_camera = False   # in renders it only shades the strands; the game's hair is this volume with the strands baked on
     hm.data.polygons.foreach_set('use_smooth', np.ones(len(hm.data.polygons), bool))
+    Ph = coords(hm); Nh = np.zeros_like(Ph)
+    for p in hm.data.polygons: Nh[list(p.vertices)] += np.array(p.normal)
+    Nh /= np.maximum(np.linalg.norm(Nh, axis=1, keepdims=True), 1e-9); hm.data.vertices.foreach_set('co', (Ph - Nh * 0.007).ravel()); hm.data.update()
     # the game's hair: streaks that run outward from the head (noise of the direction from its centre), as colour and bump
     Mm = Mat('hairmass'); d_ = Mm.node('ShaderNodeVectorMath', operation='SUBTRACT'); Mm.link(Mm.node('ShaderNodeTexCoord').outputs['Object'], d_.inputs[0])
     d_.inputs[1].default_value = tuple(hc); nv = Mm.node('ShaderNodeVectorMath', operation='NORMALIZE'); Mm.link(d_.outputs[0], nv.inputs[0])
     n1 = Mm.node('ShaderNodeTexNoise', i_Scale=90.0, i_Detail=4.0, i_Roughness=0.6); Mm.link(nv.outputs[0], n1.inputs['Vector'])
     n2 = Mm.node('ShaderNodeTexNoise', i_Scale=22.0, i_Detail=2.0); Mm.link(nv.outputs[0], n2.inputs['Vector'])
-    st = ss(Mm, 0.35, 0.68, n1.outputs['Fac']); col = Mm.mix(st, (0.38, 0.37, 0.34), (0.78, 0.77, 0.74))
-    col = Mm.mix(Mm.math('MULTIPLY', ss(Mm, 0.45, 0.7, n2.outputs['Fac']), 0.45), col, (0.62, 0.6, 0.55))
+    st = ss(Mm, 0.35, 0.68, n1.outputs['Fac']); col = Mm.mix(st, (0.22, 0.21, 0.195), (0.5, 0.49, 0.46))   # the core under the cards:
+    col = Mm.mix(Mm.math('MULTIPLY', ss(Mm, 0.45, 0.7, n2.outputs['Fac']), 0.45), col, (0.4, 0.38, 0.35))       # darker, depth between them
     bp = Mm.node('ShaderNodeBump', i_Strength=0.6, i_Distance=0.003); Mm.link(st, bp.inputs['Height'])
     Mm.finish(col, 0.55, 0.0, bp.outputs['Normal']); hm.data.materials.append(Mm.m)
     log('hair: %d guides, %d strand faces; volume %d faces' % (len(guides), len(o.data.polygons), len(hm.data.polygons)))
@@ -696,12 +710,27 @@ def render_showcase(prefix, hi):
     for o, _ in hi: o.hide_render = False
     return out
 
+CARD_PATHS, HAIR_CENTRE = [], None
+def hair_cards():
+    import hairlib as HL
+    atlas = HL.strand_atlas(os.path.join(OUT, 'sci_hair_cards.png'), (0.2, 0.19, 0.175), (0.82, 0.81, 0.77), wave=(2.5, 3.0), frizz=0.45,
+                            spread=0.5, short=0.3, strands=120, seed=11)
+    o = HL.card_mesh('cards_sci', CARD_PATHS, HAIR_CENTRE, atlas, width=(0.042, 0.036), roll=0.5, seed=5)
+    # card edges reach past their guides: keep the face and the front of the neck clear, as the guides are
+    P = coords(o); hc = np.array(HAIR_CENTRE); r = P - hc
+    face = (r[:, 1] < 0.0) & (r[:, 2] > -0.16) & (r[:, 2] < 0.05); neck = (r[:, 1] < 0.02) & (r[:, 2] <= -0.16) & (r[:, 2] > -0.32)
+    lim = np.where(face, 0.088, np.where(neck, 0.075, 0.0))
+    sx = np.where(np.abs(r[:, 0]) > 1e-4, np.sign(r[:, 0]), 1.0)
+    P[:, 0] = np.where(np.abs(r[:, 0]) < lim, hc[0] + sx * lim, P[:, 0]); o.data.vertices.foreach_set('co', P.ravel()); o.data.update()
+    return [o, HL.brow_cards(atlas, n=170, width=(0.005, 0.002))]
+
 def main():
     global TJ
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(OUT, exist_ok=True)
-    hi, TJ = build_high()
-    if K.arg('--game', ''): bpy.data.objects['hi_hair'].hide_render = True; bpy.data.objects['hi_hairmass'].visible_camera = True   # preview the game's hair
+    hi, TJ = build_high(); K.cloth_folds(TJ)
+    if K.arg('--game', ''):   # preview the game's hair: the darker core and the cards
+        bpy.data.objects['hi_hair'].hide_render = True; bpy.data.objects['hi_hairmass'].visible_camera = True; hair_cards()
     if STAGE == 'look':
         log('rendered', render_showcase(os.path.join(OUT, 'sci_look'), hi)); return
     log('rendered', render_showcase(os.path.join(OUT, 'sci_high'), hi))
@@ -712,7 +741,7 @@ def main():
                       [lambda hx: ((-0.24, hx[1] - 0.12, hx[2] - 0.3), (0.24, hx[1] + 0.26, hx[2] + 0.2))], angle=float(K.arg('--angle', 78)))   # wider: the mane and tatters split into specks at 62
     maps = K.bake_all(low, [o for o, _ in hi if o.name != 'hi_hair'],   # fine strands bake as specks: the volume's own streaks instead
                         int(K.arg('--size', 2048)), int(K.arg('--samples', 16)), glow=('vial',))
-    K.finish(low, maps, hi)
+    K.finish(low, maps, hi, cards=hair_cards())
     log('rendered', K.render(os.path.join(OUT, TAG + '_mh'), ('body', 'back', 'face', 'face34')))
 
 if __name__ == '__main__':   # make_mara_mh.py imports this file for its helpers

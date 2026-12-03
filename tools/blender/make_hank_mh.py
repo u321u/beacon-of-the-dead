@@ -183,6 +183,73 @@ def skin_color(M, uv='UVMap'):
     hair = M.math('MULTIPLY', attr(M, 'scalp'), M.math('ADD', M.math('MULTIPLY', grain, 0.3), 0.7))
     return M.mix(M.math('MULTIPLY', hair, 0.92), c, (0.03, 0.022, 0.018))
 
+def skin_micro(M, col, eye, age=0.5, rough=0.5, normal=None, hair=None):
+    """the skin's fine detail, for the bake: pores and grain (a Voronoi bump), blotchy redness and sallow patches, an oilier
+    forehead, nose and chin; with age (0..1), forehead lines and crow's feet laid out from the eyes (eye: the eyes' midpoint,
+    object space; the face looks along -y); hair: a 0..1 socket of hair painted into the skin, kept clear of the skin tints.
+    Returns finish()'s (colour, roughness, metal, normal)."""
+    from make_scientist import noise, ss
+    geo = M.node('ShaderNodeTexCoord').outputs['Object']
+    vo = M.node('ShaderNodeTexVoronoi', i_Scale=1400.0); M.link(geo, vo.inputs['Vector'])
+    pore = ss(M, 0.0, 0.32, vo.outputs['Distance'])                     # 0 in a pore, 1 between them
+    q = M.node('ShaderNodeVectorMath', operation='SUBTRACT'); M.link(geo, q.inputs[0]); q.inputs[1].default_value = tuple(float(v) for v in eye)
+    sx = M.node('ShaderNodeSeparateXYZ'); M.link(q.outputs[0], sx.inputs[0]); x, y, z = sx.outputs['X'], sx.outputs['Y'], sx.outputs['Z']
+    ax = M.math('ABSOLUTE', x); front = ss(M, 0.045, 0.0, y)
+    def band(v, a0, a1, a2, a3): return M.math('MULTIPLY', ss(M, a0, a1, v), ss(M, a3, a2, v))
+    forehead = M.math('MULTIPLY', M.math('MULTIPLY', band(z, 0.018, 0.03, 0.06, 0.075), ss(M, 0.058, 0.035, ax)), front)
+    warp = M.math('MULTIPLY', noise(M, 40.0, 2.0), 0.004)
+    lines = M.math('SINE', M.math('MULTIPLY', M.math('ADD', z, warp), 2 * math.pi / 0.0095))
+    brow = M.math('MULTIPLY', M.math('MULTIPLY', ss(M, 0.75, 0.98, lines), forehead), ss(M, 0.35, 0.65, noise(M, 18.0, 2.0)))
+    dx = M.math('SUBTRACT', ax, 0.041); r = M.math('SQRT', M.math('ADD', M.math('MULTIPLY', dx, dx), M.math('MULTIPLY', z, z)))
+    rays = M.math('SINE', M.math('MULTIPLY', M.math('ARCTAN2', z, dx), 15.0))
+    crow = M.math('MULTIPLY', M.math('MULTIPLY', M.math('MULTIPLY', ss(M, 0.85, 0.99, rays), band(r, 0.004, 0.008, 0.017, 0.024)), ss(M, -0.002, 0.004, dx)),
+                  ss(M, 0.03, 0.01, y))
+    crease = M.math('MULTIPLY', M.math('ADD', brow, crow), float(age), clamp=True)
+    tzone = M.math('MAXIMUM', forehead, M.math('MULTIPLY', M.math('MULTIPLY', ss(M, 0.02, 0.008, ax), band(z, -0.075, -0.06, 0.0, 0.015)), front))
+    skin = 1.0 if hair is None else M.math('SUBTRACT', 1.0, hair, clamp=True)
+    blot = M.math('MULTIPLY', ss(M, 0.5, 0.78, noise(M, 22.0, 4.0)), skin); sallow = M.math('MULTIPLY', ss(M, 0.55, 0.8, noise(M, 9.0, 3.0)), skin)
+    col = M.mix(M.math('MULTIPLY', blot, 0.14), col, (0.55, 0.22, 0.18))
+    col = M.mix(M.math('MULTIPLY', sallow, 0.08), col, (0.45, 0.38, 0.26))
+    col = M.mix(M.math('MULTIPLY', M.math('MULTIPLY', M.math('SUBTRACT', 1.0, pore), 0.07), skin), col, (0.2, 0.11, 0.09))
+    col = M.mix(M.math('MULTIPLY', crease, 0.35), col, (0.22, 0.13, 0.1))
+    rough = M.math('ADD', rough, M.math('SUBTRACT', M.math('MULTIPLY', M.math('SUBTRACT', 1.0, pore), 0.06), M.math('MULTIPLY', tzone, 0.13)))
+    hgt = M.math('SUBTRACT', M.math('ADD', M.math('MULTIPLY', pore, 0.25), M.math('MULTIPLY', noise(M, 2600.0, 2.0), 0.15)), M.math('MULTIPLY', crease, 1.2))
+    bp = M.node('ShaderNodeBump', i_Strength=0.35, i_Distance=0.0006); M.link(hgt, bp.inputs['Height'])
+    if normal is not None: M.link(normal, bp.inputs['Normal'])
+    return col, rough, 0.0, bp.outputs['Normal']
+
+NO_FOLDS = ('skin', 'eye', 'brow', 'lash', 'hair', 'bun', 'vial', 'glass', 'brass', 'buckle', 'goggle', 'flask', 'cards', 'hat', 'cap', 'boot',
+            'barnacle', 'weed', 'reed', 'necklace', 'button', 'belt', 'low_target')
+def cloth_folds(T, strength=1.0, skip=NO_FOLDS):
+    """compression folds where cloth bunches: rings round the limb at the elbows and knees (and the inside of the elbow),
+    wavering with noise, added as a bump onto every garment material's own normal (skip: name fragments left alone).
+    T: the warped joints (targets); folds run along each limb's axis."""
+    from make_scientist import noise, ss
+    joints = []
+    for s_ in 'lr':
+        joints.append((T[f'{s_}-elbow'], T[f'{s_}-hand'] - T[f'{s_}-shoulder'], 0.085, 0.017))
+        joints.append((T[f'{s_}-knee'], T[f'{s_}-ankle'] - T[f'{s_}-upper-leg'], 0.11, 0.024))
+    n = 0
+    for M in {id(M): M for M in MATS}.values():
+        nm = M.m.name.lower()
+        if any(k in nm for k in skip) or not hasattr(M, 'bsdf'): continue
+        geo = M.node('ShaderNodeTexCoord').outputs['Object']; hgt = None
+        for c, ax, reach, period in joints:
+            axn = np.asarray(ax, float) / np.linalg.norm(ax)
+            d = M.node('ShaderNodeVectorMath', operation='SUBTRACT'); M.link(geo, d.inputs[0]); d.inputs[1].default_value = tuple(float(v) for v in c)
+            al = M.node('ShaderNodeVectorMath', operation='DOT_PRODUCT'); M.link(d.outputs[0], al.inputs[0]); al.inputs[1].default_value = tuple(float(v) for v in axn)
+            ln = M.node('ShaderNodeVectorMath', operation='LENGTH'); M.link(d.outputs[0], ln.inputs[0])
+            mask = ss(M, reach, reach * 0.35, ln.outputs['Value'])
+            wav = M.math('SINE', M.math('ADD', M.math('MULTIPLY', al.outputs['Value'], 2 * math.pi / period), M.math('MULTIPLY', noise(M, 14.0, 3.0), 5.0)))
+            f = M.math('MULTIPLY', M.math('MULTIPLY', ss(M, -0.2, 1.0, wav), mask), ss(M, 0.3, 0.6, noise(M, 9.0, 2.0)))
+            hgt = f if hgt is None else M.math('ADD', hgt, f)
+        bp = M.node('ShaderNodeBump', i_Strength=0.55 * strength, i_Distance=0.004)
+        M.link(hgt, bp.inputs['Height'])
+        old = [l for l in M.nt.links if l.to_node == M.bsdf and l.to_socket.name == 'Normal']
+        if old: M.link(old[0].from_socket, bp.inputs['Normal']); M.nt.links.remove(old[0])
+        M.link(bp.outputs['Normal'], M.bsdf.inputs['Normal']); n += 1
+    log('cloth folds on %d materials' % n)
+
 def recolor_suit(path, out):
     """the overalls' denim dyed navy, the shirt under them hi-vis amber (alpha = shirt, for the tape)"""
     im = bpy.data.images.load(path); w, h = im.size; a = np.empty(w * h * 4, F32); im.pixels.foreach_get(a); a = a.reshape(h, w, 4)
@@ -319,7 +386,7 @@ def build_high():
     log('masks: stubble > 0.5 on %d verts, scalp > 0.5 on %d' % ((stub > 0.5).sum(), (scalp > 0.5).sum()))
     for nm_, vals in (('stubble', stub), ('scalp', np.clip(scalp, 0, 1))):
         a = body.data.attributes.new(nm_, 'FLOAT', 'POINT'); a.data.foreach_set('value', vals.astype(F32))
-    sk = Mat('skin'); sk.finish(skin_color(sk), 0.52); body.data.materials.append(sk.m)
+    sk = Mat('skin'); sk.finish(*skin_micro(sk, skin_color(sk), eye, age=0.5, rough=0.52, hair=attr(sk, 'scalp'))); body.data.materials.append(sk.m)
     # gloves: a shell over the hands
     Q, fl, gidx = shell_from(Pw, [F[i] for i in gl], np.ones(len(gl), bool), 0.0032, 0.0)
     gloves = make_mesh('hi_gloves', Q, fl); hi.append((gloves, W[gidx]))
@@ -343,7 +410,8 @@ def build_high():
         if n == 'suit': s = o.modifiers.new('cloth', 'SOLIDIFY'); s.thickness = 0.003; s.offset = -1
     # brows: cards over the skin that show the skin texture (at the skin's own uv) wherever the brow hair is clear, so the bake
     # sees brow hair over skin and never a hole
-    px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT))
+    px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT)); o['tex'] = px.mhmat('diffuseTexture')
+    import hairlib as HL_; HL_.snap_to(o, body)
     add_uv(o, 'skinUV', np.concatenate([(uvv[px.refs[f]] * px.wts[f][:, :, None]).sum(1) for f in [np.array(ff) for ff in px.F]]))
     for nm_ in ('stubble', 'scalp'): a = o.data.attributes.new(nm_, 'FLOAT', 'POINT'); a.data.foreach_set('value', np.zeros(len(px.V), F32))
     bw = Mat('brows'); t = bw.img(px.mhmat('diffuseTexture'))
@@ -424,7 +492,9 @@ def bake_all(low, his, size, samples, glow=()):
     sc.cycles.samples = max(24, samples * 2); bpy.ops.object.bake(type='AO', use_clear=True); ao = grab()[:, :, 0]; log('baked AO, mean %.2f' % ao.mean())
     return dict(col=col, rm=rm, nrm=nr, ao=ao, **({'emi': emi} if emi is not None else {}))
 
-def finish(low, maps, hi):
+def finish(low, maps, hi, cards=(), card_joint=None):
+    """the baked game mesh, skinned and exported; cards (hairlib.card_mesh objects) go out with it as a second skinned mesh
+    named 'cards' with their own alpha-tested material, skinned like the nearest high-detail surface (or rigid on card_joint)"""
     import charlib as C
     ao = 0.35 + 0.65 * np.clip(maps['ao'], 0, 1) ** 0.8
     p_col = C.save_img(C.lin2srgb(maps['col'] * ao[:, :, None]), os.path.join(OUT, f'{TAG}_col.webp'), 'sRGB')
@@ -460,6 +530,24 @@ def finish(low, maps, hi):
     for j in JOINTS:
         if JPARENT[j]: arm.edit_bones[j].parent = arm.edit_bones[JPARENT[j]]
     bpy.ops.object.mode_set(mode='OBJECT')
+    cobj = None
+    if cards:
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in cards: o.select_set(True)
+        bpy.context.view_layer.objects.active = cards[0]
+        if len(cards) > 1: bpy.ops.object.join()
+        cobj = cards[0]; cobj.name = 'cards'; cobj.data.name = 'cards'
+        cobj.vertex_groups.clear()
+        for j in JOINTS: cobj.vertex_groups.new(name=j)
+        if card_joint: cobj.vertex_groups[card_joint].add(list(range(len(cobj.data.vertices))), 1.0, 'REPLACE')
+        else:
+            WC = np.array([HW[kd.find(p)[1]] for p in coords(cobj)], F32)
+            oc = np.argsort(-WC, 1)[:, :4]; tc = np.take_along_axis(WC, oc, 1); tc[tc < 0.02] = 0; tc /= np.maximum(tc.sum(1, keepdims=True), 1e-6)
+            for jx in range(len(JOINTS)):
+                for sl in range(4):
+                    for vi in np.nonzero((oc[:, sl] == jx) & (tc[:, sl] > 0))[0]: cobj.vertex_groups[JOINTS[jx]].add([int(vi)], float(tc[vi, sl]), 'REPLACE')
+        cobj.parent = ao_; cm = cobj.modifiers.new('rig', 'ARMATURE'); cm.object = ao_
+        log('cards: %d tris' % sum(len(p.vertices) - 2 for p in cobj.data.polygons))
     low.vertex_groups.clear()
     for j in JOINTS: low.vertex_groups.new(name=j)
     for jx in range(len(JOINTS)):
@@ -470,11 +558,18 @@ def finish(low, maps, hi):
                 ids = sel[np.round(top[sel, slot], 3) == wv]; g.add(ids.tolist(), float(wv), 'REPLACE')
     low.parent = ao_; md = low.modifiers.new('rig', 'ARMATURE'); md.object = ao_
     for o in list(bpy.context.scene.objects):
-        if o not in (low, ao_): o.hide_set(True); o.hide_render = True
+        if o not in (low, ao_, cobj): o.hide_set(True); o.hide_render = True
     bpy.ops.object.select_all(action='DESELECT'); low.select_set(True); ao_.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=GLB, export_format='GLB', use_selection=True, export_apply=False, export_yup=True,
+    if cobj: cobj.select_set(True)
+    # written beside the target, then swapped in: a straight write onto public/models/... failed with Errno 22 once
+    tmp = os.path.join(OUT, f'{TAG}_export.glb')
+    bpy.ops.export_scene.gltf(filepath=tmp, export_format='GLB', use_selection=True, export_apply=False, export_yup=True,
                               export_texcoords=True, export_normals=True, export_tangents=True, export_materials='EXPORT',
                               export_image_format='AUTO', export_animations=False, export_skins=True, export_morph=False)
+    for k in range(10):
+        try: os.replace(tmp, GLB); break
+        except OSError as e: log('swap in failed, retrying:', e); time.sleep(2)
+    else: raise RuntimeError(f'could not move {tmp} onto {GLB}')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f'{TAG}_mh.blend'))
     log('CHAR_OK', TAG, 'tris', sum(len(p.vertices) - 2 for p in low.data.polygons), 'glb KB', os.path.getsize(GLB) // 1024)
 
@@ -482,16 +577,24 @@ def render(prefix, views):
     import charlib as C
     return C.render_views(prefix, views=views)
 
+def hair_cards():
+    """Hank's buzz cut stays painted: his cards are the brows, dark and wiry"""
+    import hairlib as HL
+    atlas = HL.strand_atlas(os.path.join(OUT, 'hank_hair_cards.png'), (0.011, 0.008, 0.006), (0.04, 0.03, 0.022), wave=(0.5, 1.5), frizz=0.3,
+                            spread=0.4, strands=90, seed=4)
+    return [HL.brow_cards(atlas, n=240, width=(0.0034, 0.0015), length=(0.005, 0.009), rise=0.7)]
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(OUT, exist_ok=True)
-    hi, T = build_high()
+    hi, T = build_high(); cloth_folds(T)
+    if arg('--game', ''): hair_cards()
     if STAGE == 'look':
         log('rendered', render(os.path.join(OUT, 'hank_look'), tuple(arg('--views', 'body,back,face,face34').split(','))))
         return
     low = game_mesh(hi, T, int(arg('--tris', 40000)))
     maps = bake_all(low, [o for o, _ in hi], int(arg('--size', 2048)), int(arg('--samples', 16)))
-    finish(low, maps, hi)
+    finish(low, maps, hi, cards=hair_cards())
     log('rendered', render(os.path.join(OUT, TAG + '_mh'), ('body', 'back', 'face', 'face34')))
 
 if __name__ == '__main__':   # imported by make_scientist.py for its pipeline
