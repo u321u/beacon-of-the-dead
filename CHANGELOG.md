@@ -2,6 +2,35 @@
 
 ## Ultra-detail pass, spectate, controller settings (branch `characters`, 2026-12-03, not deployed)
 Manny: "super high ultra detail on everything", the spectate screen glitchy, controller sensitivity settings.
+### Step 24: Forma tried against Blender on one prop (nothing from it ships)
+- Manny asked for Forma (github.com/wrong-nebula/forma, a code-to-3D modelling CLI) to be installed and tried: give it a
+  picture, get a model back. Installed outside the repo at `~/tools/forma` at the reviewed commit 06d7898 (v0.4.3, no
+  install scripts, the WebAssembly engine imports nothing from the host); no keys or sign-in. GPL tool, run as a
+  separate program, nothing copied into the game (LICENSES.md).
+- Test: the navigation buoy, modelled twice from the same reference picture (a render of the Poly Haven CC0 scan already in
+  the game), once as Forma code and once as a Blender script on kitlib, one correction pass each, rendered in one studio
+  setup next to the scan.
+- Forma: shape right after one pass, watertight, 8.6k tris, builds in 0.15 s, but flat colours only (no textures, wear or
+  grime), so it would need texturing in Blender anyway. Blender: angle-iron legs, flat braces, plate seams, bolts, a
+  chain, waterline fouling and worn paint baked to 1K, 24.3k tris, 229 s. Blender is the better fit for game assets;
+  Forma is a fast block-out tool for simple clean shapes. The in-game buoy stays the scan (1.2k tris).
+### Step 23: survivors: eyes, baked-normal repair, Mara's brows (5d552a2)
+- Eye pass for all five (`eye_tone`): ivory sclera instead of grey-white, richer iris.
+- The normal bake repairs texels that point into the surface or are near zero length before saving (the cause of the
+  step 20 black screen). Near-zero texels Hank 100, Fenwick 581, Tully 354 to 0; inward texels from 119k-253k to
+  367-1557 (WebP noise). The shader guard stays as a backstop.
+- Mara's brows combed into finer, lighter strokes (direction jitter halved, longer strands) instead of a heavy dark strip.
+- All five rebuilt and checked in game on High: no errors, no black frames in 96 frames after turns.
+### Step 22: recheck of earlier Blender work
+- In game on High, two sides each: the zombies (pinned in their rest pose), Salvage Crate, Reforge Press and all eight
+  perk machines. No defects found, nothing rebuilt.
+### Step 21: the hounds in extreme detail (a5b0be4)
+- `make_hounds_hq.py` bakes at 2048 (was 1024) and adds strand fur cards along the spine, neck and flanks (13.8k and
+  15.6k tris, skinned with the body, alpha-tested in game), sculpted skin creases and scars, and WEBP colour and normal maps.
+- Drool thinned to fine strands. The fangs are tapered to a point and hooked back, ivory with dirty roots: the first
+  2K build's fangs were one even capsule each and read as bent copper pipes in the close-up render.
+- In game: 35.8k body tris per hound (was 23.4k). Ten hounds loose, Blender idle: 48.4 fps against 48.1 for the old
+  hounds, so the extra detail costs nothing measurable. Old outputs kept in `tools/blender/hound_backup_v2/`.
 ### Step 20: black screen near the rebuilt scientist on High quality fixed
 - Found in the in-game check of today's rebuild: on High, close to Doc Halloran, the whole frame went black (side-on every
   frame, facing the camera in flickers). Cause: his new normal bake has texels pointing into the surface at seams;

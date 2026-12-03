@@ -29,6 +29,7 @@ Per-file detail lives in `docs/credits/` (audio.md, environment.md, fonts.md, we
 | Electron 45 (desktop only) | npm | MIT; Chromium licenses shipped by electron-builder | Yes |
 | Vite, electron-builder, Playwright | npm | MIT / Apache-2.0 | Build and test tools only, not shipped |
 | Blender 5.3 | blender.org | GPL (tool only; output files are ours) | Yes |
+| Forma 0.4.3 (`forma-3d`, code-to-3D modelling CLI) | github.com/wrong-nebula/forma, commit 06d7898, installed outside the repo at `~/tools/forma` | GPL-3.0-or-later (tool only, run as a separate program; none of its code is copied into the game; the models it writes are ours) | Yes; evaluated 2026-12-03 for simple props, nothing it made ships yet |
 | Blender skills pack (`.claude/skills/`, 94 skills) | github.com/arjun988/blender-skills (commit 904f095) | MIT (text in `.claude/skills/BLENDER_SKILLS_LICENSE.txt`) | Dev guidance only, not shipped |
 
 Not shipped: `tools/assets_src/` (raw downloads), `concept/` (key art draft), `docs/`, `scripts/`, `tools/`.

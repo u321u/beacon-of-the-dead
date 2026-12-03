@@ -10,6 +10,26 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 - **One Blender process at a time, and nothing else heavy while it runs** (no vite build, no browser). Files stay LF.
   `tools/` is in `.git/info/exclude`, so use `git add -f`.
 
+## Status (2026-12-03): ultra-detail pass on `characters`, not deployed
+Manny's queue, in order: spectate fix, smoother revive, controller sensitivity, then the ultra-detail pass. Commits:
+- 3d5b42d spectate camera steadied (CHANGELOG step 15); dcaf6de controller settings (16); c050891 revive smoothed (18).
+- 34390b5 survivors: skin pores/tints/wrinkles, cloth folds, strand-card brows (17). Then an eye pass (`eye_tone`:
+  ivory sclera, richer iris) and lighter brows on Mara, rebuilt for all five.
+- 0434b7e + f099cb2 guns: a 2K detail normal map per gun, loaded on High quality only (19).
+- a5b0be4 hounds (`make_hounds_hq.py`, `src/zombies/hound.js`): fur cards (alpha-tested, skinned with the body), creases,
+  scars, thin drool, tapered ivory fangs, 2K bakes (21). Build: `blender -b --factory-startup --python
+  tools/blender/make_hounds_hq.py -- public/models tools/blender/hound_preview 2048` (~40 min, ~3 GB). Previous outputs in
+  `tools/blender/hound_backup_v2/`.
+- 5d552a2 survivors: eye pass, baked-normal repair (no more inward / zero normals), Mara's combed brows (23).
+- Forma (Manny asked for it): installed at `~/tools/forma` (commit 06d7898), tried on the buoy against Blender (24).
+  Verdict: Blender for game assets; Forma only gives flat colours. Its test files are in the session scratchpad, not the repo.
+- Memory: Blender character and hound builds peak at 2.5-3 GB. On 2026-12-03 the session's background jobs were stopped
+  once for low memory while a hound build ran, so run one Blender job at a time and keep other heavy apps closed.
+- Recheck of earlier Blender work (zombies, Salvage Crate, Reforge Press, all eight perk machines) in game: no defects.
+- Test scripts live in the session scratchpad (`guntest`, `houndtest`, `revivetest` with FP=1, `spectest`, `padtest`,
+  `audittest`, `modeltest`). Revive test: bring the game tab to the front after the contact sheet, or it runs at 1 fps.
+- Open for Manny: the scientist's real name ("Doc Halloran" is a placeholder).
+
 ## Status (2026-12-02)
 | Slot | Survivor | State |
 |---|---|---|
