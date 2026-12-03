@@ -101,7 +101,7 @@ export class Input {
   resetTouchToggles() { this.touch.btn = {}; document.querySelectorAll('.tb.on').forEach((b) => b.classList.remove('on')); }
 
   // Poll everything into an action frame
-  poll(sens, adsSens, invert, aiming) {
+  poll(sens, adsSens, invert, aiming, pad = {}) {   // pad: the controller settings (padSensX/Y, padAds, padDeadzone, padInvert)
     const k = this.keys, A = {};
     // Xbox / standard-mapping controllers. If one was already plugged in before the page
     // loaded (no connect event yet), pick up the first one that reports in.
@@ -111,7 +111,7 @@ export class Input {
     const pb = (i) => !!(gp && gp.buttons[i] && gp.buttons[i].pressed);
     const pp = (i) => pb(i) && !this.pad.prev[i];
     if (gp && gp.buttons.some((b, i) => b.pressed && !this.pad.prev[i])) this.lastDevice = 'pad'; // any button press = controller mode
-    const dz = (v) => (Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85);
+    const DZ = Math.min(0.4, Math.max(0.02, pad.padDeadzone ?? 0.15)), dz = (v) => (Math.abs(v) < DZ ? 0 : (v - Math.sign(v) * DZ) / (1 - DZ));
     let mx = (k.has(BIND.right) ? 1 : 0) - (k.has(BIND.left) ? 1 : 0), my = (k.has(BIND.back) ? 1 : 0) - (k.has(BIND.forward) ? 1 : 0);
     if (gp) { const gx = dz(gp.axes[0]), gy = dz(gp.axes[1]); if (gx || gy) { mx = gx; my = gy; this.lastDevice = 'pad'; } }
     if (this.touch.stickId != null) { mx = this.touch.mx; my = this.touch.my; }
@@ -119,7 +119,9 @@ export class Input {
     const sm = sens * (aiming ? adsSens : 1);
     let lx = this.mouse.dx * 0.0022 * sm, ly = this.mouse.dy * 0.0022 * sm;
     this.mouse.dx = this.mouse.dy = 0;
-    if (gp) { const rx = dz(gp.axes[2]), ry = dz(gp.axes[3]); const curve = (v) => Math.sign(v) * v * v; lx += curve(rx) * 0.055 * sm * 1.6; ly += curve(ry) * 0.04 * sm * 1.6; if (rx || ry) this.lastDevice = 'pad'; }
+    if (gp) { const rx = dz(gp.axes[2]), ry = dz(gp.axes[3]); const curve = (v) => Math.sign(v) * v * v;
+      const ps = 1.6 * (aiming ? pad.padAds ?? adsSens : 1);   // the controller has its own sensitivities, apart from the mouse
+      lx += curve(rx) * 0.055 * ps * (pad.padSensX ?? sens); ly += curve(ry) * 0.04 * ps * (pad.padSensY ?? sens) * (pad.padInvert ? -1 : 1); if (rx || ry) this.lastDevice = 'pad'; }
     lx += this.touch.lookDX * 0.0022 * sm; ly += this.touch.lookDY * 0.0022 * sm; this.touch.lookDX = this.touch.lookDY = 0;
     A.lookX = lx; A.lookY = invert ? -ly : ly; A.rawDX = lx * 400; A.rawDY = ly * 400;
     const P = this.pressed, T = this.touch.btn;

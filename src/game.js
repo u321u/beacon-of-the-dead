@@ -51,7 +51,8 @@ const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vecto
 const neutral = () => ({ moveX: 0, moveY: 0, lookX: 0, lookY: 0, rawDX: 0, rawDY: 0, slot: -1, cycle: 0 });
 
 function loadSettings() {
-  const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, sfx: 1, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false, keeper: true, voice: 'ptt', voiceVol: 1, coopName: '', coopSurvivor: -1 };
+  const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, sfx: 1, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false, keeper: true, voice: 'ptt', voiceVol: 1, coopName: '', coopSurvivor: -1,
+    padSensX: 1, padSensY: 1, padAds: 0.7, padDeadzone: 0.15, padInvert: false };   // controller look (1 = the feel before these settings)
   try { return { ...def, ...JSON.parse(localStorage.getItem('duskline.settings') || '{}') }; } catch { return def; }
 }
 
@@ -241,6 +242,8 @@ export class Game {
   _bindSettings() {
     const bind = (id, key, fmt = (v) => v) => { const el = $(id); const out = el.parentElement.querySelector('output'); el.addEventListener('input', () => { const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value); this.settings[key] = v; if (out) out.textContent = fmt(v); this._applySettings(key); this._flashSaved(el); }); };
     bind('s-sens', 'sens', (v) => v.toFixed(2)); bind('s-adssens', 'adssens', (v) => v.toFixed(2)); bind('s-master', 'master', (v) => Math.round(v * 100)); bind('s-music', 'music', (v) => Math.round(v * 100)); bind('s-sfx', 'sfx', (v) => Math.round(v * 100)); bind('s-fov', 'fov'); bind('s-quality', 'quality'); bind('s-invert', 'invert'); bind('s-assist', 'aimAssist'); bind('s-holdsprint', 'holdSprint');
+    const pct = (v) => Math.round(v * 100) + '%';
+    bind('s-padx', 'padSensX', (v) => v.toFixed(2)); bind('s-pady', 'padSensY', (v) => v.toFixed(2)); bind('s-padads', 'padAds', (v) => v.toFixed(2)); bind('s-paddz', 'padDeadzone', pct); bind('s-padinvert', 'padInvert');
     bind('s-keeper', 'keeper'); bind('s-voice', 'voice'); bind('s-voicevol', 'voiceVol', (v) => Math.round(v * 100));
   }
   // A brief "Saved" beside a dropdown or toggle when it changes (sliders already show their value there)
@@ -268,6 +271,8 @@ export class Game {
     this._keyBindingsUI();
     const s = this.settings; const set = (id, v, f) => { const el = $(id); if (el.type === 'checkbox') el.checked = v; else el.value = v; const o = el.parentElement.querySelector('output'); if (o) o.textContent = f ? f(v) : v; };
     set('s-sens', s.sens, (v) => (+v).toFixed(2)); set('s-adssens', s.adssens, (v) => (+v).toFixed(2)); set('s-master', s.master, (v) => Math.round(v * 100)); set('s-music', s.music, (v) => Math.round(v * 100)); set('s-sfx', s.sfx, (v) => Math.round(v * 100)); set('s-fov', s.fov); set('s-quality', s.quality); set('s-invert', s.invert); set('s-assist', s.aimAssist); set('s-holdsprint', s.holdSprint);
+    set('s-padx', s.padSensX ?? 1, (v) => (+v).toFixed(2)); set('s-pady', s.padSensY ?? 1, (v) => (+v).toFixed(2)); set('s-padads', s.padAds ?? 0.7, (v) => (+v).toFixed(2));
+    set('s-paddz', s.padDeadzone ?? 0.15, (v) => Math.round(v * 100) + '%'); set('s-padinvert', !!s.padInvert);
     set('s-keeper', s.keeper !== false); set('s-voice', s.voice || 'ptt'); set('s-voicevol', s.voiceVol ?? 1, (v) => Math.round(v * 100));
   }
   _applySettings(key) {
@@ -728,7 +733,7 @@ export class Game {
   _loop() {
     requestAnimationFrame(this._loop);
     const rawDt = Math.min(0.05, this.clock.getDelta()); this.frame++;
-    const A = this.input.poll(this.settings.sens, this.settings.adssens, this.settings.invert, this.vm.state.ads > 0.5);
+    const A = this.input.poll(this.settings.sens, this.settings.adssens, this.settings.invert, this.vm.state.ads > 0.5, this.settings);
     this._menuNav(A);
     const padTest = !$('padtest').classList.contains('hidden');
     if (padTest) { this._padTestUpdate(); if (A.esc) this._action('back'); }   // Esc leaves the controller test like Back
