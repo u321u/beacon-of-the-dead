@@ -99,7 +99,7 @@ export class Game {
       : /^(Materials|Viewmodel|Weapons)/.test(l) ? 'Loading weapons & materials' : l === 'Ready' ? 'Ready' : /hound/i.test(l) ? 'Unleashing the hounds' : l.length > 40 ? 'Building the map' : l;
     const { setLoaderRenderer, loadManifest } = await import('./gltf.js'); setLoaderRenderer(this.renderer); await loadManifest(); // compressed assets (shipped builds)
     bar(0.02, 'Loading models');
-    await Promise.all([loadZombieModels(), loadHoundModels(), preloadProps(), preloadWeapons(this.vm)]); // zombie bodies + this map's scanned props + gun models (each falls back if missing)
+    await Promise.all([loadZombieModels(), loadHoundModels(), preloadProps(), preloadWeapons(this.vm, this.settings.quality)]); // zombie bodies + this map's scanned props + gun models (each falls back if missing)
     bar(0.15, 'Building the map');
     await this.loader.loadBlocking('core', (p, label) => bar(0.15 + p * 0.7, label), 36);
     // hounds + boss load behind the bar too: streaming them mid-round caused hitches when a dog round or the boss started

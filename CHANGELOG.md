@@ -7,7 +7,8 @@ Manny: "super high ultra detail on everything", the spectate screen glitchy, con
   material: fine scratches in patches, machining marks and corrosion pits on steel, scuffs on brass, stippling, grain
   and scuffs on polymer. All eight guns at 2048 (the small guns were 1K). The game loads `<gun>_nrm.webp` next to the
   baked AO/roughness/metal map and puts it on that gun's own material copies (y flipped for glTF-style UVs, strength 1.8).
-  Camo still replaces the whole material, as before.
+  Camo still replaces the whole material, as before. High quality only (eight 2K maps are ~180 MB of video memory);
+  medium and low keep the shared tiling detail normals.
 - In game (all eight equipped): no errors; the maps break up the flat glare on slides and receivers and show wear on the
   rifle receivers. Previous GLBs and maps kept in `tools/blender/guns_backup_v1/` (not committed).
 ### Step 18: revive smoothed again (Manny, after playing step 6: "make the animations a little smoother for the revive")

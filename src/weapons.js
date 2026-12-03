@@ -563,15 +563,16 @@ const BUILDERS = { hornet: buildPistol, fish: buildFish, revolver: buildRevolver
 // ---------------------------------------------------------------------------
 const GLB = {};
 const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms', 'fish'];
-export async function preloadWeapons(vm) {
+export async function preloadWeapons(vm, quality = 'high') {
   const L = (await import('./gltf.js')).gltfLoader();   // meshopt + KTX2 aware
   const T = new THREE.TextureLoader();
   await Promise.all(MODELLED.map(async (n) => {
     try { GLB[n] = (await L.loadAsync(`/models/weapons/${n}.glb`)).scene; } catch (e) { console.warn(`weapon model ${n} unavailable`, e); }
     // per-gun baked map (tools/blender/upgrade_guns.py): R ambient occlusion, G roughness, B metalness, on the 2nd UV set
     if (n !== 'arms' && n !== 'fish' && GLB[n]) try { const t = await T.loadAsync(`/models/weapons/${n}_maps.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 4; GUNMAPS[n] = t; } catch { /* no map: shared materials */ }
-    // its detail normal map (machining, scratches, pitting, stippling), same UV set
-    if (GUNMAPS[n]) try { const t = await T.loadAsync(`/models/weapons/${n}_nrm.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; GUNNRM[n] = t; } catch { /* tiling detail normals stay */ }
+    // its detail normal map (machining, scratches, pitting, stippling), same UV set. High quality only: eight 2K maps are
+    // ~180 MB of video memory; medium and low keep the shared tiling detail normals
+    if (GUNMAPS[n] && quality === 'high') try { const t = await T.loadAsync(`/models/weapons/${n}_nrm.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; GUNNRM[n] = t; } catch { /* tiling detail normals stay */ }
   }));
   vm?.buildGuns(); // the viewmodel was built before boot: rebuild it with the models
 }
