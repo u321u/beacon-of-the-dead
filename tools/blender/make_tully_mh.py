@@ -246,7 +246,7 @@ def build_high():
     px = PX['boots']; boots = make_mesh('hi_boots', PPw['boots'], px.F, loop_uv(px.VT, px.FT)); boots.data.materials.append(bt.m); hi.append((boots, WP['boots']))
     btop = np.percentile(coords(boots)[:, 2], 99.0); S.tuck(wad, bvh_of(PPw['boots'], px.F), btop, T)
     # ---------------- eyes, brows, lashes
-    ey = Mat('eyes'); t = ey.img(os.path.join(P_, 'eyes', 'materials', 'bluegreen_eye.png')); ey.finish(t.outputs['Color'], 0.06)
+    ey = Mat('eyes'); t = ey.img(os.path.join(P_, 'eyes', 'materials', 'bluegreen_eye.png')); ey.finish(K.eye_tone(ey, t.outputs['Color']), 0.06)
     px = PX['eyes']; fs = [i for i in range(len(px.F)) if not (px.VT[px.FT[i]][:, 0].mean() > 0.82 and px.VT[px.FT[i]][:, 1].mean() < 0.18)]
     o = make_mesh('hi_eyes', PPw['eyes'], [px.F[i] for i in fs], loop_uv(px.VT, [px.FT[i] for i in fs])); o.data.materials.append(ey.m); hi.append((o, WP['eyes']))
     uvv = np.zeros((len(P), 2))

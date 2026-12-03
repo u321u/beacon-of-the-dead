@@ -390,7 +390,7 @@ def build_high():
     # the game that arm holds the rifle. The showcase render puts the flask in his hand, as in the reference.)
     clear_coat(coat, [o for o, _ in hi if o.name.startswith(('hi_belt', 'hi_buckle', 'hi_vials', 'hi_corks', 'hi_loops', 'hi_pouches', 'hi_flaps', 'hi_pbuckles', 'hi_flask'))], cy)
     # ---------------- head: eyes, brows, goggles, necklace, hair
-    ey = Mat('eyes'); t = ey.img(os.path.join(P_, 'eyes', 'materials', 'grey_eye.png')); ey.finish(t.outputs['Color'], 0.08)
+    ey = Mat('eyes'); t = ey.img(os.path.join(P_, 'eyes', 'materials', 'grey_eye.png')); ey.finish(K.eye_tone(ey, t.outputs['Color']), 0.08)
     px = PX['eyes']; fs = [i for i in range(len(px.F)) if not (px.VT[px.FT[i]][:, 0].mean() > 0.82 and px.VT[px.FT[i]][:, 1].mean() < 0.18)]
     o = make_mesh('hi_eyes', PPw['eyes'], [px.F[i] for i in fs], loop_uv(px.VT, [px.FT[i] for i in fs])); o.data.materials.append(ey.m); hi.append((o, WP['eyes']))
     px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT)); o['tex'] = px.mhmat('diffuseTexture')

@@ -167,6 +167,16 @@ class Mat:
         if normal is not None: self.link(normal, self.bsdf.inputs['Normal'])
         return self
 
+def eye_tone(M, col, iris_boost=1.25):
+    '''Eye colour pass: the sclera (bright, low-saturation texels) pulled from paper white to a warm ivory, so the eyes stop
+    reading as doll eyes in game light; the iris (darker texels) a little more saturated. col: the eye texture colour.'''
+    bw = M.node('ShaderNodeRGBToBW'); M.link(col, bw.inputs[0])
+    mr = M.node('ShaderNodeMapRange', i_From_Min=0.5, i_From_Max=0.8); M.link(bw.outputs[0], mr.inputs['Value'])
+    hs = M.node('ShaderNodeHueSaturation', i_Saturation=iris_boost); M.link(col, hs.inputs['Color'])
+    mul = M.node('ShaderNodeMix', data_type='RGBA', blend_type='MULTIPLY'); mul.inputs[0].default_value = 1.0
+    M.link(col, mul.inputs[6]); mul.inputs[7].default_value = (0.88, 0.83, 0.77, 1)
+    return M.mix(mr.outputs[0], hs.outputs['Color'], mul.outputs[2])
+
 def attr(M, name):
     return M.node('ShaderNodeAttribute', attribute_name=name).outputs['Fac']
 
@@ -401,7 +411,7 @@ def build_high():
     c = bt.mix(bt.math('MULTIPLY', ss(bt, 0.045, 0.015, bt.math('ADD', pos(bt, 'Z'), bt.math('MULTIPLY', noise(bt, 14.0, 4.0), 0.03))), 0.6), c, (0.1, 0.08, 0.055))   # dried mud
     mats['boots'] = bt.finish(c, 0.62)
     ey = Mat('eyes'); t = ey.img(PX['eyes'].mhmat('diffuseTexture')); hs = ey.node('ShaderNodeHueSaturation', i_Saturation=0.55, i_Value=0.8)
-    ey.link(t.outputs['Color'], hs.inputs['Color']); mats['eyes'] = ey.finish(hs.outputs['Color'], 0.08)
+    ey.link(t.outputs['Color'], hs.inputs['Color']); mats['eyes'] = ey.finish(eye_tone(ey, hs.outputs['Color'], 1.1), 0.08)
     for n in ('suit', 'boots', 'eyes'):
         px = PX[n]; fs = list(range(len(px.F)))
         if n == 'eyes':   # the cornea shells (uv in the texture's blue corner) are see-through in MakeHuman; opaque they hide the iris
@@ -488,7 +498,12 @@ def bake_all(low, his, size, samples, glow=()):
             else: M.em.inputs['Color'].default_value = (0, 0, 0, 1)
         bpy.ops.object.bake(type='EMIT', use_clear=True); emi = grab(); log('baked emission')
     for M in mats: M.link(M.bsdf.outputs[0], M.out.inputs['Surface'])
-    sc.render.bake.normal_space = 'TANGENT'; bpy.ops.object.bake(type='NORMAL', use_clear=True); nr = grab(); log('baked normal')
+    sc.render.bake.normal_space = 'TANGENT'; bpy.ops.object.bake(type='NORMAL', use_clear=True); nr = grab()
+    # repair: cage misses at seams leave normals pointing into the surface (z < 0) or near zero; filtering between two
+    # opposite texels then averages to a zero vector, which shades as NaN (a black screen through the game's bloom)
+    v = nr * 2 - 1; bad = (v[:, :, 2] < 0.2) | (np.linalg.norm(v, axis=2) < 0.5)
+    v[:, :, 2] = np.maximum(v[:, :, 2], 0.2); v /= np.linalg.norm(v, axis=2, keepdims=True); nr = (v + 1) / 2
+    log('baked normal (%d texels repaired)' % int(bad.sum()))
     sc.cycles.samples = max(24, samples * 2); bpy.ops.object.bake(type='AO', use_clear=True); ao = grab()[:, :, 0]; log('baked AO, mean %.2f' % ao.mean())
     return dict(col=col, rm=rm, nrm=nr, ao=ao, **({'emi': emi} if emi is not None else {}))
 

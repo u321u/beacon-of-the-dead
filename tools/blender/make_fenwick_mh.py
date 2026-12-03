@@ -250,7 +250,7 @@ def build_high():
     o = mesh_from_bm('hi_barnacles_head', bm, mbar.m); hi.append((o, rigid(len(o.data.vertices), 'head')))
     # ---------------- eyes, brows, lashes
     ey = Mat('eyes'); t = ey.img(os.path.join(P_, 'eyes', 'materials', 'grey_eye.png'))
-    ey.finish(ey.mix(0.25, t.outputs['Color'], (0.6, 0.55, 0.35)), 0.06)   # yellowed
+    ey.finish(ey.mix(0.25, K.eye_tone(ey, t.outputs['Color']), (0.6, 0.55, 0.35)), 0.06)   # yellowed
     px = PX['eyes']; fs = [i for i in range(len(px.F)) if not (px.VT[px.FT[i]][:, 0].mean() > 0.82 and px.VT[px.FT[i]][:, 1].mean() < 0.18)]
     o = make_mesh('hi_eyes', PPw['eyes'], [px.F[i] for i in fs], loop_uv(px.VT, [px.FT[i] for i in fs])); o.data.materials.append(ey.m); hi.append((o, WP['eyes']))
     px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT)); o['tex'] = px.mhmat('diffuseTexture')

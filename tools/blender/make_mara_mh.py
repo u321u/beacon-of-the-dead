@@ -220,7 +220,7 @@ def build_high():
     tails = make_scarf_tails([coat, belt, shirt, body] + [o for o, _ in hi if o.name == 'hi_buttons'], T, kn.m)
     for o in tails: hi.append((o, near_w(coords(o))))
     # ---------------- eyes, brows, lashes, hair
-    ey = Mat('eyes'); t = ey.img(os.path.join(P_, 'eyes', 'materials', 'green_eye.png')); ey.finish(t.outputs['Color'], 0.06)
+    ey = Mat('eyes'); t = ey.img(os.path.join(P_, 'eyes', 'materials', 'green_eye.png')); ey.finish(K.eye_tone(ey, t.outputs['Color']), 0.06)
     px = PX['eyes']; fs = [i for i in range(len(px.F)) if not (px.VT[px.FT[i]][:, 0].mean() > 0.82 and px.VT[px.FT[i]][:, 1].mean() < 0.18)]
     o = make_mesh('hi_eyes', PPw['eyes'], [px.F[i] for i in fs], loop_uv(px.VT, [px.FT[i] for i in fs])); o.data.materials.append(ey.m); hi.append((o, WP['eyes']))
     px = PX['brows']; o = make_mesh('hi_brows', PPw['brows'], px.F, loop_uv(px.VT, px.FT)); o['tex'] = px.mhmat('diffuseTexture')
@@ -395,7 +395,7 @@ def hair_cards():
                             spread=0.12, short=0.12, strands=150, thick=(0.6, 1.1), seed=21)
     a = HL.card_mesh('cards_scalp', CARDS['scalp'], CARDS['centre'], atlas, width=(0.024, 0.016), roll=0.15, normal_bias=0.5, segs=10, seed=4)
     b = HL.card_mesh('cards_bun', CARDS['bun'], CARDS['bun_c'], atlas, width=(0.016, 0.013), roll=0.2, normal_bias=0.5, segs=36, seed=6)
-    return [a, b, HL.brow_cards(atlas, n=300, width=(0.0026, 0.0011), length=(0.0045, 0.0075), rise=0.6, vspan=0.95)]
+    return [a, b, HL.brow_cards(atlas, n=180, width=(0.0019, 0.0008), length=(0.0055, 0.0085), rise=0.6, vspan=0.95, jitter=0.06)]   # brows combed: low jitter, strands long enough to overlap into strokes
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)

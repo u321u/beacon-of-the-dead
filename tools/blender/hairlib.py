@@ -103,7 +103,7 @@ def card_mesh(name, paths, centre, atlas, width=(0.03, 0.02), roll=0.35, normal_
     o.data.materials.append(card_material(atlas, rough))
     return o
 
-def brow_paths(obj, n=150, length=(0.007, 0.011), seed=5, lift=0.0006, rise=1.0):
+def brow_paths(obj, n=150, length=(0.007, 0.011), seed=5, lift=0.0006, rise=1.0, jitter=0.12):
     """short strands over an eyebrow proxy where its texture (obj['tex']) has hair: rooted on the surface, combed out from
     the nose and up at the inner end, arching over the skin. Returns (paths, centre) for card_mesh; the cards then lie flat."""
     rng = np.random.RandomState(seed)
@@ -124,7 +124,7 @@ def brow_paths(obj, n=150, length=(0.007, 0.011), seed=5, lift=0.0006, rise=1.0)
         if rng.rand() > A[int(np.clip(uv[1], 0, 1) * (h - 1)), int(np.clip(uv[0], 0, 1) * (w - 1))] * 1.4 - 0.15: continue
         nn = nrm[k] if np.dot(nrm[k], p - centre) >= 0 else -nrm[k]
         s = 1.0 if p[0] >= cx else -1.0; inner = 1 - np.clip((abs(p[0] - cx) - a0) / (a1 - a0 + 1e-9), 0, 1)
-        d = np.array((s * (1 - 0.6 * inner), 0.0, rise * (0.9 * inner + 0.12 - 0.35 * (1 - inner) ** 2))) + rng.normal(0, 0.12, 3)   # up at the nose, out, then down the tail
+        d = np.array((s * (1 - 0.6 * inner), 0.0, rise * (0.9 * inner + 0.12 - 0.35 * (1 - inner) ** 2))) + rng.normal(0, jitter, 3)   # up at the nose, out, then down the tail; jitter = how unruly
         d -= nn * np.dot(d, nn); d /= np.linalg.norm(d) + 1e-12
         L = rng.uniform(*length); p0 = p + nn * lift
         paths.append([Vector(p0), Vector(p0 + d * L * 0.5 + nn * L * 0.07), Vector(p0 + d * L + nn * L * 0.02)])
@@ -139,9 +139,9 @@ def snap_to(obj, target, lift=0.0004):
         if hit[0] is not None: v.co = Mi @ (hit[0] + hit[1].normalized() * lift)
     obj.data.update()
 
-def brow_cards(atlas, n=150, width=(0.0042, 0.0018), seed=5, rough=0.72, length=(0.007, 0.011), rise=1.0, vspan=0.6):
+def brow_cards(atlas, n=150, width=(0.0042, 0.0018), seed=5, rough=0.72, length=(0.007, 0.011), rise=1.0, vspan=0.6, jitter=0.12):
     """card brows over 'hi_brows' (the proxy stays under them, baked into the skin)"""
-    paths, c = brow_paths(bpy.data.objects['hi_brows'], n, length, seed=seed, rise=rise)
+    paths, c = brow_paths(bpy.data.objects['hi_brows'], n, length, seed=seed, rise=rise, jitter=jitter)
     return card_mesh('brow_cards', paths, c, atlas, width=width, roll=0.15, normal_bias=0.4, seed=seed + 1, segs=2, rough=rough, vspan=vspan)
 
 def card_material(atlas, rough=0.5):
