@@ -78,10 +78,12 @@ export async function loadHoundModels(base = '/models/') {
     const L = (await import('../gltf.js')).gltfLoader(), tl = new THREE.TextureLoader();
     const [hg, tg] = await Promise.all([L.loadAsync(base + 'hounds.glb'), L.loadAsync(base + 'hound_turret.glb')]);
     const { standardizeScene } = await import('../matnorm.js'); standardizeScene(hg.scene); standardizeScene(tg.scene);
-    const found = [];
+    const found = [], furs = [];
     hg.scene.updateMatrixWorld(true);
     hg.scene.traverse((o) => {
-      if (!o.isMesh) return; const m = /^h(\d+)__all/.exec(o.name) || /^h(\d+)__all/.exec(o.parent ? o.parent.name : ''); if (!m) return;
+      if (!o.isMesh) return; const nm = o.name + ' ' + (o.parent ? o.parent.name : '');
+      const f = /h(\d+)__fur/.exec(nm); if (f) { furs[+f[1]] = { geo: o.geometry.clone().applyMatrix4(o.matrixWorld), src: o.material }; return; }
+      const m = /h(\d+)__all/.exec(nm); if (!m) return;
       found[+m[1]] = { geo: o.geometry.clone().applyMatrix4(o.matrixWorld), src: o.material };
     });
     const list = found.filter(Boolean); if (!list.length) throw new Error('hounds.glb has no h<v>__all meshes');
@@ -92,7 +94,10 @@ export async function loadHoundModels(base = '/models/') {
       if (ao) { ao.flipY = false; ao.colorSpace = THREE.NoColorSpace; }
       const mat = new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, aoMap: ao, aoMapIntensity: 1, roughnessMap: src.roughnessMap || null, roughness: src.roughnessMap ? 1 : 0.6, metalness: 0, envMapIntensity: 0.5 });
       if (src.normalScale) mat.normalScale.copy(src.normalScale);
-      mat.userData.zskin = true; V.push({ geo: skin(geo), mat });
+      mat.userData.zskin = true; const F = furs[v];
+      // fur: alpha-tested strand cards, a second skinned mesh on the same bones (no MSAA through the composer: hard-edged test)
+      const fur = F && F.src.map ? { geo: skin(F.geo), mat: new THREE.MeshStandardMaterial({ map: F.src.map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.42, metalness: 0, envMapIntensity: 0.4 }) } : null;
+      V.push({ geo: skin(geo), mat, fur });
     }
     // turret: one merged mesh per part and material (metal / leather), painted with vertex colour
     const metal = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.6, envMapIntensity: 0.7 });
@@ -151,6 +156,8 @@ export function buildFleshHound(variant = 0) {
   R.updateMatrixWorld(true);
   const mesh = new THREE.SkinnedMesh(V.geo, V.mat); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.shadow = true; mesh.frustumCulled = false;
   R.add(mesh); mesh.bind(new THREE.Skeleton(BONES.map((b) => J[b]))); J.mesh = mesh;
+  if (V.fur) { const f = new THREE.SkinnedMesh(V.fur.geo, V.fur.mat); f.castShadow = true; f.receiveShadow = false; f.frustumCulled = false; f.name = 'hound-fur';
+    R.add(f); f.bind(mesh.skeleton, mesh.bindMatrix); J.fur = f; }
   for (const m of TURRET.saddle) J.body.add(m.clone());
   for (const m of TURRET.yaw) J.turret.add(m.clone());
   for (const m of TURRET.gun) J.gun.add(m.clone());
