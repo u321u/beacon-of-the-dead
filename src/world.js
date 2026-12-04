@@ -8,7 +8,7 @@ import { buildMuseum } from './maps/museum.js';
 import { buildSaltmarrow } from './maps/saltmarrow.js';
 import { pbr, pbrGround, boxUVAll } from './maps/pbr.js';
 import { dressMap } from './maps/detail.js';
-import { terminalContainers, hangingContainer, hero as tHero, batchHero, drumMats, terminalQuay, terminalPier, terminalWater, terminalGround, terminalDressing, terminalShips } from './maps/terminal.js';
+import { terminalContainers, hangingContainer, hero as tHero, batchHero, drumMats, terminalQuay, terminalPier, terminalDockProps, terminalWater, terminalGround, terminalDressing, terminalShips } from './maps/terminal.js';
 import { hasProp, placeProp } from './maps/props.js';
 
 // Per-map look: the Terminal is a rainy sunset; Ashfall Depot is a moonlit night with falling ash.
@@ -357,6 +357,7 @@ export class World {
     }
     this.addCollider(-36, 2, -59.6, 60, 4, 1.4, 'concrete'); this.addCollider(36, 2, -59.6, 60, 4, 1.4, 'concrete'); // quay edge (gap for the pier)
     this._pier();
+    terminalDockProps(this);
     // water: lit, with moving wave normals and foam against the quay wall and pier piles (terminal.js)
     this.waterMat = terminalWater();
     const water = new THREE.Mesh(new THREE.PlaneGeometry(1800, 900, 1, 1), this.waterMat); water.rotation.x = -Math.PI / 2; water.position.set(0, -1.6, -510); this.root.add(water);

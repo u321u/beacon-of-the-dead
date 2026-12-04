@@ -145,6 +145,24 @@ export function terminalQuay(W) {
   for (const x of BOLLARDS) W.addCollider(x, 0.35, -58.75, 0.7, 0.7, 0.7, 'metal');
   return true;
 }
+// Dock props (tools/props: Forma models, Poly Haven CC0 textures, baked): mooring bollards on clear stretches of the
+// Pier 9 railing (away from its lamps and the two zombie barriers at z -72 and -86), the rope trailing along the deck;
+// crates waiting at the pier head and against the quay wall. Each is one mesh and one material, loaded once and cloned.
+// A bollard's collider covers its post only (its bounding box includes the rope).
+const DOCK_BOLLARDS = [[-5.0, -67.8, Math.PI / 2], [-5.0, -76.5, -Math.PI / 2], [5.0, -65.5, -Math.PI / 2], [5.0, -82.0, Math.PI / 2]];
+const DOCK_CRATES = [[3.4, -63.5, 0, 0.2], [4.3, -64.6, 0, -0.35], [3.8, -64.0, 0.916, 0.6],
+  [-52, -55.7, 0, 0.3], [-50.9, -56.2, 0, -0.4], [-51.5, -55.9, 0.916, 1.1], [51.5, -55.6, 0, 0.9]];
+export function terminalDockProps(W) {
+  if (hasProp('dock_bollard')) for (const [x, z, ry] of DOCK_BOLLARDS) {
+    const o = placeProp(W, 'dock_bollard', x, -0.02, z, { s: 1, ry, collide: false }); o.updateMatrixWorld(true);
+    const post = new THREE.Box3(), v = new THREE.Vector3(); let top = 0;
+    o.traverse((m) => { if (m.isMesh) m.geometry.computeBoundingBox(); });
+    o.traverse((m) => { if (m.isMesh) top = Math.max(top, m.geometry.boundingBox.max.clone().applyMatrix4(m.matrixWorld).y); });
+    o.traverse((m) => { if (!m.isMesh) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); if (v.y > top * 0.6) post.expandByPoint(v); } });
+    const c = post.getCenter(v); W.addCollider(c.x, top / 2, c.z, 0.75, top, 0.75, 'metal');
+  }
+  if (hasProp('dock_crate')) for (const [x, z, y, ry] of DOCK_CRATES) placeProp(W, 'dock_crate', x, y - (z < -59 ? 0.02 : 0), z, { s: 1, ry, cmat: 'wood' });
+}
 export function terminalPier(W) {
   if (!hero(W, 'hb_pier', 0, 0, 0)) return false;
   for (const [x, z] of REACTOR_COLS) W.addCollider(x, 2.25, z, 0.4, 4.5, 0.4, 'metal');
