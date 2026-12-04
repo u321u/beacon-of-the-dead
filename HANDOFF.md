@@ -1,6 +1,9 @@
 # Handoff: co-op survivors (branch `characters`)
 
-Branch `characters` is off `master` (579133b). Nothing from it is merged or deployed. The revive and the game hookup
+**2026-12-03: `characters` (de2c18b) merged into `master` and deployed to beacon-of-the-dead.vercel.app; rollback tag
+`pre-characters-merge-2` (e2178c5). Props work is on branch `props-test` (see its HANDOFF).**
+
+Branch `characters` is off `master` (579133b). The revive and the game hookup
 (`src/net/survivor.js`, `remote.js`, `revive.js`) are done and committed (b397a24); what is left is building the four models.
 
 ## Rules
@@ -10,7 +13,7 @@ Branch `characters` is off `master` (579133b). Nothing from it is merged or depl
 - **One Blender process at a time, and nothing else heavy while it runs** (no vite build, no browser). Files stay LF.
   `tools/` is in `.git/info/exclude`, so use `git add -f`.
 
-## Status (2026-12-03): ultra-detail pass on `characters`, not deployed
+## Status (2026-12-03): ultra-detail pass on `characters`, merged and deployed
 Manny's queue, in order: spectate fix, smoother revive, controller sensitivity, then the ultra-detail pass. Commits:
 - 3d5b42d spectate camera steadied (CHANGELOG step 15); dcaf6de controller settings (16); c050891 revive smoothed (18).
 - 34390b5 survivors: skin pores/tints/wrinkles, cloth folds, strand-card brows (17). Then an eye pass (`eye_tone`:
