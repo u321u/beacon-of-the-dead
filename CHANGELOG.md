@@ -1,6 +1,12 @@
 # Changelog
 
-## Ultra-detail pass, spectate, controller settings (branch `characters`, 2026-12-03, not deployed)
+## Ultra-detail pass, spectate, controller settings (branch `characters`, merged into master and deployed 2026-12-03)
+- Deployed at Manny's word after the Scout Android build: fast-forward of `characters` (de2c18b) into `master`, shipping
+  build (`npm run build:ship`, assets 118 MB -> 62 MB) deployed to beacon-of-the-dead.vercel.app from `~/beacon-deploy`.
+  Rollback: `git reset --hard pre-characters-merge-2` (tag on the old master, e2178c5), then rebuild and redeploy.
+- Release check on the shipping build (one window, co-op with stand-ins covering all five survivors): all loaded, no
+  errors; two runs gave 32.7/49.8 and 48.4/38.5 fps (the slow round swaps between runs: warm-up noise). Live link:
+  all loaded, no errors, 39 fps.
 Manny: "super high ultra detail on everything", the spectate screen glitchy, controller sensitivity settings.
 ### Step 24: Forma tried against Blender on one prop (nothing from it ships)
 - Manny asked for Forma (github.com/wrong-nebula/forma, a code-to-3D modelling CLI) to be installed and tried: give it a
