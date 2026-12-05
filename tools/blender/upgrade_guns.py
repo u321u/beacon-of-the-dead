@@ -1,7 +1,8 @@
 # Gun upgrade pass: tools/assets_src/weapons_raw/<id>.glb (from tools/build_weapons.mjs) ->
 #   public/models/weapons/<id>.glb       cleaned geometry, weighted normals, a second UV set (TEXCOORD_1) for the maps
 #   public/models/weapons/<id>_maps.webp R = baked ambient occlusion, G = roughness factor (worn edges polished,
-#                                        crevices duller), B = metalness factor; the game puts it on that gun's materials
+#                                        crevices duller), B = metalness factor, A = paint left (1) or chipped to bare
+#                                        metal (0): only materials with a bare colour (userData.bare) read it
 # Run one gun per process (keeps memory low; this is a small per-gun bake, NOT the level lighting bake):
 #   blender -b --factory-startup --python tools/blender/upgrade_guns.py -- <id> [--size 2048] [--samples 48]
 # The frame (metres, +Y up in game, -Z to the muzzle), node names (body / mag / pump), node origins and material
@@ -83,9 +84,27 @@ for mt in mats:   # edge mask: emit 1 - dot(bevelled normal, true normal), scale
     extra += [bev, geo, dot, inv, mul, em]
 sc.cycles.samples = max(8, SAMPLES // 3)
 bpy.ops.object.bake(type='EMIT', use_clear=True); edge = pixels()
+for mt in mats:   # object-space fields for the paint chips: R = blotchy patches, G = knocks, B = long scratch lines
+    nt = mt.node_tree; out, _, extra = saved[mt.name]; NN = nt.nodes
+    co = NN.new('ShaderNodeTexCoord'); n1 = NN.new('ShaderNodeTexNoise'); n2 = NN.new('ShaderNodeTexNoise'); n3 = NN.new('ShaderNodeTexNoise')
+    n1.inputs['Scale'].default_value = 70.0; n1.inputs['Detail'].default_value = 8.0; n1.inputs['Roughness'].default_value = 0.62
+    n2.inputs['Scale'].default_value = 240.0; n2.inputs['Detail'].default_value = 3.0
+    mp = NN.new('ShaderNodeMapping'); mp.inputs['Rotation'].default_value = (0.3, 0.2, 0.7); mp.inputs['Scale'].default_value = (1, 45, 1)
+    n3.inputs['Scale'].default_value = 70.0; n3.inputs['Detail'].default_value = 2.0
+    nt.links.new(co.outputs['Object'], n1.inputs['Vector']); nt.links.new(co.outputs['Object'], n2.inputs['Vector'])
+    nt.links.new(co.outputs['Object'], mp.inputs['Vector']); nt.links.new(mp.outputs['Vector'], n3.inputs['Vector'])
+    cc = NN.new('ShaderNodeCombineColor'); nt.links.new(n1.outputs['Fac'], cc.inputs[0]); nt.links.new(n2.outputs['Fac'], cc.inputs[1]); nt.links.new(n3.outputs['Fac'], cc.inputs[2])
+    em = NN.new('ShaderNodeEmission'); nt.links.new(cc.outputs['Color'], em.inputs['Color']); nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
+    extra += [co, n1, n2, n3, mp, cc, em]
+sc.cycles.samples = 4
+bpy.ops.object.bake(type='EMIT', use_clear=True)
+_a = np.empty(SIZE * SIZE * 4, dtype=np.float32); img.pixels.foreach_get(_a); _a = _a.reshape(SIZE, SIZE, 4); nz1, nz2, nz3 = _a[:, :, 0].copy(), _a[:, :, 1].copy(), _a[:, :, 2].copy(); del _a
+_u = ao > 0.02   # covered texels only
+print('NOISE pct 50/90/98/99.5: n1 %s n2 %s n3 %s' % tuple(np.round(np.percentile(x[_u], [50, 90, 98, 99.5]), 3).tolist() for x in (nz1, nz2, nz3)))
 
 # ---- 3b. detail normal map on AtlasUV: machining lines, scratches, pitting and edge dings on metal; stippling and grain
 # on polymer; scuffs on brass. Procedural bump per material (by its vmMats key), baked to tangent space.
+PAINT = ('rocketTube', 'warhead', 'orange', 'decalY', 'decalW', 'ceramic')
 def detail_bump(mt):
     nt = mt.node_tree; N = nt.nodes; L = nt.links; made = []
     def node(kind, **kw):
@@ -108,11 +127,11 @@ def detail_bump(mt):
     def ridge(f, w):   # thin lines where the noise crosses 0.5
         return math('SUBTRACT', 1.0, math('MULTIPLY', math('ABSOLUTE', math('SUBTRACT', f, 0.5), None), 1.0 / w, True), True)
     key = mt.name.split('.')[0]
-    if key in ('gun', 'gunDark', 'brass', 'blade', 'bore'):
+    if key in ('gun', 'gunDark', 'brass', 'blade', 'bore', 'copper', 'chromeV'):
         scr = math('MAXIMUM', ridge(stretched(90.0, (0.3, 0.2, 0.7), (1, 60, 1)), 0.012), ridge(stretched(70.0, (0.1, 1.1, -0.4), (60, 1, 1)), 0.01))
         scr = math('MULTIPLY', scr, math('GREATER_THAN', stretched(18.0, (0, 0, 0), (1, 1, 1)), 0.52))   # in patches, not everywhere
         h = math('MULTIPLY', scr, -0.6)
-        if key != 'brass':
+        if key not in ('brass', 'copper', 'chromeV'):
             wv = node('ShaderNodeTexWave', wave_type='BANDS', bands_direction='Y', i_Scale=900.0, i_Distortion=1.5, i_Detail=1.0)
             L.new(co, wv.inputs['Vector']); h = math('ADD', h, math('MULTIPLY', wv.outputs['Fac'], 0.08))      # machining marks
             vo = node('ShaderNodeTexVoronoi', i_Scale=1800.0); L.new(co, vo.inputs['Vector'])
@@ -125,6 +144,14 @@ def detail_bump(mt):
         scuff = ridge(stretched(60.0, (0.4, 0.9, 0.2), (1, 30, 1)), 0.02)
         h = math('SUBTRACT', h, math('MULTIPLY', math('MULTIPLY', scuff, math('GREATER_THAN', stretched(12.0, (0, 0, 0), (1, 1, 1)), 0.55)), 0.7))
         strength, dist = 0.35, 0.0004
+    elif key in PAINT:   # orange-peel paint, a few scuffs through it
+        h = math('MULTIPLY', stretched(650.0, (0, 0, 0), (1, 1, 1), 3.0), 0.3)
+        scr = math('MULTIPLY', ridge(stretched(80.0, (0.3, 0.2, 0.7), (1, 50, 1)), 0.012), math('GREATER_THAN', stretched(14.0, (0, 0, 0), (1, 1, 1)), 0.58))
+        h = math('SUBTRACT', h, math('MULTIPLY', scr, 0.5)); strength, dist = 0.3, 0.0004
+    elif key == 'rubber':   # moulded rubber: fine pebbling, soft scuffs
+        vo = node('ShaderNodeTexVoronoi', i_Scale=1600.0); L.new(co, vo.inputs['Vector'])
+        h = math('ADD', math('MULTIPLY', vo.outputs['Distance'], 0.6), math('MULTIPLY', stretched(300.0, (0, 0, 0), (1, 1, 1), 4.0), 0.4))
+        strength, dist = 0.3, 0.0004
     else:
         h = math('MULTIPLY', stretched(500.0, (0, 0, 0), (1, 1, 1), 3.0), 0.3); strength, dist = 0.15, 0.0003
     bp = node('ShaderNodeBump', i_Strength=strength, i_Distance=dist); L.new(h, bp.inputs['Height'])
@@ -133,6 +160,7 @@ def detail_bump(mt):
 for mt in mats:
     nt = mt.node_tree; out, _, extra = saved[mt.name]
     bs, made = detail_bump(mt); extra += made; nt.links.new(bs.outputs['BSDF'], out.inputs['Surface'])
+sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'
 nimg = bpy.data.images.new('nrm', SIZE, SIZE, alpha=False, float_buffer=True); nimg.colorspace_settings.name = 'Non-Color'
 for mt in mats: saved[mt.name][2][1].image = nimg   # the bake target node
 sc.cycles.samples = 4
@@ -145,16 +173,22 @@ nflat = float(np.abs(a.reshape(-1, 4)[:, :2] - 0.5).mean())
 
 # ---- 4. pack the map: R = AO, G = roughness factor, B = metalness factor ----------------------------------------
 sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
+Q2 = float(np.percentile(nz2[ao > 0.02], 98.5))   # knocks: the top ~1.5% of the speck field
 wear = edge * sm(0.55, 0.9, ao)                          # convex edges (open, so AO stays high) get rubbed shiny
 cav = 1 - ao                                              # crevices: dust and dull
 R = np.clip(0.25 + 0.75 * ao, 0, 1)                      # keep some light in the deepest crevices
 G = np.clip(0.82 - 0.42 * wear + 0.18 * cav, 0.2, 1)
 Bm = np.clip(0.92 + 0.08 * wear, 0, 1)
-rgba = np.dstack([R, G, Bm, np.ones_like(R)]).astype(np.float32).ravel()
+# worn edges in blotches, knocks scattered in patches, fine scratch lines through the paint in other patches
+patch = sm(0.5, 0.6, nz1)
+chip = np.maximum.reduce([sm(0.36, 0.52, wear * (0.45 + 1.1 * nz1)), sm(Q2, Q2 + 0.025, nz2) * patch,
+                          sm(1 - 0.018 / 0.5 * 0.5, 1.0, 1 - np.abs(nz3 - 0.5) / 0.5) * sm(0.52, 0.6, nz1) * 0.85])
+A = 1 - chip
+rgba = np.dstack([R, G, Bm, A]).astype(np.float32).ravel()
 img.pixels.foreach_set(rgba); img.update()
-out8 = bpy.data.images.new('maps8', SIZE, SIZE, alpha=False); out8.pixels.foreach_set(rgba)
+out8 = bpy.data.images.new('maps8', SIZE, SIZE, alpha=True); out8.pixels.foreach_set(rgba)
 out8.filepath_raw = os.path.join(OUT, GID + '_maps.webp'); out8.file_format = 'WEBP'
-sc.render.image_settings.file_format = 'WEBP'; sc.render.image_settings.quality = 92; sc.render.image_settings.color_mode = 'RGB'
+sc.render.image_settings.file_format = 'WEBP'; sc.render.image_settings.quality = 92; sc.render.image_settings.color_mode = 'RGBA'
 out8.save_render(out8.filepath_raw, scene=sc)
 
 # ---- 5. strip the bake nodes, restore each surface, export ------------------------------------------------------
@@ -168,4 +202,4 @@ bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, GID + '.glb'), export_forma
                           export_apply=False, export_animations=False)
 print('UPGRADED', GID, 'faces', stats, 'map', SIZE, 'glb KB', os.path.getsize(os.path.join(OUT, GID + '.glb')) // 1024,
       'map KB', os.path.getsize(os.path.join(OUT, GID + '_maps.webp')) // 1024,
-      'AO mean %.2f edge mean %.3f wear px %.3f nrm dev %.4f' % (ao.mean(), edge.mean(), (wear > 0.3).mean(), nflat))
+      'AO mean %.2f edge mean %.3f wear px %.3f chip px %.3f nrm dev %.4f' % (ao.mean(), edge.mean(), (wear > 0.3).mean(), (chip > 0.5).mean(), nflat))

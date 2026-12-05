@@ -125,7 +125,13 @@ function vmMats() {
     blade: new THREE.MeshStandardMaterial({ color: '#9a9a9a', roughness: 0.25, metalness: 0.95, envMapIntensity: 0.6 }),
     brass: new THREE.MeshStandardMaterial({ color: '#b8893a', roughness: 0.3, metalness: 0.9 }),
     shell: new THREE.MeshStandardMaterial({ color: '#8a1e18', roughness: 0.5 }),
+    // the Blender-modelled weapons (tools/blender/model_weapons.py): moulded rubber and stencil paint
+    rubber: new THREE.MeshStandardMaterial({ color: '#1b1a19', roughness: 0.86, metalness: 0 }),
+    decalY: new THREE.MeshStandardMaterial({ color: '#c9a227', roughness: 0.6, metalness: 0 }),
+    decalW: new THREE.MeshStandardMaterial({ color: '#d6d0be', roughness: 0.62, metalness: 0 }),
   };
+  // painted finishes chip to bare metal where the baked map's alpha says so (gunMat)
+  VM.rocketTube.userData.bare = '#5f5e59'; VM.warhead.userData.bare = '#64625c'; VM.orange.userData.bare = '#6a6864';
   // fine surface detail (tiling normal maps on the box-projected UVs): brushed metal, polymer stippling, grain
   const dn = gunDetailNormals();
   VM.gun.normalMap = dn.brushed; VM.gun.normalScale.set(0.35, 0.35);
@@ -261,6 +267,13 @@ function buildGrenade(m) {
 export function grenadeMesh() { const g = buildGrenade(vmMats()); g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return g; }
 export function rocketMesh() {
   const m = vmMats(); const g = new THREE.Group();
+  const w = GLB.rl?.getObjectByName('warhead');
+  if (w) { // the launcher's modelled warhead on a motor tube with flip-out fins
+    const h = useMats(w.clone(), m, 'rl'); h.position.set(0, 0, -0.26); g.add(h);   // the warhead's base (0.08 behind its pivot) seats on the motor's front end
+    P(g, cy(0.04, 0.04, 0.42, 16), m.warhead, 0, 0, 0.0, Math.PI / 2); P(g, cy(0.03, 0.036, 0.06, 16), m.gunDark, 0, 0, 0.24, Math.PI / 2);
+    for (let i = 0; i < 4; i++) P(g, rb(0.003, 0.07, 0.11, 0.001), m.gunDark, Math.cos(i * Math.PI / 2 + Math.PI / 4) * 0.06, Math.sin(i * Math.PI / 2 + Math.PI / 4) * 0.06, 0.2, 0, 0, i * Math.PI / 2 + Math.PI / 4 + Math.PI / 2);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return g;
+  }
   P(g, cy(0.045, 0.045, 0.5, 12), m.warhead, 0, 0, 0, Math.PI / 2); P(g, new THREE.ConeGeometry(0.045, 0.18, 12), m.warhead, 0, 0, -0.34, -Math.PI / 2);
   for (let i = 0; i < 4; i++) P(g, rb(0.003, 0.08, 0.1, 0.001), m.gunDark, 0, 0, 0.22, 0, 0, i * Math.PI / 2).position.set(Math.cos(i * Math.PI / 2) * 0.05, Math.sin(i * Math.PI / 2) * 0.05, 0.22);
   return g;
@@ -360,6 +373,7 @@ function buildTide(m) {
 function buildRay(m) {
   const g = new THREE.Group();
   const ceramic = m.ceramic || (m.ceramic = new THREE.MeshStandardMaterial({ color: '#dfe3e0', roughness: 0.28, metalness: 0.15, envMapIntensity: 0.8 }));
+  ceramic.userData.bare = '#55585b';   // knocks in the modelled shell show the dark composite under the glaze
   const chrome = m.chromeV || (m.chromeV = new THREE.MeshStandardMaterial({ color: '#d0d4d8', roughness: 0.12, metalness: 1, envMapIntensity: 0.9 }));
   const energy = m.rayGlow || (m.rayGlow = new THREE.MeshStandardMaterial({ color: '#0a1a2c', emissive: '#4ab8ff', emissiveIntensity: 1.6 }));
   const cell = m.rayCell || (m.rayCell = new THREE.MeshStandardMaterial({ color: '#2a5a8a', emissive: '#4ab8ff', emissiveIntensity: 0.9, transparent: true, opacity: 0.7, roughness: 0.05 }));
@@ -562,7 +576,7 @@ const BUILDERS = { hornet: buildPistol, fish: buildFish, revolver: buildRevolver
 // and get swapped for the shared materials (so the upgrade camo swap keeps working). Missing files -> procedural gun.
 // ---------------------------------------------------------------------------
 const GLB = {};
-const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms', 'fish'];
+const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms', 'fish', 'rl', 'fifty', 'tide', 'ray'];
 export async function preloadWeapons(vm, quality = 'high') {
   const L = (await import('./gltf.js')).gltfLoader();   // meshopt + KTX2 aware
   const T = new THREE.TextureLoader();
@@ -580,11 +594,28 @@ const GUNMAPS = {}, GUNMATS = {}, GUNNRM = {};
 // the shared material, or (when the gun has a baked map and the mesh carries its UVs) that gun's copy of it with the map
 function gunMat(id, base, mesh) {
   const map = GUNMAPS[id]; if (!map || !mesh.geometry.attributes.uv1 || base.transparent) return base;
-  const k = id + ':' + base.userData.key; if (GUNMATS[k]) return GUNMATS[k];
+  const k = id + ':' + (base.userData.key || base.uuid); if (GUNMATS[k]) return GUNMATS[k];   // builder-made materials (copper, ceramic...) carry no key
   const c = base.clone(); c.aoMap = map; c.aoMapIntensity = 1; c.roughnessMap = map; c.metalnessMap = map;
   c.roughness = Math.min(1, base.roughness / 0.85);   // the map's G averages ~0.85: keep the overall finish where it was
   if (GUNNRM[id]) { c.normalMap = GUNNRM[id]; c.normalScale.set(1.8, -1.8); }   // x1.8: reads at arm's length; y flipped: glTF-style UVs with derivative tangents (as GLTFLoader does)
+  if (base.userData.bare) paintChips(c, base.userData.bare);
   return (GUNMATS[k] = c);
+}
+// painted parts: where the map's alpha drops (worn edges, stray knocks; baked by upgrade_guns.py) the paint is gone and
+// the bare metal shows: its colour, metallic and a little glossier
+function paintChips(c, bare) {
+  const u = { value: new THREE.Color(bare) };
+  c.onBeforeCompile = (sh) => {
+    sh.uniforms.uBare = u;
+    sh.fragmentShader = 'uniform vec3 uBare;\n' + sh.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      #ifdef USE_METALNESSMAP
+        float paintChip = 1.0 - texelMetalness.a;
+        diffuseColor.rgb = mix( diffuseColor.rgb, uBare, paintChip );
+        metalnessFactor = mix( metalnessFactor, 0.9, paintChip );
+        roughnessFactor = mix( roughnessFactor, 0.34, paintChip );
+      #endif`);
+  };
+  c.customProgramCacheKey = () => 'paintChip1';
 }
 function useMats(o, m, id) { o.traverse((c) => { if (c.isMesh && m[c.material.name]) c.material = gunMat(id, m[c.material.name], c); }); return o; }
 // Hornet: the modelled sidearm turned machine pistol: a long magazine with a yellow band, a ported compensator past the
@@ -608,6 +639,12 @@ function gunModel(id, m) {
   const keep = []; g.traverse((o) => { if (o.isMesh && (o.material === m.lens || o.material === m.dot)) keep.push(o); });
   for (const o of keep) { o.matrixWorld.decompose(o.position, o.quaternion, o.scale); out.add(o); }
   out.userData = { ...g.userData, mag: out.getObjectByName('mag') ?? undefined, pump: out.getObjectByName('pump') ?? undefined };
+  // modelled moving / glowing parts take over from the procedural ones (the glows: their first mesh, whose material pulses)
+  for (const k of ['warhead', 'core', 'glow', 'spud']) {
+    const n = out.getObjectByName(k); if (!n) continue;
+    let mesh = null; if (k === 'core' || k === 'glow') n.traverse((c) => { if (!mesh && c.isMesh) mesh = c; });
+    out.userData[k] = mesh || n;
+  }
   return out;
 }
 export function worldWeaponModel(id) { const g = gunModel(id, vmMats()); g.scale.setScalar(1.5); g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return g; }
