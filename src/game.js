@@ -25,7 +25,7 @@ const GRADE = {
 };
 import { World, FOG_COLOR } from './world.js';
 import { FX } from './fx.js';
-import { Viewmodel, WEAPONS, CHARGES, grenadeMesh, rocketMesh, potatoGeo, potatoMat, preloadWeapons } from './weapons.js';
+import { Viewmodel, WEAPONS, CHARGES, grenadeMesh, rocketMesh, sirenMesh, potatoGeo, potatoMat, preloadWeapons } from './weapons.js';
 import { Input, normalizePad, BIND, BIND_LABELS, setBind, resetBinds, keyName } from './input.js';
 import { HUD } from './hud.js';
 import { Player, PLAYER_DAMAGE_MULT } from './player.js';
@@ -587,6 +587,7 @@ export class Game {
     if (this.net && !this.net.isHost && owner === this.player && type === 'siren') cosmetic = true;   // the host runs our Siren Can: its zombies live there
     let mesh;
     if (type === 'grenade') mesh = grenadeMesh();
+    else if (type === 'siren' && (mesh = sirenMesh())) { /* the modelled can (weapons.js) */ }
     else if (type === 'siren') { // tin can with a wind-up siren horn and a red beacon light
       mesh = new THREE.Group(); const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 12), new THREE.MeshStandardMaterial({ color: '#9aa0a4', metalness: 0.8, roughness: 0.35 })); mesh.add(tin);
       const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.1, 10, 1, true), new THREE.MeshStandardMaterial({ color: '#c8a020', metalness: 0.6, roughness: 0.4, side: THREE.DoubleSide })); horn.position.y = 0.12; mesh.add(horn);

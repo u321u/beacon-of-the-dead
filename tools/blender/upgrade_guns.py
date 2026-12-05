@@ -104,7 +104,7 @@ print('NOISE pct 50/90/98/99.5: n1 %s n2 %s n3 %s' % tuple(np.round(np.percentil
 
 # ---- 3b. detail normal map on AtlasUV: machining lines, scratches, pitting and edge dings on metal; stippling and grain
 # on polymer; scuffs on brass. Procedural bump per material (by its vmMats key), baked to tangent space.
-PAINT = ('rocketTube', 'warhead', 'orange', 'decalY', 'decalW', 'ceramic')
+PAINT = ('rocketTube', 'warhead', 'orange', 'decalY', 'decalW', 'ceramic', 'hornetBand', 'pvc', 'hornM')
 def detail_bump(mt):
     nt = mt.node_tree; N = nt.nodes; L = nt.links; made = []
     def node(kind, **kw):
@@ -127,7 +127,7 @@ def detail_bump(mt):
     def ridge(f, w):   # thin lines where the noise crosses 0.5
         return math('SUBTRACT', 1.0, math('MULTIPLY', math('ABSOLUTE', math('SUBTRACT', f, 0.5), None), 1.0 / w, True), True)
     key = mt.name.split('.')[0]
-    if key in ('gun', 'gunDark', 'brass', 'blade', 'bore', 'copper', 'chromeV'):
+    if key in ('gun', 'gunDark', 'brass', 'blade', 'bore', 'copper', 'chromeV', 'tin'):
         scr = math('MAXIMUM', ridge(stretched(90.0, (0.3, 0.2, 0.7), (1, 60, 1)), 0.012), ridge(stretched(70.0, (0.1, 1.1, -0.4), (60, 1, 1)), 0.01))
         scr = math('MULTIPLY', scr, math('GREATER_THAN', stretched(18.0, (0, 0, 0), (1, 1, 1)), 0.52))   # in patches, not everywhere
         h = math('MULTIPLY', scr, -0.6)
@@ -148,6 +148,14 @@ def detail_bump(mt):
         h = math('MULTIPLY', stretched(650.0, (0, 0, 0), (1, 1, 1), 3.0), 0.3)
         scr = math('MULTIPLY', ridge(stretched(80.0, (0.3, 0.2, 0.7), (1, 50, 1)), 0.012), math('GREATER_THAN', stretched(14.0, (0, 0, 0), (1, 1, 1)), 0.58))
         h = math('SUBTRACT', h, math('MULTIPLY', scr, 0.5)); strength, dist = 0.3, 0.0004
+    elif key in ('spudSkin', 'potato'):   # potato skin: netted russet cells, lumps
+        vo = node('ShaderNodeTexVoronoi', i_Scale=260.0); L.new(co, vo.inputs['Vector'])
+        h = math('ADD', math('MULTIPLY', vo.outputs['Distance'], 0.7), math('MULTIPLY', stretched(60.0, (0, 0, 0), (1, 1, 1), 4.0), 0.6))
+        strength, dist = 0.7, 0.0012
+    elif key == 'tape':   # duct tape: a woven scrim under the film
+        wa = node('ShaderNodeTexWave', wave_type='BANDS', bands_direction='X', i_Scale=1400.0); wb = node('ShaderNodeTexWave', wave_type='BANDS', bands_direction='Z', i_Scale=1400.0)
+        L.new(co, wa.inputs['Vector']); L.new(co, wb.inputs['Vector']); h = math('MULTIPLY', math('ADD', wa.outputs['Fac'], wb.outputs['Fac']), 0.25)
+        strength, dist = 0.25, 0.0003
     elif key == 'rubber':   # moulded rubber: fine pebbling, soft scuffs
         vo = node('ShaderNodeTexVoronoi', i_Scale=1600.0); L.new(co, vo.inputs['Vector'])
         h = math('ADD', math('MULTIPLY', vo.outputs['Distance'], 0.6), math('MULTIPLY', stretched(300.0, (0, 0, 0), (1, 1, 1), 4.0), 0.4))

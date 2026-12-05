@@ -264,7 +264,15 @@ function buildGrenade(m) {
   const g = new THREE.Group(); P(g, new THREE.SphereGeometry(0.035, 14, 10), m.rocketTube, 0, 0, 0); P(g, cy(0.012, 0.014, 0.03, 8), m.gunDark, 0, 0.04, 0); P(g, rb(0.01, 0.05, 0.012, 0.002), m.gunDark, 0.014, 0.03, 0, 0, 0, -0.2);
   P(g, new THREE.TorusGeometry(0.01, 0.002, 6, 12), m.gun, -0.016, 0.052, 0); return g;
 }
-export function grenadeMesh() { const g = buildGrenade(vmMats()); g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return g; }
+export function grenadeMesh() { const g = GLB.nade ? useMats(GLB.nade.clone(), vmMats(), 'nade') : buildGrenade(vmMats()); g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return g; }
+// one thrown Siren Can (the modelled can, scaled to the throw size), or null when the model is missing
+export function sirenMesh() {
+  if (!GLB.siren) return null; const m = vmMats(); if (!m.tin) buildSirenCans(m);
+  const g = useMats(GLB.siren.clone(), m, 'siren'); g.scale.setScalar(1.55);
+  const lamp = g.getObjectByName('lamp'); let mesh = null; lamp?.traverse((o) => { if (!mesh && o.isMesh) mesh = o; });
+  if (mesh) { mesh.material = mesh.material.clone(); g.userData.lamp = mesh; }   // its own material: each can blinks on its own
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return g;
+}
 export function rocketMesh() {
   const m = vmMats(); const g = new THREE.Group();
   const w = GLB.rl?.getObjectByName('warhead');
@@ -576,7 +584,7 @@ const BUILDERS = { hornet: buildPistol, fish: buildFish, revolver: buildRevolver
 // and get swapped for the shared materials (so the upgrade camo swap keeps working). Missing files -> procedural gun.
 // ---------------------------------------------------------------------------
 const GLB = {};
-const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms', 'fish', 'rl', 'fifty', 'tide', 'ray'];
+const MODELLED = ['pistol', 'smg', 'ar', 'sg', 'lmg', 'revolver', 'dmr', 'coach', 'arms', 'fish', 'rl', 'fifty', 'tide', 'ray', 'hornet', 'spud', 'siren', 'knife', 'nade'];
 export async function preloadWeapons(vm, quality = 'high') {
   const L = (await import('./gltf.js')).gltfLoader();   // meshopt + KTX2 aware
   const T = new THREE.TextureLoader();
@@ -623,6 +631,10 @@ function useMats(o, m, id) { o.traverse((c) => { if (c.isMesh && m[c.material.na
 function hornetModel(m) {
   const g = GLB.pistol ? useMats(GLB.pistol.clone(), m, 'pistol') : bakeGun(buildPistol(m)); const ref = buildPistol(m);
   const band = m.hornetBand || (m.hornetBand = new THREE.MeshStandardMaterial({ color: '#e8b818', roughness: 0.45, metalness: 0.2 }));
+  if (GLB.hornet) { // modelled add-ons (tools/blender/model_weapons.py): extended mag, ported compensator, selector
+    g.add(useMats(GLB.hornet.clone(), m, 'hornet'));
+    g.userData = { ...ref.userData, muzzle: new THREE.Vector3(0, 0.002, -0.235) }; g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); return g;
+  }
   const mag = new THREE.Group(); mag.position.set(0, -0.118, 0.032); mag.rotation.x = 0.26; g.add(mag);
   P(mag, rb(0.025, 0.07, 0.03, 0.003), m.polymer || m.gunDark, 0, -0.03, 0); P(mag, rb(0.0255, 0.012, 0.031, 0.002), band, 0, -0.02, 0); P(mag, rb(0.03, 0.009, 0.036, 0.003), m.gunDark, 0, -0.068, 0.001);
   const comp = new THREE.Group(); comp.position.set(0, 0.002, -0.214); g.add(comp);
@@ -633,6 +645,11 @@ function hornetModel(m) {
 }
 function gunModel(id, m) {
   if (id === 'hornet') return hornetModel(m);
+  if (id === 'siren' && GLB.siren) { // the crate shows three modelled cans
+    const g = buildSirenCans(m); g.clear();
+    for (const [x, z, r] of [[-0.09, 0, 0.4], [0.09, 0, -0.7], [0, 0.1, 2.2]]) { const c = useMats(GLB.siren.clone(), m, 'siren'); c.position.set(x, 0, z); c.rotation.y = r; g.add(c); }
+    return g;
+  }
   const g = BUILDERS[id](m); if (!GLB[id]) return bakeGun(g);
   const out = useMats(GLB[id].clone(), m, id); g.updateMatrixWorld(true);
   // the see-through optic glass and reticle stay procedural (transparent, on the exact sight axis)
@@ -730,6 +747,10 @@ export class Viewmodel {
     const m = vmMats();
     for (const o of [...Object.values(this.models || {}), this.rArm, this.lArm, this.freeArm]) o?.removeFromParent();
     this.models = {}; for (const k in BUILDERS) { this.models[k] = gunModel(k, m); this.models[k].visible = false; this.weaponPivot.add(this.models[k]); }
+    // modelled knife and grenade replace the procedural ones in the free hand (melee / throw poses move them as before)
+    for (const [k, id] of [['knife', 'knife'], ['nade', 'nade']]) if (GLB[id] && !this[k].userData.modelled) {
+      const o = useMats(GLB[id].clone(), m, id); o.userData.modelled = true; o.visible = false; this[k].removeFromParent(); this[k] = o; this.lHandFree.add(o);
+    }
     const fish = this.models.fish; if (fish) { fish.rotation.set(0.1, 1.3, 0.22); fish.position.set(0.0, -0.028, -0.02); fish.scale.setScalar(0.55); }   // held by the tail, sideways: Steve looks at you
     this.rArm = arm(m, false); this.lArm = arm(m, true); this.weaponPivot.add(this.rArm, this.lArm);
     this.freeArm = arm(m, true); this.freeArm.visible = false; this.lHandFree.add(this.freeArm); showPose(this.freeArm, 'free');

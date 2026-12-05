@@ -37,6 +37,10 @@ SPEC = {   # key: (sRGB hex, roughness, metalness[, emission hex, strength])
     'copper': ('#b06a3a', 0.35, 0.9), 'tideGlow': ('#0a2a30', 0.3, 0.0, '#4ff0ff', 1.2),
     'ceramic': ('#dfe3e0', 0.28, 0.15), 'chromeV': ('#d0d4d8', 0.12, 1.0), 'rayGlow': ('#0a1a2c', 0.4, 0.0, '#4ab8ff', 1.6),
     'rayCell': ('#2a5a8a', 0.05, 0.0, '#4ab8ff', 0.9), 'rayBloom': ('#4ab8ff', 0.5, 0.0, '#4ab8ff', 1.0),
+    'hornetBand': ('#e8b818', 0.45, 0.2), 'tin': ('#9aa0a4', 0.35, 0.8), 'hornM': ('#c8a020', 0.4, 0.6),
+    'sirenLamp': ('#330000', 0.3, 0.0, '#ff2a1a', 3.0), 'tape': ('#5a6a72', 0.8, 0.2), 'pvc': ('#d8d4c8', 0.55, 0.05),
+    'sparkGlow': ('#2a1a08', 0.5, 0.0, '#ffb04a', 1.4), 'spudSkin': ('#6e5232', 0.95, 0.0), 'spudFlesh': ('#efe0a0', 0.7, 0.0),
+    'spudEye': ('#4a3018', 1.0, 0.0), 'spudSprout': ('#d8e0b0', 0.6, 0.0), 'potato': ('#a8804a', 0.9, 0.0),
 }
 MATS = {}
 def M(key):
@@ -158,6 +162,26 @@ def rivet(pos, d, mat, r=0.0025, anim=''):
 def disc(ro, ri, t, pos, d, mat, seg=40, anim=''):
     """flat washer / flange: outer ro, hole ri, thickness t, centred at pos, facing d"""
     o = lathe([(ri, -t / 2), (ro, -t / 2), (ro, t / 2), (ri, t / 2)], (0, 0, 0), M(mat), seg, 'Z', anim=anim, loop=True); return xf(o, aim(d), pos)
+def group_xf(n0, c0, rot, pos):
+    """move every part (and cutter) made since PARTS[n0] / CUTTERS[c0] by rot then pos (build a sub-assembly locally)"""
+    for o in K.PARTS[n0:] + K.CUTTERS[c0:]: xf(o, rot, pos)
+def lumpy(axes, pos, mat, sub=4, amp=0.07, seed=0.0, anim=''):
+    """potato: an icosphere stretched to the semi-axes, with lumps"""
+    from mathutils import noise
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    for v in bm.verts:
+        d = v.co.normalized(); q = d * 2.3 + Vector((seed, seed * 0.7, seed * 1.3))
+        n = 1 + amp * noise.noise(q) + amp * 0.45 * noise.noise(q * 2.6) + amp * 0.15 * noise.noise(q * 7.0)
+        v.co = Vector((d.x * axes[0], d.y * axes[1], d.z * axes[2])) * n
+    for f in bm.faces: f.smooth = True
+    return K._fin(bm, M(mat), 0, 0, pos, None, anim)
+def surf(o, p, toward):
+    """point on part o's surface nearest the ray from `toward` through p (for eyes, sprouts)"""
+    best, bd = None, 1e9
+    for v in o.data.vertices:
+        d = (v.co - Vector(p)).length
+        if d < bd: best, bd = v, d
+    return Vector(best.co), Vector(best.co - Vector(toward)).normalized()
 def hexhead(pos, d, mat, r=0.0035, h=0.0025, anim=''):
     """hex bolt head standing on a surface, its axis along d"""
     o = cyl(r, h, (0, 0, h / 2), M(mat), 6, 'Z', bev=0.0005, segs=1, anim=anim); return xf(o, aim(d), pos)
@@ -516,7 +540,173 @@ def ray():
     B(0.006, 0.016, 0.006, (0, SH - 0.015, -0.005), 'chromeV', 0.002)
     torus(0.008, 0.0012, (0, SH, -0.005), M('rayGlow'), 'Z', 32, 8)
 
-BUILD = {'rl': rl, 'fifty': fifty, 'tide': tide, 'ray': ray}
+def hornet():
+    """Hornet add-ons for the modelled sidearm (the game puts them on pistol.glb): an extended magazine with witness
+    holes onto brass and a yellow band, a ported compensator past the muzzle, and the fire-selector switch."""
+    n0, c0 = len(K.PARTS), len(K.CUTTERS)                   # magazine, built in its own frame (pivot, tilted 0.26)
+    body = B(0.025, 0.07, 0.03, (0, -0.03, 0), 'polymer', 0.003, 2)
+    cs = [cyl(0.0019, 0.008, (0, 0, 0), M('polymer'), 12, 'X') for _ in range(3)]
+    for c, y in zip(cs, (-0.034, -0.045, -0.056)): xf(c, None, (-0.0125, y, 0.006))
+    cs += [B(0.03, 0.0016, 0.032, (0, y, 0), 'polymer') for y in (-0.006, -0.01)]
+    cut_all(body, cs)
+    B(0.019, 0.066, 0.02, (0, -0.032, 0.003), 'brass', 0.002)
+    B(0.0258, 0.012, 0.0305, (0, -0.02, 0), 'hornetBand', 0.001)
+    label('HORNET', (-0.0131, -0.02, 0.0), 0.0052, 'gunDark', (0, 0, 1), (0, 1, 0))
+    B(0.03, 0.009, 0.036, (0, -0.068, 0.001), 'gunDark', 0.003, 2)
+    B(0.03, 0.006, 0.006, (0, -0.0655, -0.019), 'gunDark', 0.002)
+    for z in (-0.008, 0.01): screwhead((0, -0.0726, z), (0, -1, 0), 'gun', 0.0018)
+    group_xf(n0, c0, rotx(0.26), (0, -0.118, 0.032))
+    n0, c0 = len(K.PARTS), len(K.CUTTERS)                   # compensator, its own frame
+    cp = front([(-0.015, -0.011), (-0.011, -0.014), (0.011, -0.014), (0.015, -0.011), (0.015, 0.01), (0.011, 0.014), (-0.011, 0.014), (-0.015, 0.01)], 0.034, 0, 'gunDark', 0.002, 2)
+    c = cyl(0.0045, 0.05, (0, 0, 0), M('gunDark'), 20, 'Z')
+    cs = [c] + [B(0.012, 0.012, 0.006, (0, 0.012, z), 'gunDark') for z in (-0.008, 0.004)] + [B(0.04, 0.005, 0.0035, (0, 0.002, z), 'gunDark') for z in (-0.012, -0.003, 0.006)]
+    cut_all(cp, cs)
+    B(0.0305, 0.006, 0.026, (0, -0.0105, 0.002), 'hornetBand', 0.001)
+    for s2 in (-1, 1): screwhead((s2 * 0.0151, -0.004, 0.011), (s2, 0, 0), 'gun', 0.0016)
+    group_xf(n0, c0, None, (0, 0.002, -0.214))
+    B(0.004, 0.006, 0.014, (0.0155, 0.012, 0.012), 'hornetBand', 0.001, rot=rotx(-0.3))   # selector
+    cyl(0.0036, 0.002, (0, 0, 0), M('gun'), 16, 'X'); xf(last(), None, (0.0146, 0.012, 0.012))
+    label('A', (0.0146, 0.0175, 0.019), 0.003, 'decalW', (0, 0, -1), (0, 1, 0))
+
+def spud():
+    """Spudbuster: a giant spud hollowed into a cannon. Lumpy skin with eyes and sprouts (one is the front sight), a
+    peeled lip round a PVC barrel with a coupling, hose clamp, wrinkled duct tape, a PVC cleanout cap at the breech,
+    a coat-hanger rear sight, a BBQ igniter trigger wired to a spark gap (node 'glow'), a spud loaded (node 'spud')."""
+    SH = 0.15
+    body = lumpy((0.112, 0.093, 0.272), (0, 0.015, -0.25), 'spudSkin', 4, 0.07, 0.0)
+    lumpy((0.07, 0.066, 0.095), (0.016, -0.03, -0.06), 'spudSkin', 3, 0.09, 3.1)
+    eyes = [(0.11, 0.04, -0.2), (-0.11, 0.0, -0.32), (0.08, 0.08, -0.4), (-0.07, 0.09, -0.12), (0.1, -0.06, -0.1), (-0.1, -0.06, -0.42), (0.02, 0.105, -0.28), (-0.04, -0.07, -0.25), (0.06, 0.06, -0.06)]
+    ctr = Vector((0, 0.015, -0.25))
+    for p in eyes:
+        q, n = surf(body, p, ctr)
+        o = sphere(0.009, (0, 0, 0), M('spudEye'), 12, 6, scale=(1, 1, 0.35)); xf(o, aim(n), q - n * 0.0015)
+    for p, bend in (((-0.07, 0.1, -0.12), (-0.3, 0.4)), ((0.11, 0.05, -0.2), (0.6, 0.2)), ((0.08, 0.08, -0.4), (0.2, -0.5))):
+        q, n = surf(body, p, ctr); t = Vector((bend[0], 0, bend[1]))
+        tube([q - n * 0.002, q + n * 0.02, q + n * 0.038 + t * 0.012, q + n * 0.05 + t * 0.03], 0.0032, M('spudSprout'), res=8, ring=8)
+        sphere(0.0045, q + n * 0.05 + t * 0.03, M('spudSprout'), 10, 6)
+    q, n = surf(body, (0, 0.11, -0.46), ctr)                # the front sight: a sprout standing straight up
+    tube([q - Vector((0, 0.004, 0)), Vector((0, (q.y + SH) / 2, -0.46)), Vector((0, SH - 0.004, -0.46))], 0.0034, M('spudSprout'), res=6, ring=8)
+    sphere(0.0048, (0, SH - 0.002, -0.46), M('spudSprout'), 10, 6)
+    # peeled lip, PVC barrel, coupling, hose clamp, tape
+    ring([(0.024, -0.5), (0.046, -0.497), (0.06, -0.485), (0.064, -0.47), (0.024, -0.47)], 0, 0.02, 'spudFlesh', 40)
+    pipe = ring([(0.0245, -0.45), (0.0245, -0.66)], 0, 0.02, 'pvc', 40, cap=False)
+    bore(0.0212, -0.45, -0.66, 0, 0.02)
+    ring([(0.0212, -0.66), (0.0245, -0.66)], 0, 0.02, 'pvc', 40, cap=False, inward=False)
+    ring([(0.0212, -0.66), (0.0245, -0.66)], 0, 0.02, 'pvc', 40, cap=False, inward=True)
+    ring([(0.0245, -0.596), (0.0282, -0.594), (0.0282, -0.632), (0.0245, -0.634)], 0, 0.02, 'pvc', 40, cap=False)
+    label('SCH 40 PVC  1-1/2"  NSF', (-0.0245, 0.02, -0.545), 0.0042, 'rubber', (0, 0, 1), (0, 1, 0), pipe)
+    ring([(0.0245, -0.574), (0.0256, -0.573), (0.0256, -0.565), (0.0245, -0.564)], 0, 0.02, 'gun', 40, cap=False)
+    B(0.007, 0.006, 0.012, (0.027, 0.02, -0.569), 'gun', 0.001); spin([(0.0022, 0), (0.0022, 0.012)], (0.03, 0.02, -0.576), (0, 0, 1), 'gun', 6)
+    from mathutils import noise
+    for z0, z1, r in ((-0.512, -0.538, 0.026), (0.008, 0.03, 0.034)):
+        t = ring([(r, z0), (r + 0.0012, z0 + 0.002), (r + 0.0012, z1 - 0.002), (r, z1)], 0, 0.02 if z0 < 0 else -0.012, 'tape', 48, cap=False)
+        for v in t.data.vertices:
+            k = 1 + 0.06 * noise.noise(Vector((v.co.x * 90, v.co.y * 90, v.co.z * 40)))
+            cy0 = 0.02 if z0 < 0 else -0.012; v.co.x *= k; v.co.y = cy0 + (v.co.y - cy0) * k
+    side([(-0.53, 0.02 - 0.027), (-0.522, 0.02 - 0.027), (-0.516, -0.03), (-0.524, -0.034)], 0.012, 0.004, 'tape', 0.0005, 1)
+    # breech: PVC cleanout cap with a square nub
+    ring([(0.0, -0.02), (0.033, -0.02), (0.034, 0.03), (0.032, 0.04), (0.026, 0.046), (0.0, 0.047)], 0, -0.012, 'pvc', 40)
+    B(0.018, 0.018, 0.008, (0, -0.012, 0.05), 'pvc', 0.002)
+    # coat-hanger rear sight taped to the cap
+    tube([(0.012, -0.012, 0.03), (0.012, 0.04, 0.034), (0.012, 0.12, 0.05), (0.008, SH + 0.006, 0.06), (0.003, SH - 0.004, 0.06), (-0.003, SH - 0.004, 0.06), (-0.008, SH + 0.006, 0.06), (-0.012, 0.12, 0.05), (-0.012, 0.04, 0.034), (-0.012, -0.012, 0.03)], 0.0016, M('gun'), smooth=False, ring=8)
+    ring([(0.0345, 0.024), (0.0355, 0.025), (0.0355, 0.036), (0.0345, 0.037)], 0, -0.012, 'tape', 40, cap=False)
+    # mount plate screwed into the spud, grip, BBQ igniter as the trigger, wires to a spark gap
+    B(0.032, 0.008, 0.09, (0, -0.074, 0.03), 'gunDark', 0.002)
+    for z in (-0.006, 0.066): screwhead((0, -0.0782, z), (0, -1, 0), 'gun', 0.0028)
+    grip = [(0.022, -0.078), (0.082, -0.076), (0.088, -0.094), (0.098, -0.13), (0.108, -0.168), (0.11, -0.18), (0.102, -0.188),
+            (0.072, -0.19), (0.066, -0.182), (0.062, -0.17), (0.054, -0.162), (0.052, -0.153), (0.048, -0.145), (0.044, -0.13),
+            (0.041, -0.121), (0.036, -0.11), (0.03, -0.095)]
+    side(grip, 0.031, 0, 'polymer', 0.006, 3)
+    spin([(0.0115, 0), (0.0115, 0.034), (0.009, 0.038), (0.0, 0.038)], (0, -0.096, -0.03), (0, 0, 1), 'orange', 24)
+    spin([(0.0075, 0), (0.0075, 0.012), (0.006, 0.014), (0.0, 0.014)], (0, -0.096, 0.006), (0, 0, 1), 'rubber', 20)
+    B(0.012, 0.018, 0.01, (0, -0.084, -0.012), 'gunDark', 0.002)
+    for mk, dx in (('orange', 0.004), ('rubber', -0.004)):
+        tube([(dx, -0.1, -0.03), (0.01 + dx, -0.108, -0.045), (0.024 + dx, -0.094, -0.035), (0.028 + dx * 0.5, -0.078, -0.012), (0.03 + dx * 0.4, -0.07, 0.0)], 0.0018, M(mk), res=10, ring=8)
+    for z in (-0.006, 0.006): hexhead((0.03, -0.068, z), (0.3, -1, 0), 'brass', 0.0024, 0.003)
+    PIVOTS['glow'] = (0.03, -0.075, 0.0)
+    sphere(0.0045, (0.031, -0.074, 0.0), M('sparkGlow'), 12, 8, anim='glow')
+    # a spud loaded in the muzzle
+    PIVOTS['spud'] = (0, 0.02, -0.64)
+    lumpy((0.05, 0.036, 0.038), (0, 0.02, -0.64), 'potato', 3, 0.08, 7.7, anim='spud')
+
+def siren():
+    """Siren Can: a ribbed tin can with rolled rims and a paper label, a wind-up key, a brass horn with a grille, a red
+    beacon lamp (node 'lamp') in a wire cage taped to the side. The crate shows three; the throw uses one."""
+    def vring(prof, mat, seg=40, cap=True, x=0.0, z=0.0, inward=False):
+        o = spin(prof, (x, 0, z), (0, 1, 0), mat, seg, cap=cap)
+        if inward:
+            p = o.data.polygons[0]; c = Vector(p.center)
+            if p.normal.dot(Vector((c.x - x, 0, c.z - z))) > 0: o.data.flip_normals()
+        return o
+    prof = [(0.0, -0.055), (0.043, -0.055)]
+    for y in (-0.03, -0.0, 0.03): prof += [(0.045, y - 0.012), (0.0438, y - 0.006), (0.045, y)]
+    prof += [(0.045, 0.05), (0.043, 0.055), (0.0, 0.055)]
+    can = vring(prof, 'tin', 48)
+    for y in (-0.054, 0.054): torus(0.0445, 0.0025, (0, 0, 0), M('tin'), 'F', 48, 8); xf(last(), None, (0, y, 0))
+    lab = vring([(0.0453, -0.024), (0.0453, 0.022)], 'decalY', 48, cap=False)
+    label('SIREN', (0, 0.006, -0.0455), 0.012, 'rubber', (1, 0, 0), (0, 1, 0), lab)
+    label('LOUD  *  MAKES THEM COME', (0, -0.01, -0.0455), 0.0042, 'rubber', (1, 0, 0), (0, 1, 0), lab)
+    for y in (0.018, -0.02): vring([(0.0456, y), (0.0456, y + 0.0025)], 'orange', 48, cap=False)
+    vring([(0.012, 0.054), (0.012, 0.07), (0.016, 0.08), (0.028, 0.1), (0.04, 0.118), (0.043, 0.124)], 'hornM', 40, cap=False)
+    torus(0.0425, 0.002, (0, 0, 0), M('hornM'), 'F', 40, 8); xf(last(), None, (0, 0.124, 0))
+    for k in range(6):
+        a = k * math.pi / 6; B(0.07, 0.0015, 0.0015, (0, 0.121, 0), 'gunDark', rot=roty(a))
+    vring([(0.0, 0.1), (0.008, 0.1), (0.008, 0.106), (0.0, 0.11)], 'gunDark', 16)
+    # wind-up key on the back
+    spin([(0.003, 0), (0.003, 0.012)], (0, -0.01, 0.044), (0, 0, 1), 'gun', 10)
+    B(0.03, 0.012, 0.003, (0, -0.01, 0.057), 'gun', 0.004)
+    for s2 in (-1, 1): sphere(0.006, (s2 * 0.013, -0.01, 0.057), M('gun'), 12, 6, scale=(1, 0.8, 0.35))
+    # beacon lamp in a wire cage, taped on
+    B(0.008, 0.03, 0.022, (0.047, 0.012, 0), 'gunDark', 0.002)
+    spin([(0.011, 0), (0.011, 0.006)], (0.05, 0.012, 0), (1, 0, 0), 'gun', 20)
+    PIVOTS['lamp'] = (0.062, 0.012, 0)
+    sphere(0.011, (0.056, 0.012, 0), M('sirenLamp'), 20, 10, scale=(1.0, 1.0, 1.0), anim='lamp')
+    for k in range(4):
+        a = k * math.pi / 4; c, s2 = math.cos(a), math.sin(a)
+        tube([(0.056, 0.012 + c * 0.012, s2 * 0.012), (0.0675, 0.012 + c * 0.006, s2 * 0.006), (0.07, 0.012, 0)], 0.0008, M('gun'), res=6, ring=6)
+    vring([(0.0458, 0.004), (0.0458, 0.02)], 'tape', 48, cap=False)
+
+def knife():
+    """Combat knife, laid out like the procedural one the melee poses were tuned on: a moulded grip along z with finger
+    grooves and a lanyard pommel, a crossguard at the front, the blade at a right angle off the guard (it shows past
+    the fist as a slashing blade): flat-ground, clip point, spine teeth, an etched mark."""
+    hd = side([(-0.055, 0.012), (0.05, 0.012), (0.056, 0.008), (0.056, -0.009), (0.05, -0.013), (0.034, -0.015), (0.027, -0.011),
+               (0.019, -0.015), (0.011, -0.011), (0.003, -0.015), (-0.005, -0.011), (-0.013, -0.015), (-0.021, -0.011), (-0.029, -0.015),
+               (-0.045, -0.014), (-0.055, -0.01)], 0.022, 0, 'rubber', 0.007, 3)
+    for z in (-0.03, 0.0, 0.03): B(0.0225, 0.0016, 0.004, (0, 0.006, z), 'gunDark', 0.0005)
+    pm = spin([(0.012, 0), (0.0125, 0.004), (0.011, 0.012), (0.0, 0.013)], (0, 0, 0.054), (0, 0, 1), 'gunDark', 24)
+    c = cyl(0.0032, 0.04, (0, 0, 0), M('gunDark'), 12, 'X'); xf(c, None, (0, 0, 0.061)); cut(pm, c)
+    front([(-0.025, -0.004), (-0.02, -0.006), (0.02, -0.006), (0.025, -0.004), (0.026, 0.003), (0.022, 0.006), (-0.022, 0.006), (-0.026, 0.003)], 0.01, -0.06, 'gunDark', 0.002, 2)
+    bl = side([(-0.0645, 0.008), (-0.0335, 0.008), (-0.0335, -0.1), (-0.038, -0.148), (-0.048, -0.172), (-0.058, -0.184), (-0.06, -0.17),
+               (-0.068, -0.15), (-0.0665, -0.11), (-0.0655, 0.0)], 0.0042, 0, 'blade', 0.0003, 1)
+    for v in bl.data.vertices:   # flat grind: thin toward the edge (z near -0.034) and the clip
+        t = max(0.0, min(1.0, (v.co.z + 0.06) / 0.026)) if v.co.y < -0.004 else 0.0
+        tip = max(0.0, min(1.0, (-0.15 - v.co.y) / 0.03))
+        v.co.x *= 1 - 0.88 * max(t ** 1.5, tip * 0.8)
+    cut_all(bl, [B(0.02, 0.004, 0.006, (0, -0.012 - k * 0.0065, -0.0665), 'blade', rot=rotx(0.6)) for k in range(6)])
+    label('BEACON  DFX-7', (-0.0012, -0.06, -0.052), 0.0038, 'gunDark', (0, -1, 0), (0, 0, -1))
+
+def nade():
+    """Frag grenade: an egg-shaped olive body with a weld seam, yellow HE band and stencil, threaded fuze, curved spoon,
+    pin and pull ring. The same model is thrown."""
+    prof = [(0.0, -0.035)]
+    for k in range(1, 16):
+        a = -math.pi / 2 + math.pi * k / 16; r = 0.034 * math.cos(a) * (1 - 0.1 * max(0.0, math.sin(a))); prof.append((r, 0.034 * math.sin(a) * (1.0 + 0.02 * math.sin(a))))
+    prof += [(0.012, 0.032), (0.0, 0.032)]
+    body = spin(prof, (0, 0, 0), (0, 1, 0), 'rocketTube', 40)
+    torus(0.0342, 0.0011, (0, 0, 0), M('rocketTube'), 'F', 48, 6)
+    spin([(0.0343, 0), (0.0343, 0.005)], (0, 0.006, 0), (0, 1, 0), 'decalY', 40, cap=False)
+    label('M-34 FRAG', (0, -0.012, -0.034), 0.0048, 'decalY', (1, 0, 0), (0, 1, 0), body)
+    spin([(0.0135, 0), (0.0135, 0.004), (0.0125, 0.0045), (0.0125, 0.008), (0.0135, 0.0085), (0.0135, 0.012), (0.011, 0.013), (0.011, 0.02), (0.008, 0.023), (0.0, 0.023)], (0, 0.029, 0), (0, 1, 0), 'gunDark', 24)
+    outer = [(0.0376 * math.cos(math.radians(a)), 0.0376 * math.sin(math.radians(a))) for a in range(72, 6, -6)]
+    inner = [(0.0358 * math.cos(math.radians(a)), 0.0358 * math.sin(math.radians(a))) for a in range(72, 6, -6)]
+    sp = [(-0.006, 0.0525), (0.009, 0.0525), (0.0135, 0.048)] + outer + inner[::-1] + [(0.0118, 0.0462), (0.0085, 0.0505), (-0.006, 0.0505)]
+    front(sp, 0.011, 0, 'gunDark', 0.0004, 1)
+    spin([(0.0016, 0), (0.0016, 0.03)], (-0.004, 0.046, -0.015), (0, 0, 1), 'gun', 10)
+    torus(0.0095, 0.0016, (0, 0, 0), M('gun'), 'X', 28, 8); xf(last(), None, (-0.004, 0.046, 0.024))
+    torus(0.004, 0.0009, (0, 0, 0), M('gun'), 'X', 16, 6); xf(last(), None, (-0.004, 0.046, 0.0155))
+
+BUILD = {'rl': rl, 'fifty': fifty, 'tide': tide, 'ray': ray, 'hornet': hornet, 'spud': spud, 'siren': siren, 'knife': knife, 'nade': nade}
 
 # =====================================================================================================================
 # export
