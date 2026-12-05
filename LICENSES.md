@@ -14,6 +14,7 @@ Per-file detail lives in `docs/credits/` (audio.md, environment.md, fonts.md, we
 | All music, jingles, stings, synthesized SFX (`src/audio.js`) | Ours (synthesized at runtime) | Ours | Yes |
 | PBR textures (19 sets, `public/textures/pbr/`) | Poly Haven | CC0 1.0 | Yes |
 | Scanned props (11, `public/models/props/` without a map prefix) | Poly Haven | CC0 1.0 | Yes |
+| Siren Can's can (`public/models/weapons/siren.glb`, branch `weapons-pro`) | Poly Haven "Can Rusted", see CREDITS.md | CC0 1.0 | Yes |
 | Map hero pieces (`hb_*`, `ad_*`, `mu_*`, `sm_*`), Salvage Crate, Reforge Press, perk machines | Ours (`tools/blender/build_*.py`, `make_perk_kiosk.py`) | Ours | Yes |
 | First-person guns and arms (`public/models/weapons/`) | Ours (`tools/build_weapons.mjs`, `tools/blender/make_arms.py`) | Ours | Yes |
 | Code-built weapons, pickups, power-ups, effects | Ours (`src/weapons.js`, `src/zombies/map.js`, `src/game.js`) | Ours | Yes |

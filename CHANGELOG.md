@@ -13,6 +13,14 @@ CC-BY only); keep the Blender one where no good free model exists; CREDITS file;
 - Siren Can: the can is Poly Haven's scanned "Can Rusted" (CC0); the horn, key, tape and caged lamp are kept.
 - `CREDITS.md` and `public/CREDITS.txt` (ships with the game) list each model, author, source and licence.
 - Real round (harbour, Blender weapons + new can): no errors, 43.3 fps; the can thrown, lamp blinks.
+### Step 2: finished with the Siren Can only
+- Manny: skip Sketchfab (no account token), keep the Blender rocket launcher, Hailstorm .50, Hornet, knife and grenade.
+  Arc Caster, Tidecaller and Spudbuster were already staying Blender (no clean-licence match). So the Siren Can's can
+  is the only third-party model; CREDITS.md, public/CREDITS.txt, LICENSES.md and docs/credits/weapons.md say so.
+- Real round again on this commit (harbour, rockets, .50, Tidecaller, Arc Caster, Hornet, Spudbuster fired, grenade and
+  Siren Can thrown, lamp blinks, 7,985-triangle can): no page errors, 51.3 fps against the 43.3 baseline (run-to-run
+  noise; the can is no heavier than the old one).
+- Preview page beacon-weapons.vercel.app: new "Siren Can update" section, old Blender can vs scanned can.
 
 ## Weapons rebuild in Blender (branch `weapons-detail`, not merged, not deployed)
 Manny: rebuild the 9 weapons that were never modelled "with real detail, textures and wear", then before/after renders.

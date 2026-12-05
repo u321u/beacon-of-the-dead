@@ -10,3 +10,6 @@ Siren Can (the can)
   https://polyhaven.com/a/can_rusted
   Licence: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
   Changes: scaled to the game's tin, 1K textures; the horn, wind-up key, tape and caged lamp on it are the game's own.
+
+All other weapons (rocket launcher, Hailstorm .50, Arc Caster, Tidecaller, Hornet, Spudbuster, knife, grenade)
+are original models made for Beacon of the Dead.

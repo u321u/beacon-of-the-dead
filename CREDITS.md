@@ -10,3 +10,8 @@ placed so the hands hold it, unused bits removed, textures resized and saved as 
 | In game | Model | Author | Source | Licence | Changes |
 |---|---|---|---|---|---|
 | Siren Can (the can) | Can Rusted | Rahul Chaudhary (Poly Haven) | https://polyhaven.com/a/can_rusted | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | scaled to the old tin, 1K textures; the horn, wind-up key, tape and caged lamp on it are ours |
+
+## Weapons that stay our own Blender models
+Rocket launcher, Hailstorm .50, Arc Caster, Tidecaller, Hornet, Spudbuster, knife and grenade are original models made for
+the game in Blender (`tools/blender/model_weapons.py`); nothing to credit. No free model with a clean CC0 / CC-BY licence
+and a fitting look was taken for them (see `docs/credits/weapons.md`).
