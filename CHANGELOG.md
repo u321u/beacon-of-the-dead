@@ -1,5 +1,14 @@
 # Changelog
 
+## Loading screen: clear message when 3D is off, map count (branch `fix-loading`, not merged, 2026-12-05)
+- Without WebGL 2 (graphics acceleration off, a blocked driver) the renderer threw before the boot error handler, so
+  the bar sat at 0% forever. `main.js` now checks for WebGL 2 first and also catches renderer and boot failures; the
+  loading screen swaps the bar for a panel ("3D GRAPHICS ARE OFF", three steps to fix it, TRY AGAIN, focused) or, for
+  any other start-up error, "THE GAME COULDN'T START" with the error text.
+- The caption counter said "01 / 08 · LOCATION" (it counted the 8 slides); it now numbers the 4 maps (Depot = 02 / 04).
+- Tested (one window, dev server): normal load to title, no errors; `--disable-3d-apis` and a renderer that fails after
+  the check both show the panel at 1920x1080 and 390x844; `--disable-gpu` still loads (software 3D), no false alarm.
+
 ## Ultra-detail pass, spectate, controller settings (branch `characters`, merged into master and deployed 2026-12-03)
 - Deployed at Manny's word after the Scout Android build: fast-forward of `characters` (de2c18b) into `master`, shipping
   build (`npm run build:ship`, assets 118 MB -> 62 MB) deployed to beacon-of-the-dead.vercel.app from `~/beacon-deploy`.

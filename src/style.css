@@ -55,6 +55,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0809; col
 #lpct { font: 700 15px var(--head); letter-spacing: .1em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .lbar { height: 3px; background: rgba(255,255,255,0.12); margin-top: 10px; overflow: hidden; position: relative; }
 #lfill { height: 100%; width: 0; background: linear-gradient(90deg, var(--amber-d), var(--amber)); box-shadow: 0 0 12px rgba(255,150,60,0.7); transition: width .25s ease-out; }
+#loading.failed .ls-caption, #loading.failed .ls-tip, #loading.failed .ls-foot { display: none; }
+.ls-error { position: absolute; left: clamp(20px, 5vw, 80px); bottom: clamp(20px, 6vh, 64px); width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 160px); overflow: auto;
+  padding: 22px 26px; background: rgba(12,7,9,0.86); border-left: 3px solid var(--amber); backdrop-filter: blur(8px); }
+.ls-errhead { font: 700 clamp(20px, 2.2vw, 28px)/1.1 var(--head); letter-spacing: .12em; color: var(--amber); }
+.ls-errtext { font: 500 18px/1.4 var(--body); color: var(--ink); margin: 10px 0 0; }
+.ls-errsteps { font: 500 17px/1.4 var(--body); color: var(--dim); margin: 14px 0 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.ls-errsteps b { color: var(--ink); font-weight: 600; }
+.ls-errdetail { font: 500 13px/1.4 var(--head); color: var(--dim); margin: 12px 0 0; word-break: break-word; }
+.ls-errbtn { margin-top: 18px; min-height: 44px; padding: 0 22px; font: 700 15px var(--head); letter-spacing: .2em; color: #1a0f08; background: var(--amber); border: 0; cursor: pointer; }
+.ls-errbtn:hover { background: #ffc46e; } .ls-errbtn:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 @media (max-width: 720px) { .ls-tip { display: none; } .ls-caption { max-width: 90vw; } }
 @media (prefers-reduced-motion: reduce) { .ls-slide.on { animation: none; } .ls-grain { animation: none; } }
 .logo { font: 700 56px/0.9 var(--head); letter-spacing: .06em; color: var(--ink); text-shadow: 0 2px 30px rgba(255,120,40,0.35); }
