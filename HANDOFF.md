@@ -13,6 +13,19 @@ Branch `characters` is off `master` (579133b). The revive and the game hookup
 - **One Blender process at a time, and nothing else heavy while it runs** (no vite build, no browser). Files stay LF.
   `tools/` is in `.git/info/exclude`, so use `git add -f`.
 
+## Props (branch `props-test`, 2026-12-03): placed on The Terminal, checked, merged into master 2026-12-05
+- Dock crate and mooring bollard from Forma sources (tools/props: `gen_crate.py` -> `crate.forma`, `bollard.forma`), textured and baked by
+  `tools/props/texture_props.py` (Poly Haven CC0: rough_wood, rusty_metal_02, rust_coarse_01; one atlas, one mesh, one material each).
+- `dock_crate.glb`: 2,986 tris, 2048 atlas, 2.6 MB (1.6 MB shipped). `dock_bollard.glb`: 11,714 tris, re-baked at 1024
+  (`texture_props.py ... bollard 1024`): 6.0 MB -> 1.7 MB (3.9 -> 1.1 MB shipped), no visible difference in the studio viewer.
+- Placed by `terminalDockProps` (`src/maps/terminal.js`, called after `_pier()`): 4 bollards on clear Pier 9 railing (clear of
+  the lamps and the zombie barriers at z -72 / -86; collider on the post only), 3 crates at the pier head, 4 against the
+  quay wall (x -52 and 51.5). Listed in the Terminal's `props`, so loaded once and cloned.
+- Checked on the shipping build: no errors; nothing overlaps barriers, kiosks, the press or the reactor; on the pier the
+  11 props (67.8k tris) cost 2-3 fps (about 55 -> 52, props on/off A/B in the same view); release check 31/44 fps (same
+  noise band as master). Merged into master 2026-12-05 (rollback tag pre-merge-2026-12-05).
+- Not done: the optional "BEACON ISL." stencil.
+
 ## Status (2026-12-03): ultra-detail pass on `characters`, merged and deployed
 Manny's queue, in order: spectate fix, smoother revive, controller sensitivity, then the ultra-detail pass. Commits:
 - 3d5b42d spectate camera steadied (CHANGELOG step 15); dcaf6de controller settings (16); c050891 revive smoothed (18).

@@ -47,7 +47,7 @@ export const HARBOR = {
   showcase: { spots: [[-3, 6, 0.1, 0], [-0.6, 3.5, -0.2, 1], [1.8, 7, 0.3, 2], [-5.5, 2, 0.4, 3]], cam: [3, 3.2, 20], look: [0, 1.6, 0] },
   props: ['hb_container', 'hb_container_dent', 'hb_container20', 'hb_container_open', 'hb_container_lite', 'hb_container_far', 'hb_crane', 'hb_spreader', 'hb_stacker', // hero pieces
     'hb_gatehouse', 'hb_quay', 'hb_pier', 'hb_ship', 'hb_ship_far', 'hb_sts', 'hb_mast', 'hb_jersey', 'hb_drum', // (tools/blender/build_terminal.py)
-    'wooden_crate_01', 'ocean_buoy'],
+    'wooden_crate_01', 'ocean_buoy', 'dock_crate', 'dock_bollard'], // + Forma dock props (tools/props/texture_props.py)
 };
 
 // ASHFALL DEPOT: a dead mining town at night. Rail yard → station → sawmill / smeltworks → mine mouth.

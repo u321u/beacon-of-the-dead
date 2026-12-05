@@ -1,0 +1,24 @@
+# Cast-iron dock mooring bollard on a bolted base plate, with a laid 3-strand mooring line
+plate = box(0.62, 0.62, 0.06, z0=0) | bevel(vertical, 0.07, segs=4)
+  | mat("cast_iron_plate", color=(0.10, 0.10, 0.11), metallic=0.8, roughness=0.6)
+
+body = revolve([(0,0.055),(0.245,0.055),(0.245,0.095),(0.215,0.125),(0.172,0.20),(0.158,0.30),(0.158,0.40),(0.165,0.47),(0.20,0.525),(0.255,0.555),(0.262,0.585),(0.245,0.615),(0.20,0.64),(0.12,0.66),(0,0.668)], segs=64)
+  | add(torus(0.158, 0.014) | move(0, 0, 0.29))
+  | add(torus(0.166, 0.010) | move(0, 0, 0.46))
+  | smooth(angle=40)
+  | mat("cast_iron_body", color=(0.08, 0.08, 0.09), metallic=0.8, roughness=0.55)
+
+def corners(d, z) = [(d,d,z),(-d,d,z),(d,-d,z),(-d,-d,z)]
+washers = cyl(0.05, 0.012, segs=24, at=corners(0.235, 0.066))
+  | mat("steel_washer", color=(0.3, 0.3, 0.3), metallic=0.9, roughness=0.5)
+bolts = cyl(0.032, 0.04, segs=6, at=corners(0.235, 0.090))
+  | add(cyl(0.016, 0.03, segs=16, at=corners(0.235, 0.12)))
+  | mat("steel_bolt", color=(0.3, 0.3, 0.3), metallic=0.9, roughness=0.5)
+
+rr = 0.026
+_prof = [(rr * (0.80 + 0.20 * abs(cos(1.5 * 2 * pi * i / 24))) * cos(2 * pi * i / 24), rr * (0.80 + 0.20 * abs(cos(1.5 * 2 * pi * i / 24))) * sin(2 * pi * i / 24)) for i in range(24)]
+_loop = [(0.19 * cos(2 * pi * i / 72), 0.19 * sin(2 * pi * i / 72), 0.36 + 0.025 * sin(2 * pi * i / 72)) for i in range(72)]
+rope_loop = sweep(_prof, _loop, twist=4320, closed=true)
+  | mat("rope", color=(0.55, 0.45, 0.30), metallic=0.0, roughness=0.9)
+rope_run = sweep(_prof, nurbs([(0.15,0.11,0.37),(0.26,0.20,0.36),(0.40,0.27,0.22),(0.52,0.31,0.06),(0.70,0.33,0.03),(0.95,0.30,0.026),(1.15,0.36,0.026)], degree=3, segs=90), twist=4680)
+  | mat("rope", color=(0.55, 0.45, 0.30), metallic=0.0, roughness=0.9)

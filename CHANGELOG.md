@@ -62,6 +62,13 @@ Branch only; before/after pictures on the preview page beacon-weapons.vercel.app
 - Release check on the shipping build (one window, co-op with stand-ins covering all five survivors): all loaded, no
   errors; two runs gave 32.7/49.8 and 48.4/38.5 fps (the slow round swaps between runs: warm-up noise). Live link:
   all loaded, no errors, 39 fps.
+## Dock props on The Terminal (branch `props-test`, 2026-12-03, not deployed)
+- Forma-modelled dock crate and mooring bollard, Poly Haven CC0 textures baked to one atlas each (`tools/props/texture_props.py`).
+  Bollard re-baked at 1024: 6.0 MB -> 1.7 MB, same look.
+- Placed by `terminalDockProps` (terminal.js): 4 bollards along the Pier 9 railing (post-only colliders, clear of the lamps
+  and barriers), crates at the pier head and against the quay wall. Shipping build: no errors, 2-3 fps on the pier.
+
+## Ultra-detail pass, spectate, controller settings (branch `characters`, 2026-12-03, not deployed)
 Manny: "super high ultra detail on everything", the spectate screen glitchy, controller sensitivity settings.
 ### Step 24: Forma tried against Blender on one prop (nothing from it ships)
 - Manny asked for Forma (github.com/wrong-nebula/forma, a code-to-3D modelling CLI) to be installed and tried: give it a
