@@ -15,7 +15,7 @@
     "desktop:start": "vite build && electron .",
     "desktop:build": "npm run build:ship && electron-builder --win dir",
     "desktop:dist": "npm run build:ship && electron-builder --win nsis portable",
-    "build:ship": "vite build && node tools/compress_assets.mjs dist"
+    "build:ship": "vite build && node tools/compress_assets.mjs dist --ktx2"
   },
   "dependencies": {
     "peerjs": "^1.5.5",
