@@ -1,5 +1,37 @@
 # Changelog
 
+## Map edge check, Ashfall Depot (master, 2026-12-05)
+Manny: from a photo of round 1 ("Restore main power in Sawmill"), a long alley between a tall pinkish wall and a brick
+building with open sky past the building's edge; find every spot where a player can walk or see out of the map, seal
+them, and add a test that walks the edge.
+- New `scripts/edges.mjs` (`node scripts/edges.mjs [port] [maps] [shotsDir]`, needs a running server). With every gate
+  open it (1) sprints and jumps the player into the boundary from a point every 2 m, head-on and at 50 degrees either
+  way, at 60 fps and at the game's largest frame step (0.05 s), and fails if the player's centre passes the inner face
+  of the boundary or stands higher than 3.3 m by the edge; (2) renders eye-level views outward from two rings along
+  the edge and 4 ways from a 3 m grid over the whole map, with every surface beyond the boundary and the sky painted
+  magenta and the back faces of one-sided scenery cyan, and fails on magenta below the horizon (seeing out) or a view
+  mostly cyan (standing inside a model, where the game shows the outside through it). A leaking sightline is cast
+  against the collision boxes to say where the gap is. Inner faces and the cliff on the north side are in `AREA`.
+- The test was proven to catch both faults: with the boundary's brick wall hidden it fails 1,438 of 1,690 views; a
+  camera put inside the ticket hall fails all 4 views.
+- Result on Depot (dev server and the shipping build): 1,404 walks, none got out; 8,066 views, none saw out or through
+  a model. Nothing needed sealing. The boundary is closed in collision (2 m walls, the 12 m cliff box, and the position
+  clamp at the bounds) and in sight (the 5.2 m brick wall, the cliff rock); the highest thing a player can climb is
+  1.9 m, so even a jump keeps the eyes below the wall top. The outside buildings stand 5 m or more beyond the wall.
+- The alley in the photo is most likely the pocket behind the station's ticket hall (between the pinkish zone wall at
+  z -20 and the hall, x -18..-2), or the alley between the east wall and the smelter: both are closed inside the map.
+- Seen on the way, not edge faults: a few log ends in the sawmill and the backs of the rail buffer stops are one-sided
+  (you can see through them up close).
+
+## Merged into master (2026-12-05)
+- Merged into master: `fix-loading`, `weapons-detail`, `weapons-pro`, `ktx2-test`, `props-test`; `recast-test` left
+  out. Rollback tag `pre-merge-2026-12-05` (4f23a90). Conflicts only in CHANGELOG.md and HANDOFF.md (both sides kept);
+  no game code conflicts.
+- `npm run build:ship`: 21 min (109 models, 125 MB -> 62 MB, none skipped).
+- Checks on the shipping build, one window at a time: all 4 maps load to the title with no console errors, 27.9-31.3 s
+  on this setup (the live build: Depot 28.0 s, Museum 27.8 s on the same setup); round 1 to 2 played on all 4 maps,
+  no errors; median fps Terminal 21, Depot 24, Museum 16, Saltmarrow 27 against the live build's 22, 25, 15, 18 (the
+  laptop was slow for both builds).
 ## Loading screen: clear message when 3D is off, map count (branch `fix-loading`, not merged, 2026-12-05)
 - Without WebGL 2 (graphics acceleration off, a blocked driver) the renderer threw before the boot error handler, so
   the bar sat at 0% forever. `main.js` now checks for WebGL 2 first and also catches renderer and boot failures; the
