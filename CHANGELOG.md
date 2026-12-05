@@ -1,5 +1,19 @@
 # Changelog
 
+## Pro-made weapon models (branch `weapons-pro` from `weapons-detail`, not merged, not deployed)
+Manny: replace the 9 Blender-rebuilt weapons with free, pro-made models whose licence allows a sold game (CC0 or
+CC-BY only); keep the Blender one where no good free model exists; CREDITS file; fit, test in a real round, note fps.
+### Step 1: fitting tool, loader, Siren Can
+- New `tools/blender/fit_pro_weapons.py`: imports a downloaded model, turns and scales it into the game frame, makes
+  the moving parts named nodes, removes unused bits, names materials for the upgrade camo, resizes textures, writes
+  muzzle / sight / eject points and the aim distance into the GLB. The old Blender GLB is kept in
+  `tools/blender/weapons_blender_backup/`.
+- `src/weapons.js`: pro models keep their own textures (no baked map), carry their own attach points and aim distance;
+  a pro Hornet is a whole gun.
+- Siren Can: the can is Poly Haven's scanned "Can Rusted" (CC0); the horn, key, tape and caged lamp are kept.
+- `CREDITS.md` and `public/CREDITS.txt` (ships with the game) list each model, author, source and licence.
+- Real round (harbour, Blender weapons + new can): no errors, 43.3 fps; the can thrown, lamp blinks.
+
 ## Weapons rebuild in Blender (branch `weapons-detail`, not merged, not deployed)
 Manny: rebuild the 9 weapons that were never modelled "with real detail, textures and wear", then before/after renders.
 Branch only; before/after pictures on the preview page beacon-weapons.vercel.app (not the game).
