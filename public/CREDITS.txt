@@ -1,0 +1,15 @@
+Beacon of the Dead: third-party models
+======================================
+
+These models were made by other artists. Each is used under the licence named, both of which allow use in a game
+that is sold. Every model was fitted to the game (turned, scaled, trimmed, textures resized and saved as WebP);
+other changes are noted per model.
+
+Siren Can (the can)
+  "Can Rusted" by Rahul Chaudhary, Poly Haven
+  https://polyhaven.com/a/can_rusted
+  Licence: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: scaled to the game's tin, 1K textures; the horn, wind-up key, tape and caged lamp on it are the game's own.
+
+All other weapons (rocket launcher, Hailstorm .50, Arc Caster, Tidecaller, Hornet, Spudbuster, knife, grenade)
+are original models made for Beacon of the Dead.

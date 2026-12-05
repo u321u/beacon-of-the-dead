@@ -35,4 +35,17 @@ remain procedural (`src/weapons.js`).
 | Sketchfab "firearms kit (10) cc0" | listed CC0 but filed as CC-BY by the site | ambiguous licence, 1.3M triangles |
 | Poly Haven | CC0 | no firearms in the library |
 
-If a third-party asset is ever added, record it here: name, author, source URL, licence, and the attribution text.
+## Third-party model in use (branch `weapons-pro`, 2026-12)
+
+| File | Content | Author | Source | Licence |
+|------|---------|--------|--------|---------|
+| `siren.glb` (the can only) | "Can Rusted", photo-scanned can, fitted by `tools/blender/fit_pro_weapons.py` | Rahul Chaudhary (Poly Haven) | https://polyhaven.com/a/can_rusted | CC0 1.0 |
+
+The horn, wind-up key, tape and caged lamp on the Siren Can, and the other eight Blender weapons (rocket launcher,
+Hailstorm .50, Arc Caster, Tidecaller, Hornet, Spudbuster, knife, grenade), are our own. Free pro models were also
+looked at for these (2026-12): the CC-BY picks for the rocket launcher, .50, Hornet, knife and grenade were real-gun
+replicas needing a Sketchfab account and were not taken; most free sci-fi guns were built from other artists' concept
+art, which the uploader's licence does not cover; no potato cannon exists. Full list: `CREDITS.md`.
+
+If another third-party asset is added, record it here and in `CREDITS.md` / `public/CREDITS.txt`: name, author,
+source URL, licence, and the attribution text.

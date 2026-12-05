@@ -591,7 +591,8 @@ export async function preloadWeapons(vm, quality = 'high') {
   await Promise.all(MODELLED.map(async (n) => {
     try { GLB[n] = (await L.loadAsync(`/models/weapons/${n}.glb`)).scene; } catch (e) { console.warn(`weapon model ${n} unavailable`, e); }
     // per-gun baked map (tools/blender/upgrade_guns.py): R ambient occlusion, G roughness, B metalness, on the 2nd UV set
-    if (n !== 'arms' && n !== 'fish' && GLB[n]) try { const t = await T.loadAsync(`/models/weapons/${n}_maps.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 4; GUNMAPS[n] = t; } catch { /* no map: shared materials */ }
+    // (pro models, tools/blender/fit_pro_weapons.py: their own PBR textures, no baked map: scene extra `pro`)
+    if (n !== 'arms' && n !== 'fish' && GLB[n] && !GLB[n].userData.pro) try { const t = await T.loadAsync(`/models/weapons/${n}_maps.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 4; GUNMAPS[n] = t; } catch { /* no map: shared materials */ }
     // its detail normal map (machining, scratches, pitting, stippling), same UV set. High quality only: eight 2K maps are
     // ~180 MB of video memory; medium and low keep the shared tiling detail normals
     if (GUNMAPS[n] && quality === 'high') try { const t = await T.loadAsync(`/models/weapons/${n}_nrm.webp`); t.flipY = false; t.channel = 1; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; GUNNRM[n] = t; } catch { /* tiling detail normals stay */ }
@@ -644,7 +645,7 @@ function hornetModel(m) {
   g.userData = { ...ref.userData, muzzle: new THREE.Vector3(0, 0.002, -0.235) }; g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); return g;
 }
 function gunModel(id, m) {
-  if (id === 'hornet') return hornetModel(m);
+  if (id === 'hornet' && !GLB.hornet?.userData.pro) return hornetModel(m);   // a pro Hornet is a whole gun, not add-ons on the sidearm
   if (id === 'siren' && GLB.siren) { // the crate shows three modelled cans
     const g = buildSirenCans(m); g.clear();
     for (const [x, z, r] of [[-0.09, 0, 0.4], [0.09, 0, -0.7], [0, 0.1, 2.2]]) { const c = useMats(GLB.siren.clone(), m, 'siren'); c.position.set(x, 0, z); c.rotation.y = r; g.add(c); }
@@ -662,6 +663,10 @@ function gunModel(id, m) {
     let mesh = null; if (k === 'core' || k === 'glow') n.traverse((c) => { if (!mesh && c.isMesh) mesh = c; });
     out.userData[k] = mesh || n;
   }
+  // pro models (CREDITS.md) carry their own muzzle / sight / ejection points (empties) and aim distance (scene extra)
+  out.updateMatrixWorld(true);
+  for (const k of ['muzzle', 'sight', 'eject']) { const n = out.getObjectByName(k + '_pt'); if (n) out.userData[k] = n.getWorldPosition(new THREE.Vector3()); }
+  if (GLB[id].userData.adsZ !== undefined) out.userData.adsZ = GLB[id].userData.adsZ;
   return out;
 }
 export function worldWeaponModel(id) { const g = gunModel(id, vmMats()); g.scale.setScalar(1.5); g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return g; }
