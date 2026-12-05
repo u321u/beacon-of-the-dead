@@ -1,5 +1,16 @@
 # Changelog
 
+## KTX2 textures in the shipping build (branch `ktx2-test`, not merged, 2026-12-05)
+- `build:ship` passes `--ktx2`: colour and data maps in the GLBs become KTX2 ETC1S (normal maps stay WebP).
+- Measured against the live build (same code bundles, one window, 1920x1080, high quality, dynamic resolution off):
+  GPU memory in play (Windows GPU counters) Terminal 955 -> 780 MB, Depot 915 -> 775, Museum 1002 -> 824,
+  Saltmarrow 1036 -> 829; texture estimate 240-350 -> 166-237 MB. fps 30.4/33.9/21.4/35.5 -> 29.5/33.0/19.8/36.0 (noise).
+  Load to title, median of 3: 7.3/7.1/6.3/6.7 s -> 6.5/6.9/6.4/6.9 s; at 25 Mbps about 17 s both. Models 74.9 -> 72.5 MB,
+  but each map downloads ~0.5 MB more (the Basis transcoder).
+- 28 close-ups (6 props + an overview per map) and 4 guns in hand compared at 1:1 and 2x: no visible ETC1S blocking.
+- Costs: `build:ship` takes about 2 hours with KTX2 (Basis encoding). One run lost its browser window once on Saltmarrow;
+  three more runs there were clean.
+
 ## Ultra-detail pass, spectate, controller settings (branch `characters`, merged into master and deployed 2026-12-03)
 - Deployed at Manny's word after the Scout Android build: fast-forward of `characters` (de2c18b) into `master`, shipping
   build (`npm run build:ship`, assets 118 MB -> 62 MB) deployed to beacon-of-the-dead.vercel.app from `~/beacon-deploy`.
