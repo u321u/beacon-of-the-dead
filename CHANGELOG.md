@@ -8,6 +8,20 @@
 - The caption counter said "01 / 08 · LOCATION" (it counted the 8 slides); it now numbers the 4 maps (Depot = 02 / 04).
 - Tested (one window, dev server): normal load to title, no errors; `--disable-3d-apis` and a renderer that fails after
   the check both show the panel at 1920x1080 and 390x844; `--disable-gpu` still loads (software 3D), no false alarm.
+## Weapons rebuild in Blender (branch `weapons-detail`, not merged, not deployed)
+Manny: rebuild the 9 weapons that were never modelled "with real detail, textures and wear", then before/after renders.
+Branch only; before/after pictures on the preview page beacon-weapons.vercel.app (not the game).
+- New `tools/blender/model_weapons.py`: each weapon modelled in Blender in the game frame, materials named by the game's
+  material keys, animated parts kept as named nodes (mag, warhead, core, glow, spud, lamp). `upgrade_guns.py` then bakes
+  AO, edge wear, a chipped-paint mask (maps alpha: painted parts chip to bare metal in the shader), detail normals.
+- Rocket launcher, Hailstorm .50, Tidecaller, Arc Caster (first commit); Hornet add-ons (extended mag, ported comp,
+  selector, on the modelled sidearm), Spudbuster, Siren Can (crate shows three, the thrown can is the same model and
+  still blinks), knife (same layout, so the melee swing lines up), grenade (viewmodel and thrown).
+- Small items (knife, grenade, Hornet parts) use 1K maps instead of 2K to save video memory.
+- `upgrade_guns.py` now saves maps with the Standard view transform. Blender's default (AgX) had shifted saved values
+  slightly; the 8 guns modelled earlier were baked with AgX and could be rebaked (not done).
+- Test, real round on the harbour (player shielded): every rebuilt gun fired at live zombies (rockets, potatoes, ray
+  bolts, hitscan), grenade and Siren Can thrown (lamp blinks), knife swung; no page errors, 48 fps.
 
 ## Ultra-detail pass, spectate, controller settings (branch `characters`, merged into master and deployed 2026-12-03)
 - Deployed at Manny's word after the Scout Android build: fast-forward of `characters` (de2c18b) into `master`, shipping
