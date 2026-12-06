@@ -96,7 +96,9 @@ export const DEPOT = {
   song: { kind: 'lantern', spots: [[-52, 40], [52, -40], [12, -14]] },
   boss: { name: 'THE ASH FOREMAN', sub: 'He climbed out of the furnace', spawn: [0, -40], win: 'THE FURNACE GOES COLD', winObj: 'The Foreman is ash. Survive as long as you like.' },
   showcase: { spots: [[-3, 36, 0.1, 0], [-0.6, 33.5, -0.2, 1], [1.8, 37, 0.3, 2], [-5.5, 32, 0.4, 3]], cam: [3, 3.2, 50], look: [0, 1.6, 30] },
-  props: ['ad_bounds', 'ad_station', 'ad_yard', 'ad_mill', 'ad_smelt', 'ad_mine'], // hero pieces (tools/blender/build_depot.py)
+  props: ['ad_bounds', 'ad_station', 'ad_yard', 'ad_mill', 'ad_smelt', 'ad_mine',
+    ...['door6', 'door4', 'rail6', 'rail4', 'window', 'pier', 'bay0', 'bay1', 'bay2', 'bay3', 'loco', 'handcar', 'sleepers', 'rails', 'coalpile', 'signal', 'pole', 'barrels', 'crates', 'orecart', 'baggage', 'forge', 'ingots', 'heart', 'winch', 'props', 'sluice', 'lantern', 'bits0', 'bits1', 'bits2'].map((n) => 'hb_dk_' + n), // build_depot_kit.py
+    'hb_board0', 'hb_board1', 'hb_board2', 'hb_rack', 'hb_ammo', 'hb_breaker', 'hb_panel', 'hb_coilpost', 'hb_weeds'], // hero pieces (tools/blender/build_depot.py)
 };
 
 // BLACKWOOD MUSEUM: an original indoor map. A natural history museum locked in for the night.

@@ -84,9 +84,10 @@ function mats(W) {
     lamp: W.lampMat, win: new THREE.MeshStandardMaterial({ color: '#3a2a18', emissive: '#ffc080', emissiveIntensity: 0.35 }),
   };
   // flat-coloured kit materials (build_terminal_kit.py); kitParts folds these and the metals into one draw each
-  for (const [k, c, o] of [['sand', '#6a6248'], ['olive', '#4a5436'], ['navy', '#2c3c54'], ['paper', '#cfc6b2'], ['orange', '#c8501a'], ['tarp', '#2f5064'], ['brass', '#b08838']]) HM[k] = new THREE.MeshStandardMaterial({ ...vc, color: c, roughness: 0.7, ...o });
+  for (const [k, c, o] of [['sand', '#6a6248'], ['olive', '#4a5436'], ['navy', '#2c3c54'], ['paper', '#cfc6b2'], ['orange', '#c8501a'], ['tarp', '#2f5064'], ['brass', '#b08838'], ['coal', '#121110']]) HM[k] = new THREE.MeshStandardMaterial({ ...vc, color: c, roughness: 0.7, ...o });
   HM.galv = sheet(1.5, { ...vc, color: '#9a9c9a', metalness: 0.6 }); HM.amber = new THREE.MeshStandardMaterial({ color: '#2a1804', emissive: '#ffb03a', emissiveIntensity: 1.2 });
   HM.work = new THREE.MeshStandardMaterial({ color: '#3a3020', emissive: '#ffdcae', emissiveIntensity: 2.2 }); // battery and generator lamps: lit before the power is back
+  HM.iron = sheet(1.5, { ...vc, color: '#3a3735', metalness: 0.6 }); HM.brick = pbr('brick_wall_02', 3, vc);
   HM.kitMetal = sheet(1.5, { ...vc, color: '#ffffff', metalness: 0.5, envMapIntensity: 0.5 }); HM.kitPlain = new THREE.MeshStandardMaterial({ ...vc, roughness: 0.75 });
   ['#a4482a', '#2f6f74', '#6d7275', '#2e4560', '#6e2a2a', '#b07a2e'].forEach((c, i) => { HM['c' + 'ABCDEF'[i]] = paint({ color: c }); });
   return HM;
@@ -180,7 +181,7 @@ export function hangingContainer(W) {
 
 // ---- second-pass kit (tools/blender/build_terminal_kit.py): fences, gates, windows, racks, yard dressing ----
 // Colours go into the vertex colours, so every metal part shares one material and every flat-coloured part another.
-const K_METAL = new Set(['steel', 'galv', 'yellow', 'red']), K_PLAIN = new Set(['sand', 'olive', 'navy', 'paper', 'orange', 'tarp', 'brass', 'rubber', 'void']), K_LIT = new Set(['hb_lighttower', 'hb_rack', 'hb_checkpoint', 'hb_gatehouse']), KIT = {};
+const K_METAL = new Set(['steel', 'iron', 'galv', 'yellow', 'red']), K_PLAIN = new Set(['sand', 'olive', 'navy', 'paper', 'orange', 'tarp', 'brass', 'rubber', 'void', 'coal']), K_LIT = new Set(['hb_lighttower', 'hb_rack', 'hb_checkpoint', 'hb_gatehouse']), KIT = {};
 function kitParts(W, n) {
   if (n in KIT) return KIT[n]; const P = parts(W, n); if (!P) return (KIT[n] = null);
   return (KIT[n] = P.map(({ geo, mat, name }) => {
@@ -195,8 +196,8 @@ export const kitAdd = (W, n, x, y, z, ry = 0, sx = 1) => { if (!kitParts(W, n)) 
 const flipped = (geo) => { const g = geo.clone(), a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } return g; }; // mirrored placement: keep faces outward
 // everything queued since the last flush becomes one mesh per material and map band (lot, yard, docks + pier)
 export function kitFlush(W, parent) {
-  const bands = new Map(); for (const [n, m, z] of W.kitQ || []) { const k = z > 33 ? 0 : z > -29 ? 1 : 2; const b = bands.get(k) || bands.set(k, new Batch()).get(k); for (const { geo, mat } of kitParts(W, n)) b.add(m.determinant() < 0 ? flipped(geo) : geo, mat, m); }
-  W.kitQ = []; for (const b of bands.values()) { const g = new THREE.Group(); g.userData.hero = 'kit'; b.build(g); (parent || group(W)).add(g); }
+  const bands = new Map(); for (const [n, m, z] of W.kitQ || []) { const k = (z > 33 ? 0 : z > -29 ? 1 : 2) + (n.startsWith('hb_dk_bay') ? 10 : 0); const b = bands.get(k) || bands.set(k, new Batch()).get(k); for (const { geo, mat } of kitParts(W, n)) b.add(m.determinant() < 0 ? flipped(geo) : geo, mat, m); }
+  W.kitQ = []; for (const [k, b] of bands) { const g = new THREE.Group(); g.userData.hero = 'kit'; b.build(g, { cast: k < 10 }); (parent || group(W)).add(g); }
 }
 // a kit piece that moves (gate leaf): its own group, parts merged per material
 export function kitGroup(W, n) { const P = kitParts(W, n); if (!P) return null; const g = new THREE.Group(), b = new Batch(); g.userData.hero = n; for (const { geo, mat } of P) b.add(geo, mat, mtx(0, 0, 0)); b.build(g); return g; }
@@ -374,16 +375,18 @@ const FINE = [['luggage', -9.4, 51.6, 0.4], ['luggage', 9.2, 44.2, 2.1], ['lugga
   ['handtruck', 14.2, 5.2, 2.4], ['handtruck', -44.4, 55.8, 0.4], ['handtruck', -9.6, -53.4, 1.2], ['rope', -52, -56.6, 0], ['rope', -16, -56.8, 2], ['rope', 18, -56.6, 1], ['rope', 44, -56.8, 3], ['rope', -3.9, -70, 1], ['rope', 3.8, -78, 2],
   ['lifering', -42, -57.6, 0], ['lifering', -13, -57.6, 0], ['lifering', 26, -57.6, 0], ['lifering', 53, -57.6, 0], ['signpost', -8.6, 34.5, 0], ['signpost', 8.8, 34.5, 0], ['signpost', -16.6, -17, P2], ['signpost', 16.6, 15, -P2], ['signpost', 22, -55.4, 0]];
 const FINE_R = 34;
-export function terminalFine(W, Z) {
+// D: another map's set { list, mix: [[share, model]...], minZ }; without it, the Terminal's, with ground decals
+export function terminalFine(W, Z, D) {
   if (!hasProp('hb_weeds')) return; const r = rng(9191), q = [], B = W.bounds;
   const clear = (x, z, p) => !W.colliders.some((c) => !c.floor && c.minY < 0.5 && x > c.minX - p && x < c.maxX + p && z > c.minZ - p && z < c.maxZ + p);
-  const inside = (x, z) => x > B.minX + 0.5 && x < B.maxX - 0.5 && z > -56.5 && z < B.maxZ - 0.5;
-  for (const [n, x, z, ry] of FINE) if (clear(x, z, 0.25)) q.push([n, x, z, ry]);
+  const inside = (x, z) => x > B.minX + 0.5 && x < B.maxX - 0.5 && z > (D ? B.minZ + 3 : -56.5) && z < B.maxZ - 0.5;
+  const mix = D ? D.mix : [[0.52, 'weeds'], [0.64, 'litter0'], [0.75, 'litter1'], [0.87, 'litter2'], [1, 'locks']];
+  for (const [n, x, z, ry] of D ? D.list : FINE) if (clear(x, z, 0.25)) q.push([n, x, z, ry]);
   // litter, weeds and loose lashing gear gather along the foot of containers and fences
   for (const c of W.colliders) {
     const w = c.maxX - c.minX, d = c.maxZ - c.minZ, L = Math.max(w, d); if (c.off || c.floor || c.minY > 0.3 || c.maxY < 2 || L < 3 || (c.minX + c.maxX) / 2 > 64) continue;
     for (let s = -1; s <= 1; s += 2) for (let t = 2 + r() * 4; t < L - 1; t += 4 + r() * 7) {
-      const k = r(), n = k < 0.52 ? 'weeds' : k < 0.64 ? 'litter0' : k < 0.75 ? 'litter1' : k < 0.87 ? 'litter2' : 'locks', o = n === 'weeds' ? 0.1 : 0.7;
+      const k = r(), n = mix.find((q) => k < q[0])[1], o = n === 'weeds' ? 0.1 : 0.7;
       const x = w > d ? c.minX + t : s < 0 ? c.minX - o : c.maxX + o, z = w > d ? (s < 0 ? c.minZ - o : c.maxZ + o) : c.minZ + t;
       if (inside(x, z) && clear(x, z, o - 0.05)) q.push([n, x, z, (w > d ? 0 : P2) + (n === 'weeds' ? 0 : r() * 0.8) + (s < 0 ? Math.PI : 0)]);
     }
@@ -397,7 +400,7 @@ export function terminalFine(W, Z) {
     for (const c of list) c.g.visible = Math.max(0, Math.abs(c.x - cam.x) - 10) ** 2 + Math.max(0, Math.abs(c.z - cam.z) - 10) ** 2 < FINE_R * FINE_R;
     for (const k of ks) { const on = (k.p.x - cam.x) ** 2 + (k.p.z - cam.z) ** 2 < 900; for (const m of k.m) m.castShadow = on; }   // the dense perk machines only cast shadows within 30 m
   };
-  W.fineCount = q.length; groundDecals(W, r, inside);
+  W.fineCount = q.length; if (!D) groundDecals(W, r, inside);
 }
 // worn paint, skid marks, cracks, patches and drag stains: one atlas, one draw
 function groundDecals(W, r, inside) {

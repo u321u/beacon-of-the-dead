@@ -87,7 +87,7 @@ export class ZombieMap {
     };
     this._fences(); this._barriers(); this._racks(); this._ammo(); this._crate(); this._kiosks(); this._press(); this._powerSwitch(); this._traps(); this._quest(); this._songItems();
     if (this.L.id === 'saltmarrow') this.extras = saltmarrowExtras(this); // the tide and the lighthouse lamp
-    kitFlush(this.W, this.root); if (this.W.climbCap) terminalFine(this.W, this); this._bakeStatic();
+    kitFlush(this.W, this.root); if (this.L.id === 'harbor' || this.W.fine) terminalFine(this.W, this, this.W.fine); this._bakeStatic();
     this.W.rebuildNav(); game.fields.clear();
   }
   // Merge every station's static parts into one mesh per material (was ~550 separate draws).
@@ -119,7 +119,7 @@ export class ZombieMap {
   _fences() {
     const M = this.M;
     const gates = this.L.gates, lines = this.L.lines;
-    const H = 3.3; const wall = this.L.fenceStyle === 'wall', kit = hasProp('hb_fence_bay');
+    const H = 3.3; const wall = this.L.fenceStyle === 'wall', kit = hasProp('hb_fence_bay'), dk = hasProp('hb_dk_bay0');   // dk: Ashfall Depot's brick and timber kit
     // the Terminal's modelled fence: finer mesh, blended so it thins to a haze with distance instead of shimmering
     if (kit) { M.link = M.link.clone(); M.link.map.anisotropy = 8; Object.assign(M.link, { transparent: true, depthWrite: false, alphaTest: 0.02 }); }
     // partition walls: Poly Haven CC0 sets, UVs projected in metres per wall (maps/pbr.js); a layout can pick its own
@@ -135,7 +135,7 @@ export class ZombieMap {
         if (wall) { // solid brick partition: blocks sight and bullets, unlike chain-link
           const wm = new THREE.Mesh(new THREE.BoxGeometry(L.axis === 'x' ? len : 0.5, WH, L.axis === 'x' ? 0.5 : len), M.brick); boxUV(wm.geometry, 3);
           wm.position.set(px, WH / 2, pz); wm.castShadow = wm.receiveShadow = true; this.root.add(wm);
-          const cap = box(L.axis === 'x' ? len + 0.1 : 0.62, 0.12, L.axis === 'x' ? 0.62 : len + 0.1, this.L.wallStyle === 'plaster' ? M.woodDark : M.steel); cap.position.set(px, this.L.wallStyle === 'plaster' ? 0.06 : WH + 0.06, pz); this.root.add(cap); // skirting board indoors, coping outdoors
+          if (dk) this._wallTrim(L, a, b); else { const cap = box(L.axis === 'x' ? len + 0.1 : 0.62, 0.12, L.axis === 'x' ? 0.62 : len + 0.1, this.L.wallStyle === 'plaster' ? M.woodDark : M.steel); cap.position.set(px, this.L.wallStyle === 'plaster' ? 0.06 : WH + 0.06, pz); this.root.add(cap); } // skirting board indoors, coping outdoors
           this.W.addCollider(px, WH / 2, pz, L.axis === 'x' ? len : 0.5, WH, L.axis === 'x' ? 0.5 : len, 'concrete');
           continue;
         }
@@ -154,11 +154,12 @@ export class ZombieMap {
     }
     for (const g of gates) {
       const grp = new THREE.Group(); grp.position.set(g.x, 0, g.z); if (g.axis === 'z') grp.rotation.y = Math.PI / 2; this.root.add(grp);
-      const gk = kit && !g.barricade ? (g.w > 5 ? 'hb_gate6' : 'hb_gate36') : null, leaf = gk && kitGroup(this.W, gk), bk = kit && g.barricade && kitGroup(this.W, 'hb_barricade');
+      const gk = kit && !g.barricade ? (g.w > 5 ? 'hb_gate6' : 'hb_gate36') : dk ? (g.w > 5 ? 'hb_dk_door6' : 'hb_dk_door4') : null, gz = dk ? 0.5 : 0.24, leaf = gk && kitGroup(this.W, gk), bk = kit && g.barricade && kitGroup(this.W, 'hb_barricade');
       const slide = g.slide || 1;
       if (leaf) { // sliding yard gate: leaf rolls along the fence on its track
-        leaf.scale.x = slide; leaf.position.z = 0.24; grp.add(leaf);
-        kitAdd(this.W, gk + '_posts', g.x, 0, g.z, (g.axis === 'z' ? Math.PI / 2 : 0), slide);
+        leaf.scale.x = slide; leaf.position.z = gz; grp.add(leaf);
+        if (dk) kitAdd(this.W, gk.replace('door', 'rail'), g.x + (g.axis === 'z' ? gz : 0), 0, g.z + (g.axis === 'z' ? 0 : gz), g.axis === 'z' ? Math.PI / 2 : 0, slide);
+        else kitAdd(this.W, gk + '_posts', g.x, 0, g.z, (g.axis === 'z' ? Math.PI / 2 : 0), slide);
       } else if (bk) grp.add(bk);
       else if (g.barricade) { // crates & sandbags across the pier head
         for (let i = 0; i < 5; i++) { const c = box(2.1, 1.2 + (i % 2) * 0.6, 1.2, M.wood); c.position.set(-4.6 + i * 2.3, (1.2 + (i % 2) * 0.6) / 2, 0); c.rotation.y = (Math.random() - 0.5) * 0.2; grp.add(c); }
@@ -168,9 +169,9 @@ export class ZombieMap {
         for (let i = 0; i < 5; i++) { const r = box(g.w, 0.05, 0.14, M.steel); r.position.y = 0.3 + i * 0.7; grp.add(r); }
         const st = box(g.w, 0.3, 0.14, M.stripe); st.position.y = 2.6; grp.add(st);
       }
-      if (wall && WH > H + 0.1) { const lt = new THREE.Mesh(new THREE.BoxGeometry(g.w + 0.02, WH - H, 0.5), M.brick); boxUV(lt.geometry, 3); lt.position.set(0, H + (WH - H) / 2, 0); lt.castShadow = true; grp.add(lt); } // lintel above the doorway
+      if (wall && WH > H + 0.1) { const lt = new THREE.Mesh(new THREE.BoxGeometry(g.w + 0.02, WH - H, 0.5), M.brick); boxUV(lt.geometry, 3); lt.position.set(0, H + (WH - H) / 2, 0); lt.castShadow = true; if (leaf) { lt.position.add(grp.position); lt.rotation.y = grp.rotation.y; this.root.add(lt); } else grp.add(lt); } // lintel above the doorway
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ map: label(g.cost.toLocaleString('en-US'), ZONE_NAMES[g.b].toUpperCase(), '#ffb04a'), toneMapped: false }));
-      const sz = leaf ? [0.24 + 0.1, 0.24 - 0.1] : bk ? [0.98, -0.7] : [0.2, -0.2]; sign.userData.hero = leaf ? 'sign' : undefined;
+      const sz = leaf ? [gz + (dk ? 0.15 : 0.1), gz - (dk ? 0.15 : 0.1)] : bk ? [0.98, -0.7] : [0.2, -0.2]; sign.userData.hero = leaf ? 'sign' : undefined;
       sign.position.set(0, 1.7, sz[0]); grp.add(sign); const sign2 = sign.clone(); sign2.rotation.y = Math.PI; sign2.position.z = sz[1]; grp.add(sign2);
       const col = this.W.addCollider(g.x, 1.7, g.z, g.axis === 'x' ? g.w : 0.6, 3.4, g.axis === 'x' ? 0.6 : g.w, 'metal');
       const gate = { ...g, grp, col, opened: false, slide: leaf ? slide : 0 }; this.gates.push(gate);
@@ -178,6 +179,14 @@ export class ZombieMap {
         prompt: () => (gate.opened ? null : `open the way to ${ZONE_NAMES[this.open.has(g.a) ? g.b : g.a]}`), cost: () => g.cost,
         use: () => this.openGate(gate) });
     }
+  }
+  // piers every second bay, dressed bays between; plain bays where a door slides or something hangs on the wall
+  _wallTrim(L, a, b) {
+    const X = L.axis === 'x', n = Math.max(1, Math.round((b - a) / 3)), st = (b - a) / n, ry = X ? 0 : -Math.PI / 2, at = (t) => (X ? [t, L.c] : [L.c, t]);
+    const near = (t, r) => { const [x, z] = at(t); return [...this.L.racks.map((q) => [q[1], q[2]]), ...this.L.ammo, ...this.L.kiosks.map((q) => [q[1], q[2]]), this.L.elec.panel, this.L.power].some((q) => Math.hypot(q[0] - x, q[1] - z) < r); };
+    const slides = (t, p) => this.L.gates.some((g) => g.axis === L.axis && Math.abs((X ? g.z : g.x) - L.c) < 0.5 && (X ? t > g.x - g.w / 2 - p && t < g.x + g.w * 1.5 + p : t < g.z + g.w / 2 + p && t > g.z - g.w * 1.5 - p));
+    for (let i = 0; i < n; i++) { const t = a + (i + 0.5) * st, [x, z] = at(t); kitAdd(this.W, 'hb_dk_bay' + (near(t, 3) || slides(t, 1.6) ? 0 : [1, 2, 0, 3, 1, 0][(i + Math.abs(Math.round(a))) % 6]), x, 0, z, ry, st / 3); }
+    for (let i = 0; i <= n; i += 2) { const t = a + i * st, [x, z] = at(t); if (!near(t, 1.3) && !slides(t, 0.4)) kitAdd(this.W, 'hb_dk_pier', x, 0, z, ry); }
   }
   _slideGate(g) { const k = g.anim || 0, d = g.slide * g.w * k * k * (3 - 2 * k); if (g.axis === 'z') g.grp.position.z = g.z - d; else g.grp.position.x = g.x + d; }
   openGate(gate) {
@@ -194,7 +203,8 @@ export class ZombieMap {
     for (const [x, z, nx, nz, zone, water] of defs) {
       const n = new THREE.Vector3(nx, 0, nz); const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = Math.atan2(nx, nz); this.root.add(grp);
       if (!water) { const hole = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.9), this.M.void); hole.position.set(0, 1.05, -0.03); grp.add(hole); }
-      const wk = kitAdd(this.W, water ? 'hb_window_water' : 'hb_window', x, 0, z, grp.rotation.y);
+      const shed = hasProp('hb_dk_window'), wk = kitAdd(this.W, shed ? 'hb_dk_window' : water ? 'hb_window_water' : 'hb_window', x, 0, z, grp.rotation.y);
+      if (shed) this.W.addCollider(x - nx * 1.45, 1.45, z - nz * 1.45, nx ? 2.5 : 2.8, 2.9, nx ? 2.8 : 2.5, 'concrete');
       if (!wk) for (const sx of [-0.8, 0.8]) { const p = box(0.12, 2.1, 0.12, this.M.woodDark); p.position.set(sx, water ? 0.55 : 1.05, 0.02); if (water) p.scale.y = 0.55; grp.add(p); }
       if (!water && !wk) { const t = box(1.75, 0.14, 0.14, this.M.woodDark); t.position.set(0, 2.05, 0.02); grp.add(t); }
       const boards = [];
@@ -619,7 +629,7 @@ export class ZombieMap {
         use: () => { b.active = true; b.lampM.emissiveIntensity = 0.4; this.g.audio.play('beacon', { pos: b.pos, vol: 1, ref: 15 }); this.g.hud.message('BEACON ACTIVE', 'Kill the Drowned near it to charge it', 2); this.g.mode.questUpdate(); } });
     }
     const { x, z } = this.L.reactor; const grp = new THREE.Group(); grp.position.set(x, 0, z); this.root.add(grp); this.reactorGrp = grp;
-    const base = box(3, 0.6, 3, this.M.steel); base.position.y = 0.3; const rk = kitAdd(this.W, 'hb_reactor', x, 0, z, 0); if (!rk) grp.add(base);
+    const base = box(3, 0.6, 3, this.M.steel); base.position.y = 0.3; const rk = kitAdd(this.W, hasProp('hb_dk_heart') ? 'hb_dk_heart' : 'hb_reactor', x, 0, z, 0); if (!rk) grp.add(base);
     this.reactorCore = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.4, 20), new THREE.MeshStandardMaterial({ color: '#06201a', emissive: '#5affc0', emissiveIntensity: 0.15, transparent: true, opacity: 0.9 })); this.reactorCore.position.y = 1.8; grp.add(this.reactorCore);
     if (!rk) for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.08, 8, 24), this.M.steel); r.rotation.x = Math.PI / 2; r.position.y = 1 + i * 0.8; grp.add(r); }
     this.W.addCollider(x, 1.5, z, 3, 3, 3, 'metal');

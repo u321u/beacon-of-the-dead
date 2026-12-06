@@ -45,7 +45,7 @@ const DRESS = {
   harbor: { props: { rubble: 30, papers: 18, plank: 16, pallet: 14, tire: 14, cone: 16, bottles: 14, rope: 10, crate: 10 }, stains: { oil: 46, grime: 30 },
     shafts: [[-26, 15.6, -30, 7], [26, 15.6, -30, 7], [-26, 15.6, 30, 7], [26, 15.6, 30, 7], [0, 15.6, -52, 7], [-40, 15.6, 14, 7], [40, 15.6, 14, 7]], shaftCol: '#ffb070' },
   depot: { props: { rubble: 26, papers: 10, plank: 22, coal: 22, ash: 30, bottles: 10, crate: 12, rope: 6 }, stains: { oil: 20, grime: 46 },
-    shafts: [[-11, 6.8, 26, 4.5], [13, 6.8, 26, 4.5], [-29, 6.8, 0, 4.5], [31, 6.8, -2, 4.5], [-19, 6.8, -36, 4.5], [21, 6.8, -36, 4.5], [1, 6.8, 56, 4.5]], shaftCol: '#ffa040' },
+    shafts: [[-11, 6.8, 26, 4.5], [13, 6.8, 26, 4.5], [-29, 6.8, 0, 4.5], [31, 6.8, -2, 4.5], [-19, 6.8, -36, 4.5], [21, 6.8, -36, 4.5], [1, 6.8, 56, 4.5]], shaftCol: '#8a5420' },
   museum: { props: { papers: 34, books: 30, glass: 16, stanchion: 14, chair: 12, sheet: 6, rubble: 14 }, stains: { oil: 0, grime: 36 },
     shafts: [[0, 7.2, 0, 7.5, 5.5], [0, 6.2, 28, 5], [-32, 6.2, 5, 5], [32, 6.2, 2, 5]], shaftCol: '#c8d4ff' },
 };
@@ -93,6 +93,11 @@ export function dressMap(W, L) {
     const alpha = new THREE.CanvasTexture(c);
     const geos = D.shafts.map(([sx, sy, sz, len, rad = 2.4]) => { const g = new THREE.CylinderGeometry(rad * 0.18, rad, len, 20, 1, true); g.translate(sx, sy - len / 2, sz); return g; });
     const mat = new THREE.MeshBasicMaterial({ color: D.shaftCol, alphaMap: alpha, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    // fade toward the cone's outline, so the beam has no hard edge
+    mat.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vEdge;').replace('#include <project_vertex>', '#include <project_vertex>\n vec3 en = normalize( normalMatrix * normal ); vEdge = abs( dot( en.xz, normalize( mvPosition.xz ) ) );');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEdge;').replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n diffuseColor.a *= vEdge * vEdge;');
+    };
     const shafts = new THREE.Mesh(mergeGeometries(geos), mat); shafts.renderOrder = 2; W.root.add(shafts); W.shaftMat = mat;
   }
 }

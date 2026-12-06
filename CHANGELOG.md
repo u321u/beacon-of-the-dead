@@ -1,5 +1,13 @@
 # Changelog
 
+## Ashfall Depot second pass in Blender (branch `depot-remake`, from `terminal-remake`, 2026-12-06, not merged)
+- 31 models from `tools/blender/build_depot_kit.py` (ours, existing CC0 textures): sliding freight doors, brick window
+  sheds (solid), wall piers and dressed bays, the Furnace Heart frame, a derelict tank engine, handcar, signals, telegraph
+  line, lantern posts, coal, sleepers, rails, barrels, crates, ore tubs, winches, sluices, pit props, forge, ingots, rubble.
+  Gun racks, ammo lockers, breaker, trap panel and coil posts now use the Terminal kit's models.
+- Lantern glow is two draws, no real lights. Lamp beams fade at their edges (all maps).
+- `W.climbCap` 1.4 here too. `houndreach.mjs`: 16 unreachable spots before, 0 of 271 after. All 49 interactables reachable.
+
 ## Terminal third pass: hound fix, Siren fix, more detail (branch `terminal-remake`, 2026-12-06, not merged)
 - **Hounds:** sight passes chain-link, so they charged straight into fences. They now check for a walkable line
   (`World.walkBlocked`), path to the ground on the player's side of a fence (`standGoal`), hop free when wedged, and reach

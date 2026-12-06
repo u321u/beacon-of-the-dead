@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Batch, mtx, UNIT_BOX, UNIT_CYL, rng } from '../world.js';
-import { propClone } from './props.js';
+import { propClone, hasProp } from './props.js';
+import { kitAdd } from './terminal.js';
 import { pbr, pbrGround, boxUVAll } from './pbr.js';
 
 // ---------------------------------------------------------------------------
@@ -37,6 +38,37 @@ function hero(W, n) {
   const s = propClone(n); if (!s) return null; const H = heroMats(W); s.userData.hero = n;
   s.traverse((o) => { if (!o.isMesh) return; const m = H[o.material.name]; if (m) o.material = m; o.castShadow = o.receiveShadow = true; });
   W.root.add(s); return s;
+}
+
+// second-pass props (tools/blender/build_depot_kit.py): model: [collider w, h, d], then [x, z, ry] spots; overlaps are skipped
+const YARD = {
+  loco: [[9.9, 2.9, 2.7], [12, 30, 0]], handcar: [[2.1, 1.1, 1.5], [6, 50, 0]], signal: [[0.8, 7, 0.8], [-4.5, 33, 0], [23, 46.6, Math.PI]],
+  sleepers: [[2.3, 0.95, 2.3], [-7, 26.4, 0.1], [44, 54.4, 0.2], [-50, 25.6, 0]], rails: [[5, 0.35, 1], [19, 34.4, 0.05], [-34, 54.4, 0], [-8, -27, 0.2]],
+  coalpile: [[2.5, 1.1, 2.5], [-52.6, 50.4, 0], [52, 13, 1], [40, -17, 2], [-34, -54, 1]],
+  barrels: [[1.4, 0.9, 1.2], [-20.4, 13, 0], [20.6, -15, 2], [-9.5, -18.2, 1], [36, 22.4, 0], [-55, 56.4, 2], [12, -23, 0.5]],
+  crates: [[1.8, 1.1, 0.9], [10.5, -17.8, 0.1], [-25, -17.6, 0], [-6.5, 43, 0.4], [52, 57, 0], [-24, 17.6, 0], [-48, -24, 0.3]],
+  orecart: [[1.6, 1.2, 1], [-20, -45, 0.4], [11, -37, 1.2], [25.5, -54, 0.2], [44, -43, 2.4]], baggage: [[1.9, 1.05, 1.1], [13.4, -3.6, 0.5], [-13, 7, 0.1]],
+  forge: [[1.7, 0.85, 0.6], [24.6, 15.6, 0.1], [-45, -7, 1.4]], ingots: [[1.2, 0.6, 1], [32.6, -17.4, 0.1], [47.6, 16.6, 0], [28.6, -16.8, 0.2]],
+  winch: [[2.7, 1.3, 1.5], [9, -44, 0.3], [-50, -46, 1.2]], props: [[2.7, 1.0, 1.7], [-12, -30.5, 0.1], [17, -29, 1.4], [-27, -50, 0.5], [51, -31, 0], [-46, 15.4, 0]], sluice: [[4.5, 1.1, 0.9], [31, -30, 0.3], [-38, -38, -0.2]],
+  lantern: [[0.2, 2.1, 0.2], [-5.6, -50.6, 0], [5.4, -49.6, 3.1], [-24, -31, 0], [28, -42, 1], [-46, -34, 2], [47, -26, 0], [-8, 37.4, 0], [17.6, 43, 3], [-41, 46, 1], [52, 33, 0], [-25, 9, 0], [-50, 2.6, 2], [26, 8, 2], [11, 12, 0]],
+  pole: [[0.34, 7.6, 0.34], [-56, 23.6, 0], [-34.5, 23.6, 0], [-15.5, 23.6, 0], [5, 23.6, 0], [26, 23.6, 0], [46, 23.6, 0]],
+};
+function depotYard(W) {
+  if (!hasProp('hb_dk_loco')) return; W.climbCap = 1.4; // nothing to stand on out of the horde's reach
+  for (const n in YARD) { const [[w, h, d], ...spots] = YARD[n]; for (const [x, z, ry] of spots) {
+    const c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)), X = w * c + d * s, Z = w * s + d * c;
+    if (W.colliders.some((q) => q.minY < h && q.maxY > 0.3 && q.minX < x + X / 2 && q.maxX > x - X / 2 && q.minZ < z + Z / 2 && q.maxZ > z - Z / 2)) { (W.yardSkipped || (W.yardSkipped = [])).push([n, x, z]); continue; }
+    if (kitAdd(W, 'hb_dk_' + n, x, 0, z, ry)) W.addCollider(x, h / 2, z, X, h, Z, ['loco', 'handcar', 'rails', 'orecart', 'ingots', 'signal'].includes(n) ? 'metal' : n === 'coalpile' ? 'concrete' : 'wood');
+  } }
+  // lantern glow and the pool of light under it: two draws for all of them, no real lights
+  const lit = YARD.lantern.slice(1).filter(([x, z]) => !(W.yardSkipped || []).some((q) => q[0] === 'lantern' && q[1] === x && q[2] === z)).map(([x, z, ry]) => [x + 0.4 * Math.cos(ry), z - 0.4 * Math.sin(ry)]);
+  const c = document.createElement('canvas'); c.width = c.height = 128; const k = c.getContext('2d'), gr = k.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); k.fillStyle = gr; k.fillRect(0, 0, 128, 128);
+  const o = { map: new THREE.CanvasTexture(c), color: '#ff9a3c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.Float32BufferAttribute(lit.flatMap(([x, z]) => [x, 1.63, z]), 3)); W.root.add(new THREE.Points(pg, new THREE.PointsMaterial({ ...o, size: 1.5, opacity: 0.8 })));
+  const pb = new Batch(), pm = new THREE.MeshBasicMaterial({ ...o, opacity: 0.16, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), disc = new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2); for (const [x, z] of lit) pb.add(disc, pm, mtx(x, 0.05, z)); pb.build(W.root, { cast: false, receive: false });
+  // wide low tops (coal, ore bins, buffer stops): too broad for a lunge to reach the middle, so they can't be stood on
+  for (const q of W.colliders) { const w = q.maxX - q.minX, d = q.maxZ - q.minZ; if (!q.floor && q.maxY > 0.9 && q.maxY <= 1.4 && Math.max(w, d) > 2.4 && Math.min(w, d) > 1.5) q.maxY = 1.45; }
+  W.fine = { list: [], mix: [[0.4, 'weeds'], [0.62, 'dk_bits0'], [0.82, 'dk_bits1'], [1, 'dk_bits2']] };
 }
 
 export function* buildDepot(W) {
@@ -149,5 +181,6 @@ export function* buildDepot(W) {
   b.build(W.root); boxUVAll(W.root);
   // a handful of warm practical lights; the moon does the rest
   for (const [x, y, z, c, i, d] of [[0, 6.5, 26, '#ffa040', 16, 26], [0, 4, 1, '#ffb060', 10, 20], [40, 2, 10, '#ff6a1a', 22, 22], [0, 4, -52, '#ff7a30', 14, 24]]) { const pl = new THREE.PointLight(c, i, d, 1.8); pl.position.set(x, y, z); W.scene.add(pl); }
+  depotYard(W);
   yield 'Lamps';
 }
