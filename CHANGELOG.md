@@ -1,5 +1,11 @@
 # Changelog
 
+## Ammo crate and perk machines rebuilt (2026-12-06)
+- New ammo crate and all eight perk machines from Blender (`tools/blender/make_machines_v4.py`, art from `make_perk_art.py`): labelled bottles, lit marquee signs, hinges, locks, hatches, price cards, layered paint, 2K textures.
+- The cabinets light their own paint once the power is on (not bare metal or crevices).
+- Ironhide's crest is armour chevrons instead of a cross.
+- Terminal: Steady Eye moved out of the crane leg it was buried in. Museum: one ammo crate moved from inside the engine hall's raised floor to on top of it (ammo entries take an optional floor height).
+
 ## New main menu and loading screens (branch menu-remake, 2026-12-06, Manny: "a whole upgraded main menu, just everything, make it look professional")
 - Title: live view of each remade map from its best angle, a lighthouse beam, picture cards for the maps. Works upright on phones; only play asks to rotate.
 - Loading: three real shots of the map being loaded. Settings in tabs; new: brightness, frame rate, full screen, screen shake, reduce flashes.

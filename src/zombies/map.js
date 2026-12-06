@@ -16,6 +16,10 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 // Zones come from the active map layout (src/maps/layouts.js).
 export const ZONE_NAMES = LAYOUT.zoneNames;
 export function zoneAt(x, z) { return LAYOUT.zoneAt(x, z); }
+// baked machines light their own paint: less in crevices (ORM red = baked AO) and hardly at all on bare metal
+const selfLit = (m, color, k) => { m.aoMap = m.metalnessMap; m.aoMapIntensity = 1; m.emissiveMap = m.map; m.emissive.set(color); m.emissiveIntensity = k;
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+ totalEmissiveRadiance *= texelMetalness.r * (1.0 - 0.8 * metalnessFactor);`); }; return m; };
 export const PERKS = {
   ironhide: { name: 'IRONHIDE', cost: 2500, color: '#d8452a', desc: '+100 armor, +50 health' },
   quickhands: { name: 'QUICKHANDS', cost: 3000, color: '#3fbf5a', desc: 'Reload twice as fast' },
@@ -247,12 +251,21 @@ export class ZombieMap {
   }
 
   // ---------- ammo crates: refill every carried gun's reserve (wonder weapons stay scarce) ----------
+  _ammoChest() {
+    const o = propClone('ammo_crate'); if (!o) return null;
+    o.traverse((m) => { if (!m.isMesh) return; const n = m.material.name, M = m.material; m.castShadow = n === 'kiosk_surface'; m.receiveShadow = true;
+      if (n === 'kiosk_surface') { if (!M.aoMap) selfLit(M, '#ffd9a0', 0.2); }
+      else if (!M.userData.lit) { M.userData.lit = true; M.emissiveMap = M.map; M.emissive.set(n === 'kiosk_glow' ? '#ffb03a' : '#ffffff'); M.emissiveIntensity = n === 'kiosk_glow' ? 1.6 : 0.8; } });
+    return o;
+  }
   _ammo() {
-    for (const [x, z, ry] of this.L.ammo) {
-      const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; this.root.add(grp);
+    for (const [x, z, ry, y = 0] of this.L.ammo) { // y: crates that stand on a raised floor
+      const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = ry; this.root.add(grp);
       // supply locker: gunmetal shell on rubber feet, white lid panel, amber light seams, chrome latches and grab bars
       const F = fut(), amber = neon('#ffb03a', 1.2);
-      if (!kitAdd(this.W, 'hb_ammo', x, 0, z, ry)) {
+      const chest = this._ammoChest(); // tools/blender/make_machines_v4.py -> ammo_crate.glb; the older lockers below are the fallback
+      if (chest) grp.add(chest);
+      else if (!kitAdd(this.W, 'hb_ammo', x, y, z, ry)) {
       for (const sx of [-0.5, 0.5]) put(grp, box(0.16, 0.06, 0.56, F.rubber), sx, 0.03, 0);
       put(grp, rbox(1.2, 0.56, 0.6, 0.05, F.hull), 0, 0.34, 0);
       put(grp, rbox(1.16, 0.1, 0.58, 0.035, F.panel), 0, 0.66, 0);
@@ -260,10 +273,10 @@ export class ZombieMap {
       for (const sx of [-0.52, 0.52]) { put(grp, box(0.025, 0.4, 0.02, amber), sx, 0.32, 0.302); put(grp, box(0.08, 0.06, 0.03, F.chrome), sx * 0.75, 0.6, 0.31); put(grp, cyl(0.016, 0.24, F.chrome, 10), sx * 1.18, 0.4, 0, 0, 0, Math.PI / 2); }
       for (let i = 0; i < 3; i++) put(grp, rbox(0.07, 0.14, 0.04, 0.012, i === 1 ? amber : F.chrome), -0.08 + i * 0.08, 0.74, 0); // three rounds in a clip on the lid
       }
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.28), new THREE.MeshBasicMaterial({ map: label('AMMO', 'REFILLS EVERY GUN', '#ffb03a'), toneMapped: false })); sign.position.set(0, 0.34, 0.305); grp.add(sign);
-      this.W.addCollider(x, 0.35, z, Math.abs(Math.sin(ry)) > 0.5 ? 0.6 : 1.2, 0.7, Math.abs(Math.sin(ry)) > 0.5 ? 1.2 : 0.6, 'metal');
+      if (!chest) { const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.28), new THREE.MeshBasicMaterial({ map: label('AMMO', 'REFILLS EVERY GUN', '#ffb03a'), toneMapped: false })); sign.position.set(0, 0.34, 0.305); grp.add(sign); }
+      this.W.addCollider(x, y + 0.35, z, Math.abs(Math.sin(ry)) > 0.5 ? 0.6 : 1.2, 0.7, Math.abs(Math.sin(ry)) > 0.5 ? 1.2 : 0.6, 'metal');
       const guns = () => this.g.player.inv.filter((id) => !WEAPONS[id].wonder && this.g.player.needsAmmo(id));
-      this.interact.push({ pos: new THREE.Vector3(x + Math.sin(ry) * 0.9, 1, z + Math.cos(ry) * 0.9), r: 2.0, personal: true, prompt: () => (guns().length ? 'resupply ammo' : null),
+      this.interact.push({ pos: new THREE.Vector3(x + Math.sin(ry) * 0.9, y + 1, z + Math.cos(ry) * 0.9), r: 2.0, personal: true, prompt: () => (guns().length ? 'resupply ammo' : null),
         cost: () => 1000 + 1500 * guns().filter((id) => this.g.player.up.has(id)).length, // upgraded ammo costs what the wall racks charge
         use: () => { for (const id of guns()) this.g.player.refillWeapon(id); this.g.hud.weapon(this.g.player); this.g.audio.play('pickup_ammo', { bus: 'ui', vol: 1 }); } });
     }
@@ -399,8 +412,10 @@ export class ZombieMap {
     const own = propClone('perk_' + id);
     if (own) {
       const glass = new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.1), emissive: col, emissiveIntensity: 0, roughness: 0.12, metalness: 0.2 });
-      const tex = label(p.name, p.desc, p.color); tex.flipY = false;   // glTF UVs
+      let tex = null; own.traverse((o) => { if (o.isMesh && o.material.map) { if (o.material.name === 'kiosk_sign') tex = o.material.map; else if (o.material.name === 'kiosk_glow') glass.emissiveMap = o.material.map; } }); // v4: painted marquee and bottle art
+      if (!tex) { tex = label(p.name, p.desc, p.color); tex.flipY = false; }   // glTF UVs
       const signM = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.45 });
+      let lit = null; // the cabinet shows its own paint under its lamps once powered
       const anim = [], AX = { x: 'x', y: 'z', z: 'y' };   // Blender axis in the node name -> three axis
       own.traverse((o) => {
         const m = /^anim_(spin|bob)_([xyz])_(\d+)(?:_(\d+))?__/.exec(o.name);
@@ -408,10 +423,13 @@ export class ZombieMap {
         if (!o.isMesh) return; const n = o.material.name;
         if (n === 'kiosk_glow') o.material = glass;
         else if (n === 'kiosk_sign') o.material = signM;
-        else if (n === 'kiosk_surface' && !o.material.aoMap) { o.material.aoMap = o.material.metalnessMap; o.material.aoMapIntensity = 1; } // ORM: R = baked AO
+        else if (n === 'kiosk_surface') { // ORM: R = baked AO
+          if (!lit) lit = selfLit(o.material.clone(), '#fff1dc', 0);
+          o.material = lit;
+        }
       });
       grp.add(own);
-      return { glass, signM, bodyM: new THREE.MeshStandardMaterial(), anim };
+      return { glass, signM, bodyM: lit || new THREE.MeshStandardMaterial(), anim, glow: lit ? 0.3 : 0.12 };
     }
     const s = propClone('perk_kiosk'); if (!s) return null;
     const glass = new THREE.MeshStandardMaterial({ color: '#0a0a0a', emissive: col, emissiveIntensity: 0, roughness: 0.1, metalness: 0.3 });
@@ -468,8 +486,8 @@ export class ZombieMap {
       put(grp, box(0.16, 0.26, 0.03, trimM), 0.36, 0.62, 0.41); put(grp, box(0.03, 0.08, 0.035, glass), 0.36, 0.66, 0.415);
       }
       this.W.addCollider(x, 1.05, z, Math.abs(Math.sin(ry)) > 0.5 ? 0.8 : 1.1, 2.1, Math.abs(Math.sin(ry)) > 0.5 ? 1.1 : 0.8, 'metal');
-      bodyM.emissive = col; bodyM.emissiveIntensity = 0; // faint backlit cabinet once powered, so it reads at night
-      const k = { id, glass, signM, grp, bodyM, anim: (km && km.anim) || [] }; this.kiosks.push(k);
+      if (!bodyM.emissiveMap) bodyM.emissive = col; bodyM.emissiveIntensity = 0; // faint backlit cabinet once powered, so it reads at night
+      const k = { id, glass, signM, grp, bodyM, glow: (km && km.glow) || 0.12, anim: (km && km.anim) || [] }; this.kiosks.push(k);
       const pos = new THREE.Vector3(x, 1, z).add(new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(1.0));
       this.interact.push({ pos, r: 1.9, needPower: true, personal: true, prompt: () => (this.g.player.perks.has(id) ? null : `inject ${p.name} — ${p.desc}`), cost: () => p.cost, use: () => this.g.player.addPerk(id) });
     }
@@ -557,7 +575,7 @@ export class ZombieMap {
   turnOnPower() {
     this.power = true; this.lever.rotation.x = -0.8; this.g.audio.play('power_on', { bus: 'ui', vol: 1 }); this.g.shake(0.3);
     if (this.W.lampMat) this.W.lampMat.emissiveIntensity = 1.1;
-    for (const k of this.kiosks) { k.glass.emissiveIntensity = 0.9; k.signM.emissiveIntensity = 0.8; k.bodyM.emissiveIntensity = 0.12; }
+    for (const k of this.kiosks) { k.glass.emissiveIntensity = 0.9; k.signM.emissiveIntensity = 0.8; k.bodyM.emissiveIntensity = k.glow; }
     this.pressLight.intensity = 6;
     this.g.hud.message('POWER RESTORED', 'Kiosks, press, traps and beacons are online', 2.6); this.g.mode.questUpdate();
   }
