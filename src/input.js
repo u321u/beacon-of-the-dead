@@ -169,6 +169,12 @@ export class Input {
   }
   rumble(strong, weak, ms) {
     let gp = null; try { gp = this.pad.idx >= 0 && navigator.getGamepads ? navigator.getGamepads()[this.pad.idx] : null; } catch {}
-    if (gp && gp.vibrationActuator) gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+    // browsers differ (Firefox has pulse() and no playEffect; some return no promise): rumble is a nicety, it must never throw
+    const va = gp && gp.vibrationActuator; if (!va) return;
+    try {
+      const r = typeof va.playEffect === 'function' ? va.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })
+        : typeof va.pulse === 'function' ? va.pulse(Math.max(strong, weak), ms) : null;
+      if (r && typeof r.catch === 'function') r.catch(() => {});
+    } catch {}
   }
 }

@@ -510,20 +510,55 @@ export class Game {
     if (P.perks && P.perks.has('blastproof') && info.kind === 'explosion' && (info.source === P || !info.source)) return;
     if (info.selfBlast && amount >= 12 && Math.random() < 0.5) this.keeper.say('selfblast');
     let a = amount; const hadArmor = P.armor > 0;
-    if (P.armor > 0) { const take = Math.min(P.armor, a); P.armor -= take; a -= take; if (hadArmor && P.armor <= 0) { P.armorBroken = true; this.audio.play('armor_break', { bus: 'ui', vol: 1 }); this.hud.armorBreak(); this.shake(0.3); this.input.rumble(0.8, 0.8, 200); } else this.audio.play('armor_hit', { bus: 'ui', vol: 0.5, max: 3 }); }
-    if (a > 0) { P.hp -= a; this.audio.play('flesh_hurt', { bus: 'ui', vol: 0.7, max: 3 }); this.hud.dmgPulse = Math.min(1, this.hud.dmgPulse + a / 30); }
+    // health and armor first, then the feedback: a sound, HUD or controller call that throws must never skip going down
+    if (P.armor > 0) { const take = Math.min(P.armor, a); P.armor -= take; a -= take; }
+    const broke = hadArmor && P.armor <= 0; if (broke) P.armorBroken = true;
+    if (a > 0) P.hp -= a;
+    if (Number.isNaN(P.hp)) P.hp = 0;   // a bad damage number counts as zero health, never as "still alive"
     P.sinceDamage = 0; P.recharging = false;
-    // directional damage arc
-    const src = info.source && info.source.pos ? info.source.pos : info.from;
-    if (src) { const dx = src.x - P.pos.x, dz = src.z - P.pos.z; const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw); this.hud.damageFrom(Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz), amount, a <= 0); }
     if (info.knock && info.dir) { P.vel.x += info.dir.x * info.knock; P.vel.z += info.dir.z * info.knock; P.vel.y += info.knock * 0.3; P.grounded = false; }
-    this.shake(Math.min(0.25, amount / 80)); this.input.rumble(0.3, 0.5, 90);
-    if (P.hp <= 0) {
-      if (P.downed > 0) { P.hp = 1; return; }
-      if (this.mode.onPlayerDown && this.mode.onPlayerDown()) return;
-      P.hp = 0; P.alive = false; P.deaths++;
-      if (this.mode.kind === 'ffa') { if (info.source && info.source !== P && info.source.kills !== undefined) { info.source.kills++; this.hud.killfeed(`<em>${info.source.name}</em> eliminated <em>YOU</em>`); } this.mode.onDeath(P, info.source); }
-      else this.gameOver();
+    try {
+      if (broke) { this.audio.play('armor_break', { bus: 'ui', vol: 1 }); this.hud.armorBreak(); this.shake(0.3); this.input.rumble(0.8, 0.8, 200); }
+      else if (hadArmor) this.audio.play('armor_hit', { bus: 'ui', vol: 0.5, max: 3 });
+      if (a > 0) { this.audio.play('flesh_hurt', { bus: 'ui', vol: 0.7, max: 3 }); this.hud.dmgPulse = Math.min(1, this.hud.dmgPulse + a / 30); }
+      // directional damage arc
+      const src = info.source && info.source.pos ? info.source.pos : info.from;
+      if (src) { const dx = src.x - P.pos.x, dz = src.z - P.pos.z; const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw); this.hud.damageFrom(Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz), amount, a <= 0); }
+      this.shake(Math.min(0.25, amount / 80)); this.input.rumble(0.3, 0.5, 90);
+    } catch (e) { console.warn('hit feedback failed', e); }
+    if (P.hp <= 0) this._playerDown(info);
+  }
+  // Health is gone: Second Wind or a co-op down if the mode has one, otherwise dead (FFA respawn, or game over).
+  // Also the per-frame safety net in _play: a player standing at zero health is always resolved here.
+  _playerDown(info = {}) {
+    const P = this.player;
+    if (P.downed > 0) { P.hp = 1; return; }
+    if (this.mode.onPlayerDown && this.mode.onPlayerDown()) return;
+    P.hp = 0; P.alive = false; P.deaths++;
+    if (this.mode.kind === 'ffa') { if (info.source && info.source !== P && info.source.kills !== undefined) { info.source.kills++; this.hud.killfeed(`<em>${info.source.name}</em> eliminated <em>YOU</em>`); } this.mode.onDeath(P, info.source); }
+    else this.gameOver();
+  }
+  // Enemies may crowd you but never stand in your face: separation between them could shove the front rank
+  // through the player and into the camera. Each enemy on your level is held a body-width out (crawlers further,
+  // they lie stretched toward you), then any part (a reaching arm, a bloater's belly) that still comes within 0.32 m of the eye pushes its owner back.
+  _keepOffCamera(P) {
+    if (!P.alive || P.coopDead) return;
+    const W = this.world, ex = P.pos.x, ez = P.pos.z, ey = P.pos.y + P.eye;
+    for (const b of this.bots) {
+      if (!b.alive || b.isRemote || b.dead || Math.abs(b.pos.y - P.pos.y) > 1.6) continue;
+      let dx = b.pos.x - ex, dz = b.pos.z - ez, d = Math.hypot(dx, dz); if (d > 3) continue;
+      if (d < 1e-3) { dx = Math.sin(b.yaw || 0); dz = Math.cos(b.yaw || 0); d = 1; }
+      const nx = dx / d, nz = dz / d, ring = (P.radius || 0.38) + (b.radius || 0.4) + (b.crawler ? 0.7 : 0.25);
+      let push = Math.max(0, ring - d);
+      if (b.hitSpheres && d < ring + 0.9) {   // spheres are padded for the hands and the skin outside them
+        for (const sp of b.hitSpheres()) { const gap = Math.hypot(sp.c.x - ex, sp.c.y - ey, sp.c.z - ez) - sp.r - (sp.part === 'limb' ? 0.26 : b.kind === 'bloater' ? 0.24 : 0.1); if (gap < 0.32) push = Math.max(push, 0.32 - gap); }
+      }
+      if (push <= 0) continue;
+      b.pos.x += nx * push; b.pos.z += nz * push;
+      const vin = b.vel.x * nx + b.vel.z * nz; if (vin < 0) { b.vel.x -= vin * nx; b.vel.z -= vin * nz; }
+      if (W.collide) W.collide(b.pos, b.radius || 0.4, b.height || 1.8, 0.4);
+      if (b.rig) { b.rig.position.x += b.pos.x - b.rig.position.x; b.rig.position.z += b.pos.z - b.rig.position.z; b.rig.updateMatrixWorld(true); }
+      b.sphereFrame = -1;
     }
   }
   _kill(bot, info) {
@@ -825,10 +860,13 @@ export class Game {
     if (this.stats && A.firePressed) this.stats.shots++;
     else if (this.stats && A.fire && this.frame % 6 === 0 && P.ammo[P.cur].mag > 0) this.stats.shots++;
     for (const b of this.bots) b.update(dt);
+    this._keepOffCamera(P);
     for (let i = this.critters.length - 1; i >= 0; i--) { const c = this.critters[i]; c.update(dt); if (c.gone) this.critters.splice(i, 1); }
     for (let i = this.bots.length - 1; i >= 0; i--) if (this.bots[i].gone) { const b = this.bots[i]; this.bots.splice(i, 1); const j = this.entities.indexOf(b); if (j >= 0) this.entities.splice(j, 1); }
     this._updateProjectiles(dt); this._updateHazards(dt); this._updatePickups(dt);
     this.mode.update(dt);
+    // safety net: nobody stays standing at zero health (whatever skipped the check when the hit landed)
+    if (this.state === 'playing' && P.alive && !(P.downed > 0) && !P.coopDead && !(P.hp > 0)) this._playerDown();
     if (this.net) { this.net.update(dt); this.team.update(rawDt); }
     this.fx.update(dt, this.world); this.hud.update(rawDt);
     if (this.mode.kind === 'ffa') this.hud.scoreboard(A.scoreboard, this.mode.standings());

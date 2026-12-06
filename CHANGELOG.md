@@ -1,5 +1,30 @@
 # Changelog
 
+## Stuck at 0 health, zombies in the camera (master, 2026-12-06)
+Manny, from a photo of the live game ("Glitched"): round 7 on Saltmarrow, "Restore main power in Ice House", health 0,
+armor broken, the whole screen red, zombies (a hound, a striped prisoner, a diver) crowding into and through the camera.
+- Cause of the stuck player, reproduced on master: every hit on the player ran its feedback (sound, HUD, screen shake,
+  controller rumble) before the "health gone" check. `Input.rumble` called `vibrationActuator.playEffect`, which some
+  browsers do not have (Firefox has `pulse`), so with such a controller plugged in every hit threw. A hit that broke the
+  armor threw before health was touched (the player could not be hurt); a hit on broken armor took the health below
+  zero and threw before the check (standing at 0, never down, never dead).
+- Fix (`src/game.js`, `src/input.js`): health and armor change first; the feedback runs inside a try, so it can never
+  skip going down; going down is one method, `_playerDown` (Second Wind, co-op down, FFA respawn or game over); a
+  per-frame safety net sends anyone standing at 0 health there; a NaN hit counts as 0 health; rumble uses whichever
+  API the browser has and never throws.
+- Zombies in the camera, reproduced on master: crowding zombies shoved the front rank through the player. With 20 on an
+  invulnerable player, a zombie mesh came within 20 cm of the eye in 383 of 750 samples, the closest 6 mm. Fix
+  (`Game._keepOffCamera`, after the bots move): every enemy on the player's level is held a body-width out (crawlers
+  further, they lie stretched toward you), and any hit sphere that still comes within 0.32 m of the eye (padded for hands
+  and for a bloater's stretched belly) pushes its owner back, then wall collision. Attack reach is unchanged (zombies
+  strike from 1.3-1.6 m, hounds from 1.75-2 m).
+- New test `scripts/downtest.mjs` (`node scripts/downtest.mjs [port] [variants]`, needs a running server): Saltmarrow,
+  round 7, Ice House. `pad` (Firefox-style controller), `plain`, `secondwind` and `stuck` (health zeroed outside the hit
+  code) must end in game over with no frame spent standing at 0 health; `clip` and `cliphounds` must keep every enemy
+  vertex at least 0.15 m from the eye. On master `pad` threw on every hit and never died, and `clip` reached 6 mm.
+  On the fix: all pass; closest zombie 0.18-0.25 m over five runs, hounds 0.77 m.
+- Full round 1 -> 2 on all 4 maps: no errors.
+
 ## Map edge check, Ashfall Depot (master, 2026-12-05)
 Manny: from a photo of round 1 ("Restore main power in Sawmill"), a long alley between a tall pinkish wall and a brick
 building with open sky past the building's edge; find every spot where a player can walk or see out of the map, seal
