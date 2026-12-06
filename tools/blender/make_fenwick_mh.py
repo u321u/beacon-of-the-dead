@@ -337,7 +337,7 @@ def watch_cap(bb, hc):
     log('watch cap: %d holes' % len(holes))
     return [cap, cuff], edge
 
-def grow_beard(Pb, Nb, beard, eye, collide):
+def grow_beard(Pb, Nb, beard, eye, collide, length=0.2):
     """a big matted beard: locks from the jaw, chin and cheeks fall over the chest; the moustache droops over the mouth"""
     cand = np.nonzero(beard > 0.15)[0]; pr = beard[cand] ** 2.5; pr /= pr.sum(); pick = RNG.choice(cand, min(380, len(cand)), replace=False, p=pr)
     def guide(i):
@@ -345,7 +345,7 @@ def grow_beard(Pb, Nb, beard, eye, collide):
         if must:
             L = RNG.uniform(0.045, 0.07); d = (n * 0.5 + Vector((math.copysign(0.45, rel.x), 0, -1))).normalized(); grav = 0.25
         else:
-            L = RNG.uniform(0.85, 1.15) * (0.2 - 0.06 * float(sm(0.04, 0.075, abs(rel.x)))); d = (n * 0.7 + Vector((0, -0.25, -1))).normalized(); grav = 0.3
+            L = RNG.uniform(0.85, 1.15) * (length - 0.3 * length * float(sm(0.04, 0.075, abs(rel.x)))); d = (n * 0.7 + Vector((0, -0.25, -1))).normalized(); grav = 0.3
         pts = [Vector(Pb[i]) - n * 0.002]; seg = 14
         for s in range(seg):
             d = (d + Vector((0, 0, -grav)) + Vector(RNG.normal(0, 0.12, 3))).normalized(); pts.append(collide(pts[-1] + d * L / seg, 0.004))

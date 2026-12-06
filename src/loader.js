@@ -30,7 +30,7 @@ export class Loader {
       g.initCombatSystems(); yield 'Weapons & effects';
       g.zmap = new ZombieMap(g); yield 'Terminal defenses';
       yield* warmZombies(); // spawn templates: spawns clone these instead of building mid-round
-      yield* compile([0, 1, 2, 3].map((v) => zombieRig(v, { hot: v === 3 })));
+      yield* compile([0, 1, 2, 3, 4].map((v) => zombieRig(v, { hot: v === 3 })));
       // special Drowned use their own skin materials and the diver's brass helmet: compile them now, not on first sight
       yield* compile(['bloater', 'runt', 'diver'].map((kind) => new Zombie(g, { hp: 100, gait: 'walk', kind }).rig));
       yield { vm: true, label: 'Viewmodel' };

@@ -1,5 +1,9 @@
 # Changelog
 
+## Hillbilly zombie (branch hillbilly-zombie, 2026-12-07, Manny: "Build it in Blender")
+- A fifth zombie, our own: CC0 MakeHuman body, torn plaid shirt, denim overalls, feed cap, bloody beard (`tools/blender/make_hillbilly.py`).
+  15k triangles, 2 MB, on the zombies' shared skeleton, so every walk, run, attack, crawl and death clip plays on him. One zombie in five.
+
 ## Guns remade in Blender, one by one (branch `guns-remake`, from `saltmarrow-remake`, not merged)
 Manny: "make sure every gun is remade in Blender". Check: the rocket launcher, .50, Tidecaller, Arc Caster, Hornet parts,
 Spudbuster, knife, grenade and fish already were (Siren Can: CC0 scan plus our parts). The other 8 were shaped by

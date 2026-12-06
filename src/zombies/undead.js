@@ -107,7 +107,7 @@ let MODEL = null, MODEL_MATS = null, HQ = false;
 const REGION_BY_ID = ['torso', 'head', 'armL', 'armR', 'legL', 'legR'];
 // ---------------------------------------------------------------------------
 // Mixamo characters (tools/blender/import_mixamo.py -> public/models/mixamo): artist-made rigged zombies played
-// with real animation clips. Used when all 4 load; otherwise the Blender/procedural bodies below.
+// with real animation clips. 4 is our own hillbilly (tools/blender/make_hillbilly.py). Used when all 5 load; otherwise the Blender/procedural bodies below.
 // ---------------------------------------------------------------------------
 let MIX = null; // per outfit: { scene, norm, foot, clips: {name: clip}, speeds: {name: m/s of the clip's own root motion} }
 const MIX_CLIPS = ['zombie_walk', 'zombie_idle', 'zombie_attack', 'zombie_run', 'zombie_death', 'zombie_dying', 'zombie_crawl', 'running_crawl', 'zombie_scream', 'zombie_biting_2'];
@@ -117,8 +117,8 @@ const MIX_BONES = { hips: ['Hips', 'Spine'], spine: ['Spine', 'Spine2'], chest: 
   lThigh: ['LeftUpLeg', 'LeftLeg'], lShin: ['LeftLeg', 'LeftFoot'], lFoot: ['LeftFoot'], rThigh: ['RightUpLeg', 'RightLeg'], rShin: ['RightLeg', 'RightFoot'], rFoot: ['RightFoot'] };
 async function loadMixamo(base) {
   const L = (await import('../gltf.js')).gltfLoader();
-  const [chars, clips] = await Promise.all([Promise.all([0, 1, 2, 3].map((v) => L.loadAsync(`${base}zombie${v}.glb`))), Promise.all(MIX_CLIPS.map((n) => L.loadAsync(`${base}clip_${n}.glb`)))]);
-  const { standardizeScene } = await import('../matnorm.js'); for (const c of chars) standardizeScene(c.scene); // cheaper shaders
+  const [chars, clips] = await Promise.all([Promise.all([0, 1, 2, 3, 4].map((v) => L.loadAsync(`${base}zombie${v}.glb`))), Promise.all(MIX_CLIPS.map((n) => L.loadAsync(`${base}clip_${n}.glb`)))]);
+  const { standardizeScene } = await import('../matnorm.js'); for (const c of chars) { c.scene.traverse((o) => { if (o.material && /^hair_cards/.test(o.material.name)) Object.assign(o.material, { transparent: false, depthWrite: true, alphaTest: 0.4, side: THREE.DoubleSide }); }); standardizeScene(c.scene); } // beard cards cut out, not blended; cheaper shaders
   return chars.map(({ scene }) => {
     scene.updateMatrixWorld(true); const cRest = scene.getObjectByName('mixamorigHips').position.toArray();
     const box = new THREE.Box3().setFromObject(scene); const norm = 1.8 / (box.max.y - box.min.y);
@@ -350,7 +350,7 @@ const TEMPLATES = [[], [], [], []]; let PER_OUTFIT = 4;
 export function* warmZombies() { if (MIX) return; /* cloning a Mixamo rig is cheap: no templates */ if (MODEL) PER_OUTFIT = 1; /* modelled bodies are identical per outfit: one template, size varies per clone */ for (let v = 0; v < 4; v++) while (TEMPLATES[v].length < PER_OUTFIT) { TEMPLATES[v].push(buildZombie(v, { scale: 1 })); yield `Drowned ${v + 1}/4`; } }
 export function zombieRig(variant, opts = {}) {
   if (MIX) return mixRig(variant, opts);
-  const T = TEMPLATES[variant]; const src = T.length < PER_OUTFIT ? (T.push(buildZombie(variant, { scale: 1 })), T[T.length - 1]) : T[Math.floor(Math.random() * T.length)];
+  const T = TEMPLATES[variant % 4]; const src = T.length < PER_OUTFIT ? (T.push(buildZombie(variant % 4, { scale: 1 })), T[T.length - 1]) : T[Math.floor(Math.random() * T.length)];
   const ud = src.userData; src.userData = {}; const R = skelClone(src); src.userData = ud; // clone JSON-copies userData, and joints are Object3Ds
   const J = {}; let body; R.traverse((o) => { if (o.name.startsWith('zj:')) J[o.name.slice(3)] = o; else if (o.name === 'zbody') body = o; });
   J.eyes = [J.eye]; delete J.eye; J.eyes[0].material = opts.hot ? EYE_HOT : HQ ? EYE_HQ : EYE;
@@ -441,7 +441,7 @@ export class Zombie {
     this.game = game; this.id = NEXT++; this.type = 'zombie'; this.team = 'enemy'; this.isPlayer = false; this.kills = 0; this.deaths = 0; this.name = 'Drowned';
     this.hot = !!opts.hot;
     this.kind = opts.kind || 'drowned';
-    this.variant = opts.variant ?? Math.floor(Math.random() * 4);   // kept: co-op joiners build the same body
+    this.variant = opts.variant ?? Math.floor(Math.random() * (MIX ? MIX.length : 4));   // kept: co-op joiners build the same body
     this.rig = zombieRig(this.variant, { hot: this.hot, scale: this.kind === 'runt' ? 0.84 : undefined }); this.J = this.rig.userData.joints; this.S = this.rig.userData.scale;
     this.cfg = { hp: opts.hp, score: 0, name: 'Drowned' }; this.hp = opts.hp; this.maxHp = opts.hp;
     this.gait = opts.gait; this.speed = (opts.gait === 'sprint' ? 5.3 : opts.gait === 'jog' ? 3.3 : 1.35 + Math.random() * 0.5) * (0.92 + Math.random() * 0.16);
