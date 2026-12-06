@@ -84,10 +84,10 @@ function mats(W) {
     lamp: W.lampMat, win: new THREE.MeshStandardMaterial({ color: '#3a2a18', emissive: '#ffc080', emissiveIntensity: 0.35 }),
   };
   // flat-coloured kit materials (build_terminal_kit.py); kitParts folds these and the metals into one draw each
-  for (const [k, c, o] of [['sand', '#6a6248'], ['olive', '#4a5436'], ['navy', '#2c3c54'], ['paper', '#cfc6b2'], ['orange', '#c8501a'], ['tarp', '#2f5064'], ['brass', '#b08838'], ['coal', '#121110']]) HM[k] = new THREE.MeshStandardMaterial({ ...vc, color: c, roughness: 0.7, ...o });
+  for (const [k, c, o] of [['sand', '#6a6248'], ['olive', '#4a5436'], ['navy', '#2c3c54'], ['paper', '#cfc6b2'], ['orange', '#c8501a'], ['tarp', '#2f5064'], ['brass', '#b08838'], ['coal', '#121110'], ['mahog', '#4a2a18'], ['wine', '#5a1418'], ['bone', '#d0c4a8'], ['umber', '#8a5a34'], ['sea', '#2a5560'], ['green', '#1e3a2c']]) HM[k] = new THREE.MeshStandardMaterial({ ...vc, color: c, roughness: 0.7, ...o });
   HM.galv = sheet(1.5, { ...vc, color: '#9a9c9a', metalness: 0.6 }); HM.amber = new THREE.MeshStandardMaterial({ color: '#2a1804', emissive: '#ffb03a', emissiveIntensity: 1.2 });
   HM.work = new THREE.MeshStandardMaterial({ color: '#3a3020', emissive: '#ffdcae', emissiveIntensity: 2.2 }); // battery and generator lamps: lit before the power is back
-  HM.iron = sheet(1.5, { ...vc, color: '#3a3735', metalness: 0.6 }); HM.brick = pbr('brick_wall_02', 3, vc);
+  HM.iron = sheet(1.5, { ...vc, color: '#3a3735', metalness: 0.6 }); HM.brick = pbr('brick_wall_02', 3, vc); if (hasProp('hb_mk_bay0')) HM.marble = pbr('marble_01', 2, { ...vc, color: '#c8c0b0' });
   HM.kitMetal = sheet(1.5, { ...vc, color: '#ffffff', metalness: 0.5, envMapIntensity: 0.5 }); HM.kitPlain = new THREE.MeshStandardMaterial({ ...vc, roughness: 0.75 });
   ['#a4482a', '#2f6f74', '#6d7275', '#2e4560', '#6e2a2a', '#b07a2e'].forEach((c, i) => { HM['c' + 'ABCDEF'[i]] = paint({ color: c }); });
   return HM;
@@ -181,7 +181,7 @@ export function hangingContainer(W) {
 
 // ---- second-pass kit (tools/blender/build_terminal_kit.py): fences, gates, windows, racks, yard dressing ----
 // Colours go into the vertex colours, so every metal part shares one material and every flat-coloured part another.
-const K_METAL = new Set(['steel', 'iron', 'galv', 'yellow', 'red']), K_PLAIN = new Set(['sand', 'olive', 'navy', 'paper', 'orange', 'tarp', 'brass', 'rubber', 'void', 'coal']), K_LIT = new Set(['hb_lighttower', 'hb_rack', 'hb_checkpoint', 'hb_gatehouse']), KIT = {};
+const K_METAL = new Set(['steel', 'iron', 'galv', 'yellow', 'red']), K_PLAIN = new Set(['sand', 'olive', 'navy', 'paper', 'orange', 'tarp', 'brass', 'rubber', 'void', 'coal', 'mahog', 'wine', 'bone', 'umber', 'sea', 'green']), K_LIT = new Set(['hb_lighttower', 'hb_rack', 'hb_checkpoint', 'hb_gatehouse']), KIT = {};
 function kitParts(W, n) {
   if (n in KIT) return KIT[n]; const P = parts(W, n); if (!P) return (KIT[n] = null);
   return (KIT[n] = P.map(({ geo, mat, name }) => {
@@ -196,7 +196,7 @@ export const kitAdd = (W, n, x, y, z, ry = 0, sx = 1) => { if (!kitParts(W, n)) 
 const flipped = (geo) => { const g = geo.clone(), a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } return g; }; // mirrored placement: keep faces outward
 // everything queued since the last flush becomes one mesh per material and map band (lot, yard, docks + pier)
 export function kitFlush(W, parent) {
-  const bands = new Map(); for (const [n, m, z] of W.kitQ || []) { const k = (z > 33 ? 0 : z > -29 ? 1 : 2) + (n.startsWith('hb_dk_bay') ? 10 : 0); const b = bands.get(k) || bands.set(k, new Batch()).get(k); for (const { geo, mat } of kitParts(W, n)) b.add(m.determinant() < 0 ? flipped(geo) : geo, mat, m); }
+  const bands = new Map(); for (const [n, m, z] of W.kitQ || []) { const k = (z > 33 ? 0 : z > -29 ? 1 : 2) + (/^hb_[dm]k_bay/.test(n) ? 10 : 0); const b = bands.get(k) || bands.set(k, new Batch()).get(k); for (const { geo, mat } of kitParts(W, n)) b.add(m.determinant() < 0 ? flipped(geo) : geo, mat, m); }
   W.kitQ = []; for (const [k, b] of bands) { const g = new THREE.Group(); g.userData.hero = 'kit'; b.build(g, { cast: k < 10 }); (parent || group(W)).add(g); }
 }
 // a kit piece that moves (gate leaf): its own group, parts merged per material
@@ -377,7 +377,7 @@ const FINE = [['luggage', -9.4, 51.6, 0.4], ['luggage', 9.2, 44.2, 2.1], ['lugga
 const FINE_R = 34;
 // D: another map's set { list, mix: [[share, model]...], minZ }; without it, the Terminal's, with ground decals
 export function terminalFine(W, Z, D) {
-  if (!hasProp('hb_weeds')) return; const r = rng(9191), q = [], B = W.bounds;
+  if (!D && !hasProp('hb_weeds')) return; const r = rng(9191), q = [], B = W.bounds;
   const clear = (x, z, p) => !W.colliders.some((c) => !c.floor && c.minY < 0.5 && x > c.minX - p && x < c.maxX + p && z > c.minZ - p && z < c.maxZ + p);
   const inside = (x, z) => x > B.minX + 0.5 && x < B.maxX - 0.5 && z > (D ? B.minZ + 3 : -56.5) && z < B.maxZ - 0.5;
   const mix = D ? D.mix : [[0.52, 'weeds'], [0.64, 'litter0'], [0.75, 'litter1'], [0.87, 'litter2'], [1, 'locks']];

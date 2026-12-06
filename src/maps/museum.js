@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Batch, mtx, UNIT_BOX, UNIT_CYL, rng } from '../world.js';
 import { pbr, pbrGround, boxUVAll } from './pbr.js';
-import { propClone } from './props.js';
+import { propClone, hasProp } from './props.js';
+import { kitAdd, kitGroup } from './terminal.js';
 import { MUSEUM as L } from './layouts.js';
 
 // ---------------------------------------------------------------------------
@@ -34,7 +35,7 @@ function heroMats(W) {
     velvet: new THREE.MeshStandardMaterial({ ...vc, color: '#5a1418', roughness: 0.9 }), paper: new THREE.MeshStandardMaterial({ ...vc, color: '#a89878', roughness: 0.9 }),
     ceiling: new THREE.MeshStandardMaterial({ ...vc, color: '#6e665a', roughness: 0.9, side: THREE.DoubleSide }),
     rust: pbr('rusty_metal_02', 2.5, { ...vc, metalness: 0.5 }), green: new THREE.MeshStandardMaterial({ ...vc, color: '#1e3a2c', metalness: 0.5, roughness: 0.5 }),
-    book: new THREE.MeshStandardMaterial({ ...vc, color: '#ffffff', roughness: 0.8 }),
+    book: new THREE.MeshStandardMaterial({ ...vc, color: '#6e5c48', roughness: 0.8 }),
     void: new THREE.MeshBasicMaterial({ color: '#050505' }), lamp: W.lampMat,
   });
 }
@@ -44,6 +45,29 @@ function hero(W, n, x = 0, y = 0, z = 0, ry = 0) {
   s.traverse((o) => { if (!o.isMesh) return; const m = H[o.material.name]; if (m) o.material = m; o.castShadow = o.receiveShadow = true; });
   W.root.add(s); return s;
 }
+// second-pass exhibits (tools/blender/build_museum_kit.py): model: [collider w, h, d], then [x, z, ry] spots; overlaps are skipped
+const SHOW = {
+  bust: [[0.62, 2, 0.62], [-14.6, 24.6, P2], [14.6, 22, -P2], [-5, 17, 0], [5, 17, 0], [-6, 14.8, Math.PI], [6, 14.8, Math.PI], [14.8, 5, -P2], [-14.8, -5, P2]],
+  urn: [[0.67, 1.85, 0.67], [-14.6, 38.4, P2], [14.6, 33.6, -P2], [-17.2, 5, -P2], [-17.2, 26, -P2], [14.8, -5, -P2], [-5.6, -14.8, 0]],
+  armour: [[0.95, 2.3, 0.85], [-14.4, 27, P2], [14.4, 27, -P2], [-3.4, 14.6, Math.PI], [3.4, 14.6, Math.PI]],
+  rope: [[2.1, 1, 0.3], [4, 23, 0], [6.2, 23, 0], [4, 29.6, 0], [-24, 18, 0], [-38, -20.4, 0], [25, -13.6, 0], [-2, 6.4, 0], [2, 6.4, 0]],
+  skull: [[1.6, 1.9, 1.6], [-40, 22, 0.8], [-22, -8, -1]], globe: [[1.05, 1.3, 1.05], [-13, -24, 0], [13.4, -31, 1]], sarc: [[2.3, 1.1, 0.9], [-38, -22, 0], [-26, -28, 0.2]],
+  cabinet: [[1.7, 1.15, 0.9], [-38, 30, 0], [-32, 24, P2], [-22, 34, 0], [-42, 2, P2], [-28, -14, 0], [22, 24, P2], [38, 22, 0], [40, 6, P2]],
+  bench: [[2.2, 0.55, 0.8], [-4, 37, 0], [-10, 25, P2], [-34, 16, 0], [-34, -16, 0], [36, 14, P2], [22, -24, 0], [8, 8, 0.8], [-8, -8, 0.8]],
+  desk: [[1.9, 1.15, 1], [-7, -32.6, 0], [8.4, -32.6, 0.1]], ladder: [[0.6, 2.5, 0.7], [-6, -19.6, 0], [9, -23.6, 0], [-9.5, -27.6, 0]],
+  dynamo: [[2.6, 1.6, 1.4], [40, 30, 0.3], [22, 12, P2], [36, -14, 0]], diver: [[1, 2.15, 0.9], [18, 18, P2], [46, 10.5, -P2], [24, 36, 2.6]], crates: [[2, 0.9, 0.95], [-44, 36.4, 0.1], [20, -37, 0], [28, 37.6, 0]],
+};
+function exhibits(W) {
+  if (!hasProp('hb_mk_bust')) return; W.climbCap = 1.4; // the stairs and gallery are floors, so they still work
+  const keep = [...L.gates.map((g) => [g.x, g.z, 3.6]), ...L.crateSpots.map((q) => [q[0], q[1], 2]), ...[...L.racks, ...L.kiosks].map((q) => [q[1], q[2], 2]), ...L.ammo.map((q) => [q[0], q[1], 1.6]), ...L.barriers.map((q) => [q[0] + q[2], q[1] + q[3], 2.2]), [...L.press, 3], [...L.power.slice(0, 2), 2.2], [...L.elec.panel, 1.6], ...L.beacons.map((q) => [q[0], q[1], 2]), ...L.song.spots.map((q) => [...q, 1.4])];
+  for (const n in SHOW) { const [[w, h, d], ...spots] = SHOW[n]; for (const [x, z, ry] of spots) {
+    const c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)), X = w * c + d * s, Z = w * s + d * c;
+    if (keep.some(([a, b, r]) => Math.hypot(Math.max(0, Math.abs(a - x) - X / 2), Math.max(0, Math.abs(b - z) - Z / 2)) < r * 0.75) || W.colliders.some((q) => q.minY < h && q.maxY > 0.2 && q.minX < x + X / 2 && q.maxX > x - X / 2 && q.minZ < z + Z / 2 && q.maxZ > z - Z / 2)) { (W.yardSkipped || (W.yardSkipped = [])).push([n, x, z]); continue; }
+    if (kitAdd(W, 'hb_mk_' + n, x, 0.012, z, ry)) W.addCollider(x, h / 2, z, X, h, Z, ['bust', 'urn'].includes(n) ? 'concrete' : ['armour', 'dynamo', 'diver', 'rope'].includes(n) ? 'metal' : 'wood');
+  } }
+  W.fine = { list: [], mix: [[0.4, 'mk_bits0'], [0.75, 'mk_bits1'], [1, 'mk_bits2']] };
+}
+
 export function* buildMuseum(W) {
   const r = rng(1907);
   pbrGround(W, 'concrete_floor_worn_001', 4, '#8a8680'); // the street outside
@@ -183,7 +207,7 @@ export function* buildMuseum(W) {
   // wall display cases with shelves of specimens
   for (const [x, z, ry] of [[-40, -38.6, 0], [-30, -38.6, 0], [-22, -38.6, 0], [-46.6, -12, P2], [-46.6, 14, P2], [-40, 38.6, 0], [-24, 38.6, 0]]) {
     const w = 4, d = 1, along = ry ? [d, w] : [w, d];
-    solid(x, 0.45, z, along[0], 0.9, along[1], M.wood, 'wood'); deco(x, 1.45, z, along[0] - 0.1, 1.1, along[1] - 0.1, M.glass); deco(x, 2.05, z, along[0], 0.1, along[1], M.wood);
+    solid(x, 0.45, z, along[0], 0.9, along[1], M.wood, 'wood'); W.colliders[W.colliders.length - 1].maxY = 2.1; deco(x, 1.45, z, along[0] - 0.1, 1.1, along[1] - 0.1, M.glass); deco(x, 2.05, z, along[0], 0.1, along[1], M.wood);
     for (let k = 0; k < 4; k++) { const o = -1.4 + k * 0.95; deco(ry ? x : x + o, 1.0 + (k % 2) * 0.12, ry ? z + o : z, 0.3, 0.2 + r() * 0.2, 0.3, r() < 0.5 ? M.bone : M.stoneDark); }
   }
   // ammonite exhibit on a stand
@@ -203,6 +227,7 @@ export function* buildMuseum(W) {
   solid(25, 0.6, -16, 2.4, 1.2, 2.4, M.wood, 'wood'); const orr = new THREE.Group(); orr.position.set(25, 2.2, -16); W.root.add(orr);
   for (let k = 0; k < 4; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.4 + k * 0.28, 0.015, 6, 40), M.brass); ring.rotation.x = P2; orr.add(ring); const pl = new THREE.Mesh(new THREE.SphereGeometry(0.06 + k * 0.02, 10, 8), M.stone); pl.position.set(0.4 + k * 0.28, 0, 0); pl.rotation.y = k; orr.add(pl); }
   const sun = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), M.brass); orr.add(sun); W.orrery = orr;
+  const ok = kitGroup(W, 'hb_mk_orrery'); if (ok) { orr.clear(); orr.add(ok); }
   // hanging biplane
   if (fb) {
   const plane = new THREE.Group(); plane.position.set(30, 5.4, -6); plane.rotation.set(0.05, -0.6, 0.08); W.root.add(plane);
@@ -216,12 +241,13 @@ export function* buildMuseum(W) {
   deco((G.x0 + G.x1) / 2, G.h / 2, G.z1 + 0.02, G.x1 - G.x0, G.h, 0.04, M.stoneDark);
   const [sx0, sx1] = G.stairX, steps = Math.round(G.h / 0.3), run = 0.45;
   for (let i = 1; i < steps; i++) { const h = i * 0.3, zFar = G.z1 + (steps - i) * run, zNear = zFar - run; floorBox(sx0, sx1, zNear, zFar, h, M.plate); deco((sx0 + sx1) / 2, h + 0.01, zNear + 0.03, sx1 - sx0, 0.02, 0.06, M.brass); }
+  W.navRamps = [{ x0: sx0, x1: sx1, zLow: G.z1 + steps * run, zHigh: G.z1, h: G.h }];
   const stairEnd = G.z1 + (steps - 1) * run;
   const rail = (x0, x1, z0, z1, y0, y1) => { const w = Math.max(0.08, x1 - x0), d = Math.max(0.08, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; W.addCollider(cx, (y0 + y1) / 2, cz, w, y1 - y0, d, 'metal'); deco(cx, y1 - 0.03, cz, w, 0.06, d, M.brass); for (let t = 0; t <= 1.0001; t += 0.125) deco(x0 + (x1 - x0) * t, (Math.max(y0, y1 - 1) + y1) / 2, z0 + (z1 - z0) * t, 0.04, Math.min(1, y1 - y0), 0.04, M.iron); };
   rail(G.x0, sx0, G.z1, G.z1, 0, G.h + 1); rail(sx1, G.x1, G.z1, G.z1, 0, G.h + 1); rail(G.x0, G.x0, G.z0, G.z1, 0, G.h + 1);
   rail(sx0 - 0.04, sx0 - 0.04, G.z1, stairEnd, 0, G.h); rail(sx1 + 0.04, sx1 + 0.04, G.z1, stairEnd, 0, G.h); // stair stringers
   // gallery exhibits: a steam engine flywheel and boxed parts
-  const fw = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.18, 10, 32), M.iron); fw.position.set(36, G.h + 1.7, -37.5); fw.castShadow = true; W.root.add(fw); W.flywheel = fw;
+  const fw = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.18, 10, 32), M.iron); fw.position.set(36, G.h + 1.7, -37.5); fw.castShadow = true; W.root.add(fw); W.flywheel = fw; const fk = kitGroup(W, 'hb_mk_flywheel'); if (fk) { fk.position.copy(fw.position); W.root.remove(fw); W.root.add(fk); W.flywheel = fk; }
   solid(36, G.h + 0.5, -37.5, 1.2, 1, 1.2, M.iron, 'metal'); for (const [x, z] of [[44, -36], [45, -30]]) solid(x, G.h + 0.4, z, 1.2, 0.8, 1.2, M.wood, 'wood');
   if (fb) for (let z = -36; z <= 36; z += 9) { const g = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.12, 6, 12), M.brass); g.position.set(47.55, 5, z); g.rotation.y = P2; W.root.add(g); }
   yield 'Hall of Engines';
@@ -241,6 +267,7 @@ export function* buildMuseum(W) {
   W.addCollider(5.6, 2.1, -37.2, 1.2, 3.8, 1.2, 'metal');
   yield 'Archives';
 
+  exhibits(W);
   // ---------------- the street outside: iron railings, lamps, neighbouring buildings ----------------
   fb = fbShell;
   for (const [x0, x1, z0, z1] of [[-53, 53, 44.6, 45], [-53, 53, -45, -44.6], [-53, -52.6, -45, 45], [52.6, 53, -45, 45]]) { deco((x0 + x1) / 2, 0.9, (z0 + z1) / 2, x1 - x0, 1.8, z1 - z0, M.iron); }

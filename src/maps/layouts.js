@@ -149,7 +149,9 @@ export const MUSEUM = {
   showcase: { spots: [[-3, 24, 0.1, 0], [-0.6, 22, -0.2, 1], [1.8, 25, 0.3, 2], [-5.5, 21, 0.4, 3]], cam: [3, 3.2, 38], look: [0, 1.6, 20] },
   // raised floors (walkable tops; the space under them is solid) - used by world nav and the builder
   gallery: { x0: 30, x1: 47.6, z0: -39.6, z1: -26, h: 2.4, stairX: [40, 43] },
-  props: ['mu_shell', 'mu_hall', 'mu_rotunda', 'mu_whale', 'mu_fossil', 'mu_engines', 'mu_archive'], // hero pieces (tools/blender/build_museum.py)
+  props: ['mu_shell', 'mu_hall', 'mu_rotunda', 'mu_whale', 'mu_fossil', 'mu_engines', 'mu_archive', // hero pieces (tools/blender/build_museum.py)
+    ...['door5', 'door4', 'case5', 'case4', 'bay0', 'bay1', 'bay2', 'bay3', 'pilaster', 'window', 'bust', 'urn', 'skull', 'armour', 'globe', 'rope', 'cabinet', 'bench', 'desk', 'ladder', 'sarc', 'dynamo', 'diver', 'crates', 'stand', 'flywheel', 'orrery', 'bits0', 'bits1', 'bits2'].map((n) => 'hb_mk_' + n), // build_museum_kit.py
+    'hb_board0', 'hb_board1', 'hb_board2', 'hb_rack', 'hb_ammo', 'hb_breaker', 'hb_panel', 'hb_coilpost'],
 };
 
 // SALTMARROW LIGHTHOUSE: an original island map cut off by the storm.

@@ -1,5 +1,14 @@
 # Changelog
 
+## Blackwood Museum second pass in Blender (branch `museum-remake`, from `depot-remake`, 2026-12-06, not merged)
+- 30 models from `tools/blender/build_museum_kit.py` (ours, existing CC0 textures): pocket doors that slide into the walls,
+  doorcases, panelled walls with paintings and banners, pilasters, window casings, the Meteorite's stand, busts, urns, armour,
+  a horned skull, sarcophagi, display cabinets, desks, ladders, dynamos, diving suits, ropes, benches, crates, floor litter.
+  The orrery and flywheel are modelled too. Archive books toned down. Racks, lockers, breaker and panels use the shared kit.
+- Hounds and Drowned now path up the Engine Gallery stairs: Recast dropped the short steps, so `W.navRamps` lays a ramp there.
+- `W.climbCap` 1.4 (floors exempt); wall display cases are solid to the top of the glass.
+- `houndreach.mjs`: 2 unreachable spots before, 0 of 279 after. All 48 interactables reachable.
+
 ## Ashfall Depot second pass in Blender (branch `depot-remake`, from `terminal-remake`, 2026-12-06, not merged)
 - 31 models from `tools/blender/build_depot_kit.py` (ours, existing CC0 textures): sliding freight doors, brick window
   sheds (solid), wall piers and dressed bays, the Furnace Heart frame, a derelict tank engine, handcar, signals, telegraph

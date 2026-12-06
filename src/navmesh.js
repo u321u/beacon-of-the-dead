@@ -49,6 +49,8 @@ function geometry(W) {
       k, k + 1, k + 5, k, k + 5, k + 4, k + 3, k + 7, k + 6, k + 3, k + 6, k + 2,
       k, k + 4, k + 7, k, k + 7, k + 3, k + 1, k + 2, k + 6, k + 1, k + 6, k + 5);
   }
+  // stairs with a short tread: Recast's ledge filter drops every step, so lay a ramp over them (x0..x1, up from zLow to zHigh)
+  for (const { x0, x1, zLow, zHigh, h } of W.navRamps || []) { const k = P.length / 3; P.push(x0, h, zHigh, x0, 0, zLow, x1, 0, zLow, x1, h, zHigh); I.push(...(zLow > zHigh ? [k, k + 1, k + 2, k, k + 2, k + 3] : [k, k + 2, k + 1, k, k + 3, k + 2])); }
   return { positions: new Float32Array(P), indices: new Uint32Array(I), boxes };
 }
 
