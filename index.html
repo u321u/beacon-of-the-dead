@@ -8,6 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <link rel="stylesheet" href="/fonts/fonts.css" />
 <link rel="stylesheet" href="/src/style.css" />
+<link rel="stylesheet" href="/src/menu.css" />
 </head>
 <body>
 <!-- studio splash: "Scout Goat presents", ~2 s over the loading screen (the game keeps loading behind it); any key or click skips -->
@@ -112,6 +113,7 @@
   <button class="tb" id="t-use" data-act="use">USE</button>
   <button class="tb" id="t-tac" data-act="tactical">LURE</button>
 </div>
+<div id="fps" class="hidden" aria-hidden="true"></div>
 <div id="rotate" class="hidden"><div>ROTATE TO LANDSCAPE</div></div>
 
 <!-- Menus -->
@@ -123,14 +125,10 @@
     <div class="logo">BEACON<small>OF THE DEAD</small></div>
   </div>
   <div class="ls-caption" id="lcap" aria-live="off">
-    <div class="ls-kicker"><span id="lidx">01</span> / <span id="lcount">04</span> &middot; LOCATION</div>
     <div class="ls-place" id="lplace">THE TERMINAL</div>
     <div class="ls-sub" id="lsub">Sunset container port</div>
   </div>
-  <div class="ls-tip">
-    <div class="ls-tiphead">FIELD NOTE</div>
-    <div class="ls-tiptext" id="ltip"></div>
-  </div>
+  <div class="ls-tip" id="ltip"></div>
   <div class="ls-foot">
     <div class="ls-status"><span id="ltext">Preparing terminal…</span><span id="lpct">0%</span></div>
     <div class="lbar" role="progressbar" aria-label="Loading"><div id="lfill"></div></div>
@@ -138,20 +136,31 @@
 </div>
 
 <div id="title" class="screen hidden">
-  <img class="studio-mark" src="/scout-goat-logo-sm.webp" alt="Scout Goat" width="160" height="160" decoding="async">
   <div class="bgart"></div>
-  <div class="menu">
-    <div class="logo big">BEACON<small>OF THE DEAD</small></div>
-    <div class="playrow"><button class="mbtn" data-action="zombies" id="playbtn">SOLO<small>Offline, just you</small></button><button class="mbtn" data-action="coop" id="coopbtn">CO-OP<small>2-4 players, join code</small></button></div>
-    <div class="mapsel"><button class="mbtn map" data-action="map:harbor" data-map="harbor">THE TERMINAL<small>Sunset container port</small></button><button class="mbtn map" data-action="map:depot" data-map="depot">ASHFALL DEPOT<small>Night mining town</small></button><button class="mbtn map" data-action="map:museum" data-map="museum">BLACKWOOD MUSEUM<small>Indoors, after closing</small></button><button class="mbtn map" data-action="map:saltmarrow" data-map="saltmarrow">SALTMARROW LIGHTHOUSE<small>Storm island, rising tide</small></button></div>
-    <div id="best" class="foot"></div>
-    <button class="mbtn" data-action="barracks">BARRACKS</button>
-    <button class="mbtn" data-action="controls">CONTROLS</button>
-    <button class="mbtn" data-action="settings">SETTINGS</button>
-    <button class="mbtn" data-action="padtest">TEST CONTROLLER</button>
-    <div id="bgload" class="foot">Background streaming: <span id="bgstage">—</span></div>
+  <div class="beam" aria-hidden="true"></div>
+  <div class="tmenu">
+    <h1 class="logo big">BEACON<small>OF THE DEAD</small></h1>
+    <nav class="tnav" aria-label="Main menu">
+      <button class="mbtn go" data-action="zombies" id="playbtn">PLAY SOLO</button>
+      <button class="mbtn go" data-action="coop" id="coopbtn">PLAY CO-OP</button>
+      <div class="tmore">
+        <button class="mbtn" data-action="barracks">BARRACKS</button>
+        <button class="mbtn" data-action="settings">SETTINGS</button>
+        <button class="mbtn" data-action="howto">HOW TO PLAY</button>
+        <button class="mbtn" data-action="controls">CONTROLS</button>
+        <button class="mbtn" data-action="credits">CREDITS</button>
+      </div>
+    </nav>
+    <div class="mapsel" role="group" aria-label="Choose a map">
+      <button class="mbtn map" data-action="map:harbor" data-map="harbor"><img src="/loading/harbor-card.webp" alt="" width="480" height="270" decoding="async"><span>THE TERMINAL<small>Sunset container port</small></span></button>
+      <button class="mbtn map" data-action="map:depot" data-map="depot"><img src="/loading/depot-card.webp" alt="" width="480" height="270" decoding="async"><span>ASHFALL DEPOT<small>Night mining town</small></span></button>
+      <button class="mbtn map" data-action="map:museum" data-map="museum"><img src="/loading/museum-card.webp" alt="" width="480" height="270" decoding="async"><span>BLACKWOOD MUSEUM<small>Indoors, after closing</small></span></button>
+      <button class="mbtn map" data-action="map:saltmarrow" data-map="saltmarrow"><img src="/loading/saltmarrow-card.webp" alt="" width="480" height="270" decoding="async"><span>SALTMARROW LIGHTHOUSE<small>Storm island, rising tide</small></span></button>
+    </div>
+    <div class="tfoot"><div id="best" class="foot"></div><div id="bgload" class="foot">Streaming: <span id="bgstage"></span></div></div>
   </div>
   <div id="pcard" class="pcard" data-action="barracks" title="Open the Barracks"></div>
+  <img class="studio-mark" src="/scout-goat-logo-sm.webp" alt="Scout Goat" width="160" height="160" decoding="async">
 </div>
 
 <div id="coop" class="screen dim hidden">
@@ -190,32 +199,80 @@
 </div>
 
 <div id="settings" class="screen dim hidden">
-  <div class="menu wide">
+  <div class="menu wide sheet">
     <div class="h1">SETTINGS</div>
-    <label class="srow">Mouse sensitivity <input type="range" id="s-sens" min="0.2" max="3" step="0.05" value="1"><output></output></label>
-    <label class="srow">Aim sensitivity <input type="range" id="s-adssens" min="0.2" max="1.5" step="0.05" value="0.7"><output></output></label>
-    <label class="srow">Master volume <input type="range" id="s-master" min="0" max="1" step="0.05" value="0.8"><output></output></label>
-    <label class="srow">Music volume <input type="range" id="s-music" min="0" max="1" step="0.05" value="0.6"><output></output></label>
-    <label class="srow">Effects volume <input type="range" id="s-sfx" min="0" max="1" step="0.05" value="1"><output></output></label>
-    <label class="srow">Field of view <input type="range" id="s-fov" min="65" max="100" step="1" value="78"><output></output></label>
-    <label class="srow">Quality <select id="s-quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
-    <label class="srow">Invert look Y <input type="checkbox" id="s-invert"></label>
-    <label class="srow">Controller look speed (horizontal) <input type="range" id="s-padx" min="0.2" max="3" step="0.05" value="1"><output></output></label>
-    <label class="srow">Controller look speed (vertical) <input type="range" id="s-pady" min="0.2" max="3" step="0.05" value="1"><output></output></label>
-    <label class="srow">Controller aim sensitivity <input type="range" id="s-padads" min="0.2" max="1.5" step="0.05" value="0.7"><output></output></label>
-    <label class="srow">Controller stick deadzone <input type="range" id="s-paddz" min="0.05" max="0.35" step="0.01" value="0.15"><output></output></label>
-    <label class="srow">Invert controller look Y <input type="checkbox" id="s-padinvert"></label>
-    <label class="srow">Controller aim assist <input type="checkbox" id="s-assist" checked></label>
-    <label class="srow">Controller sprint: hold L3 (off = click to toggle) <input type="checkbox" id="s-holdsprint"></label>
-    <label class="srow">Keeper roasts (subtitled) <input type="checkbox" id="s-keeper" checked></label>
-    <label class="srow">Co-op voice chat <select id="s-voice"><option value="ptt">Push to talk</option><option value="open">Open mic</option><option value="off">Off</option></select></label>
-    <label class="srow">Voice volume <input type="range" id="s-voicevol" min="0" max="1.5" step="0.05" value="1"><output></output></label>
+    <div class="stabs"><button class="mbtn on" data-action="set:video">VIDEO</button><button class="mbtn" data-action="set:audio">AUDIO</button><button class="mbtn" data-action="set:mouse">MOUSE &amp; KEYS</button><button class="mbtn" data-action="set:pad">CONTROLLER</button><button class="mbtn" data-action="set:access">COMFORT</button></div>
+    <div class="spane" id="sp-video">
+      <label class="srow">Quality <select id="s-quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+      <label class="srow">Brightness <input type="range" id="s-bright" min="0.7" max="1.8" step="0.05" value="1"><output></output></label>
+      <label class="srow">Field of view <input type="range" id="s-fov" min="65" max="100" step="1" value="78"><output></output></label>
+      <label class="srow">Show frame rate <input type="checkbox" id="s-showfps"></label>
+      <button class="mbtn" data-action="fullscreen">FULL SCREEN ON / OFF</button>
+    </div>
+    <div class="spane hidden" id="sp-audio">
+      <label class="srow">Master volume <input type="range" id="s-master" min="0" max="1" step="0.05" value="0.8"><output></output></label>
+      <label class="srow">Music volume <input type="range" id="s-music" min="0" max="1" step="0.05" value="0.6"><output></output></label>
+      <label class="srow">Effects volume <input type="range" id="s-sfx" min="0" max="1" step="0.05" value="1"><output></output></label>
+      <label class="srow">Co-op voice chat <select id="s-voice"><option value="ptt">Push to talk</option><option value="open">Open mic</option><option value="off">Off</option></select></label>
+      <label class="srow">Voice volume <input type="range" id="s-voicevol" min="0" max="1.5" step="0.05" value="1"><output></output></label>
+    </div>
+    <div class="spane hidden" id="sp-mouse">
+      <label class="srow">Mouse sensitivity <input type="range" id="s-sens" min="0.2" max="3" step="0.05" value="1"><output></output></label>
+      <label class="srow">Aim sensitivity <input type="range" id="s-adssens" min="0.2" max="1.5" step="0.05" value="0.7"><output></output></label>
+      <label class="srow">Invert look Y <input type="checkbox" id="s-invert"></label>
+    </div>
+    <div class="spane hidden" id="sp-pad">
+      <label class="srow">Controller look speed (horizontal) <input type="range" id="s-padx" min="0.2" max="3" step="0.05" value="1"><output></output></label>
+      <label class="srow">Controller look speed (vertical) <input type="range" id="s-pady" min="0.2" max="3" step="0.05" value="1"><output></output></label>
+      <label class="srow">Controller aim sensitivity <input type="range" id="s-padads" min="0.2" max="1.5" step="0.05" value="0.7"><output></output></label>
+      <label class="srow">Controller stick deadzone <input type="range" id="s-paddz" min="0.05" max="0.35" step="0.01" value="0.15"><output></output></label>
+      <label class="srow">Invert controller look Y <input type="checkbox" id="s-padinvert"></label>
+      <label class="srow">Controller aim assist <input type="checkbox" id="s-assist" checked></label>
+      <label class="srow">Controller sprint: hold L3 (off = click to toggle) <input type="checkbox" id="s-holdsprint"></label>
+      <button class="mbtn" data-action="padtest">TEST CONTROLLER</button>
+    </div>
+    <div class="spane hidden" id="sp-access">
+      <label class="srow">Screen shake <input type="range" id="s-shake" min="0" max="1" step="0.05" value="1"><output></output></label>
+      <label class="srow">Reduce flashes <input type="checkbox" id="s-calm"></label>
+      <label class="srow">Keeper roasts (subtitled) <input type="checkbox" id="s-keeper" checked></label>
+    </div>
+    <button class="mbtn" data-action="back">BACK</button>
+  </div>
+</div>
+
+<div id="howto" class="screen dim hidden">
+  <div class="menu wide sheet">
+    <div class="h1">HOW TO PLAY</div>
+    <ol class="how">
+      <li><b>Survive the rounds</b>The Drowned come in waves, and every wave is bigger. Hounds get rounds of their own.</li>
+      <li><b>Earn points</b>Hits, kills and rebuilding barriers all pay. Headshots and melee kills pay the most.</li>
+      <li><b>Spend them</b>Open new areas, buy guns off the walls, or try your luck with the Salvage Crate.</li>
+      <li><b>Restore the power</b>It switches on perks, traps and the press that upgrades your guns.</li>
+      <li><b>Take perks</b>Ironhide keeps you alive, Quickhands halves your reload, and Second Wind gets you back up once.</li>
+      <li><b>Keep moving</b>Run the horde in a circle, throw a Siren Can when you are cornered, and save Overdrive for the worst of it.</li>
+    </ol>
+    <button class="mbtn" data-action="back">BACK</button>
+  </div>
+</div>
+
+<div id="credits" class="screen dim hidden">
+  <div class="menu wide sheet">
+    <div class="h1">CREDITS</div>
+    <div class="cred">
+      <p><b>A Scout Goat game</b>Beacon of the Dead</p>
+      <p><b>Zombies</b>Hillbilly: original, on a CC0 MakeHuman body. Other four, and the zombie animations: Adobe Mixamo.</p>
+      <p><b>Siren Can</b>Based on &ldquo;Can Rusted&rdquo; by Rahul Chaudhary, Poly Haven (CC0)</p>
+      <p><b>Particle effects</b>Effekseer (MIT), with sample effects by Pierre, NextSoft and AndrewFM</p>
+      <p><b>Type</b>Chakra Petch and Barlow Condensed, SIL Open Font License</p>
+      <p><b>Engine</b>three.js</p>
+    </div>
+    <p class="coopnote"><a href="/CREDITS.txt" target="_blank" rel="noopener">Model credits</a> &nbsp; <a href="/THIRD_PARTY_LICENSES.txt" target="_blank" rel="noopener">Software licences</a></p>
     <button class="mbtn" data-action="back">BACK</button>
   </div>
 </div>
 
 <div id="controls" class="screen dim hidden">
-  <div class="menu wide">
+  <div class="menu wide sheet">
     <div class="h1">CONTROLS</div>
     <div class="ctable">
       <div><b>WASD</b> Move</div><div><b>Mouse</b> Look</div>
@@ -227,6 +284,11 @@
       <div><b>T</b> Throw Siren Can (lure)</div><div><b>Tab</b> Stats</div>
       <div><b>V</b> Melee</div><div><b>F</b> Overdrive</div>
       <div><b>E</b> Buy / use / rebuild (hold)</div><div><b>Esc</b> Pause</div>
+    </div>
+    <div class="h2">PHONE AND TABLET</div>
+    <div class="ctable">
+      <div><b>Left thumb</b> Move</div><div><b>Right thumb</b> Look</div>
+      <div><b>Buttons</b> Fire, aim, jump and the rest are labelled on screen</div><div><b>Hold your phone</b> sideways to play</div>
     </div>
     <div class="h2">GAMEPAD</div>
     <div class="ctable">

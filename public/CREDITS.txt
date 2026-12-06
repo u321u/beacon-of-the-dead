@@ -21,3 +21,7 @@ Particle effects
   - Arc Caster lightning: "MagicThunder" by NextSoft (Effekseer sample 01_NextSoft01)
   - power-up sparks: "electric_dust" by AndrewFM (Effekseer sample 01_AndrewFM01)
   Every other effect in the game is made in its own code.
+
+Zombies
+  The hillbilly is the game's own model, built on a MakeHuman body (CC0).
+  The other four zombie models and all zombie animations are from Adobe Mixamo (https://www.mixamo.com).

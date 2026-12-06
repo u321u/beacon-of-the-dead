@@ -44,7 +44,7 @@ export const HARBOR = {
   reactor: { x: 0, z: -92, prompt: 'OVERLOAD THE REACTOR', where: 'the reactor at the end of Pier 9' },
   song: { kind: 'bell', spots: [[-53, -42], [43, 46], [-31, 26]] },
   boss: { name: 'THE TIDE WARDEN', sub: 'It came up with the reactor surge', spawn: [0, -45], win: 'THE TIDE IS BROKEN', winObj: 'The tide is broken. Survive as long as you like.' },
-  showcase: { spots: [[-3, 6, 0.1, 0], [-0.6, 3.5, -0.2, 1], [1.8, 7, 0.3, 2], [-5.5, 2, 0.4, 3]], cam: [3, 3.2, 20], look: [0, 1.6, 0] },
+  showcase: { title: [[0, 4.5, 45], [-9, 6, -8]], shift: [0, 22], spots: [[-3, 6, 0.1, 0], [-0.6, 3.5, -0.2, 1], [1.8, 7, 0.3, 2], [-5.5, 2, 0.4, 3]], cam: [3, 3.2, 20], look: [0, 1.6, 0] },
   props: ['hb_container', 'hb_container_dent', 'hb_container20', 'hb_container_open', 'hb_container_lite', 'hb_container_far', 'hb_crane', 'hb_spreader', 'hb_stacker', // hero pieces
     'hb_gatehouse', 'hb_quay', 'hb_pier', 'hb_ship', 'hb_ship_far', 'hb_sts', 'hb_mast', 'hb_jersey', 'hb_drum', // (tools/blender/build_terminal.py)
     ...['fence_bay', 'fence_post', 'gate6', 'gate36', 'gate6_posts', 'gate36_posts', 'window', 'window_water', 'board0', 'board1', 'board2', 'rack', 'ammo', 'checkpoint', 'barricade', 'breaker', 'panel', 'coilpost',
@@ -95,7 +95,7 @@ export const DEPOT = {
   reactor: { x: 0, z: -54, prompt: 'STOKE THE FURNACE HEART', where: 'the Furnace Heart in the mine mouth' },
   song: { kind: 'lantern', spots: [[-52, 40], [52, -40], [12, -14]] },
   boss: { name: 'THE ASH FOREMAN', sub: 'He climbed out of the furnace', spawn: [0, -40], win: 'THE FURNACE GOES COLD', winObj: 'The Foreman is ash. Survive as long as you like.' },
-  showcase: { spots: [[-3, 36, 0.1, 0], [-0.6, 33.5, -0.2, 1], [1.8, 37, 0.3, 2], [-5.5, 32, 0.4, 3]], cam: [3, 3.2, 50], look: [0, 1.6, 30] },
+  showcase: { title: [[-1, 1.9, 45], [4, 4.6, 22]], spots: [[-3, 36, 0.1, 0], [-0.6, 33.5, -0.2, 1], [1.8, 37, 0.3, 2], [-5.5, 32, 0.4, 3]], cam: [3, 3.2, 50], look: [0, 1.6, 30] },
   props: ['ad_bounds', 'ad_station', 'ad_yard', 'ad_mill', 'ad_smelt', 'ad_mine',
     ...['door6', 'door4', 'rail6', 'rail4', 'window', 'pier', 'bay0', 'bay1', 'bay2', 'bay3', 'loco', 'handcar', 'sleepers', 'rails', 'coalpile', 'signal', 'pole', 'barrels', 'crates', 'orecart', 'baggage', 'forge', 'ingots', 'heart', 'winch', 'props', 'sluice', 'lantern', 'bits0', 'bits1', 'bits2'].map((n) => 'hb_dk_' + n), // build_depot_kit.py
     'hb_board0', 'hb_board1', 'hb_board2', 'hb_rack', 'hb_ammo', 'hb_breaker', 'hb_panel', 'hb_coilpost', 'hb_weeds'], // hero pieces (tools/blender/build_depot.py)
@@ -146,7 +146,7 @@ export const MUSEUM = {
   reactor: { x: 0, z: -35, prompt: 'TOUCH THE METEORITE', where: 'the Meteorite in the Archives vault' },
   song: { kind: 'lantern', spots: [[-44, -37], [44, 36], [-13, 37]] },
   boss: { name: 'THE CURATOR', sub: 'Something old woke up inside the vault', spawn: [0, -25], win: 'THE MUSEUM IS QUIET', winObj: 'The Curator is dust. Survive as long as you like.' },
-  showcase: { spots: [[-3, 24, 0.1, 0], [-0.6, 22, -0.2, 1], [1.8, 25, 0.3, 2], [-5.5, 21, 0.4, 3]], cam: [3, 3.2, 38], look: [0, 1.6, 20] },
+  showcase: { title: [[0.5, 2.8, 15], [-6, 4, -5]], shift: [-6, -19], spots: [[-3, 24, 0.1, 0], [-0.6, 22, -0.2, 1], [1.8, 25, 0.3, 2], [-5.5, 21, 0.4, 3]], cam: [3, 3.2, 38], look: [0, 1.6, 20] },
   // raised floors (walkable tops; the space under them is solid) - used by world nav and the builder
   gallery: { x0: 30, x1: 47.6, z0: -39.6, z1: -26, h: 2.4, stairX: [40, 43] },
   props: ['mu_shell', 'mu_hall', 'mu_rotunda', 'mu_whale', 'mu_fossil', 'mu_engines', 'mu_archive', // hero pieces (tools/blender/build_museum.py)
@@ -204,7 +204,7 @@ export const SALTMARROW = {
   reactor: { x: 30, z: -43, prompt: 'SIGNAL THE PASSING SHIP', where: 'the lighthouse door' },
   song: { kind: 'bell', spots: [[-52, 40], [52, -40], [12, -14]] },
   boss: { name: 'THE KEEPER', sub: 'He never let the light go out', spawn: [30, -34], win: 'THE LIGHT IS YOURS', winObj: 'The Keeper has fallen. Survive as long as you like.' },
-  showcase: { spots: [[-3, 36, 0.1, 0], [-0.6, 33.5, -0.2, 1], [1.8, 37, 0.3, 2], [-5.5, 32, 0.4, 3]], cam: [3, 3.2, 50], look: [0, 1.6, 30] },
+  showcase: { title: [[1, 2.4, 49], [-4, 5.5, 10]], spots: [[-3, 36, 0.1, 0], [-0.6, 33.5, -0.2, 1], [1.8, 37, 0.3, 2], [-5.5, 32, 0.4, 3]], cam: [3, 3.2, 50], look: [0, 1.6, 30] },
   // the island's own systems (maps/saltmarrow.js)
   props: ['sm_lighthouse', 'sm_cottage', 'sm_cannery', 'sm_icehouse', 'sm_wreck', 'sm_shore', // hero pieces (tools/blender/build_saltmarrow.py)
     'coastal_cliff_01', 'coast_rocks_01', 'coast_rocks_02', 'rock_moss_set_01', 'wooden_barrels_01', 'wooden_crate_01', 'wooden_lantern_01', 'lifebuoy', 'ocean_buoy', 'modular_wooden_pier',

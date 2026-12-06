@@ -115,7 +115,7 @@ export class FX {
     this._v = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._up = new THREE.Vector3(0, 0, 1);
   }
   flash(pos, intensity = 6, dist = 8, dur = 0.06, color = '#ffb070') {
-    const L = this.lights.reduce((a, b) => (a.t < b.t ? a : b)); L.l.position.copy(pos); L.l.color.set(color); L.l.distance = dist; L.peak = intensity; L.t = dur; L.dur = dur;
+    const L = this.lights.reduce((a, b) => (a.t < b.t ? a : b)); L.l.position.copy(pos); L.l.color.set(color); L.l.distance = dist; L.peak = this.calm ? intensity * 0.3 : intensity; L.t = dur; L.dur = dur;
   }
   muzzle(pos, dir, big = false) {
     const s = big ? 1.6 : 1;

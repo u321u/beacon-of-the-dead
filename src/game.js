@@ -58,7 +58,7 @@ const neutral = () => ({ moveX: 0, moveY: 0, lookX: 0, lookY: 0, rawDX: 0, rawDY
 
 function loadSettings() {
   const def = { sens: 1, adssens: 0.7, master: 0.8, music: 0.6, sfx: 1, fov: 78, quality: 'high', invert: false, aimAssist: true, holdSprint: false, keeper: true, voice: 'ptt', voiceVol: 1, coopName: '', coopSurvivor: -1,
-    padSensX: 1, padSensY: 1, padAds: 0.7, padDeadzone: 0.15, padInvert: false };   // controller look (1 = the feel before these settings)
+    padSensX: 1, padSensY: 1, padAds: 0.7, padDeadzone: 0.15, padInvert: false, bright: 1, shake: 1, calm: false, showFps: false };   // controller look (1 = the feel before these settings)
   try { return { ...def, ...JSON.parse(localStorage.getItem('duskline.settings') || '{}') }; } catch { return def; }
 }
 
@@ -71,7 +71,7 @@ export class Game {
     if (matchMedia('(pointer: coarse)').matches && !localStorage.getItem?.('duskline.settings')) this.settings.quality = 'medium';
     this.canvas = $('game');
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.95 * this.settings.bright;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.autoClear = false;
     this.scene = new THREE.Scene(); this.scene.background = FOG_COLOR.clone();
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.05, 1500); this.camera.rotation.order = 'YXZ';
@@ -82,7 +82,7 @@ export class Game {
     this.state = 'loading'; this.bots = []; this.critters = []; this.entities = []; this.projectiles = []; this.pickups = []; this.hazards = []; this.timers = [];
     this.fields = new Map(); this.frame = 0; this.gameTime = 0; this.trauma = 0; this.stopT = 0; this.lastKillT = -9; this.multi = 0;
     this.applyQuality(); this.resize(); addEventListener('resize', () => this.resize());
-    this._bindMenus(); this._bindSettings();
+    this._bindMenus(); this._bindSettings(); this._initComfort = true;
     this.input.onLockChange = (locked) => this._onLock(locked);
     this.input.holdSprint = !!this.settings.holdSprint;
     this.input.onPad = (on) => this._padToast(on);
@@ -139,17 +139,19 @@ export class Game {
     const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false);
     if (this.composer) this.composer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.vm.resize(w / h);
     if (this.fx) { const s = h * this.renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))); this.fx.add.mat.uniforms.scale.value = s; this.fx.smoke.mat.uniforms.scale.value = s; }
-    const portrait = this.input.isTouch && h > w; $('rotate').classList.toggle('hidden', !portrait);
+    this._rotateHint();
   }
 
   // ---------- menus ----------
-  _show(id) { for (const s of ['title', 'pause', 'settings', 'controls', 'augments', 'gameover', 'clicktoplay', 'padtest', 'barracks', 'coop']) $(s).classList.toggle('hidden', s !== id); this.menuFocus = 0; this._focusables(); }
+  _show(id) { for (const s of ['title', 'pause', 'settings', 'controls', 'howto', 'credits', 'augments', 'gameover', 'clicktoplay', 'padtest', 'barracks', 'coop']) $(s).classList.toggle('hidden', s !== id); this.menuId = id; this.menuFocus = 0; this._focusables(); this._rotateHint(); }
+  // menus work upright on a phone; only play needs landscape
+  _rotateHint() { $('rotate').classList.toggle('hidden', !(this.input.isTouch && innerHeight > innerWidth && this.menuId === null)); }
   _hideMenus() { this._show(null); }
   _focusAction(action) {   // move menu focus (pad highlight and keyboard focus) to a visible button by its action
     const list = this._focusables(); const i = list.findIndex((b) => b.dataset.action === action); if (i < 0) return;
     this.menuFocus = i; this._focusables(); list[i].focus({ preventScroll: true });
   }
-  _focusables() { const vis = [...document.querySelectorAll('.screen:not(.hidden) .mbtn, .screen:not(.hidden) .aug, .screen:not(.hidden) .srow input, .screen:not(.hidden) .srow select')]; vis.forEach((b, i) => b.classList.toggle('focus', i === this.menuFocus && this.input.lastDevice === 'pad')); if (this.input.lastDevice === 'pad' && vis[this.menuFocus]) vis[this.menuFocus].scrollIntoView({ block: 'nearest' }); return vis; }
+  _focusables() { const vis = [...document.querySelectorAll('.screen:not(.hidden) .mbtn, .screen:not(.hidden) .aug, .screen:not(.hidden) .srow input, .screen:not(.hidden) .srow select')].filter((b) => !b.closest('.spane.hidden')); vis.forEach((b, i) => b.classList.toggle('focus', i === this.menuFocus && this.input.lastDevice === 'pad')); if (this.input.lastDevice === 'pad' && vis[this.menuFocus]) vis[this.menuFocus].scrollIntoView({ block: 'nearest' }); return vis; }
   _bindMenus() {
     document.body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-action]'); if (!b) return; this.audio.init(); this.audio.ui('ui_click'); this._action(b.dataset.action);
@@ -161,7 +163,10 @@ export class Game {
     else if (a === 'coop') { this.menuReturn = 'title'; this._coopScreen(); }
     else if (a.startsWith('coop:')) this._coopAction(a.slice(5));
     else if (a.startsWith('map:')) { const id = a.slice(4); if (id !== MAP_ID) { this.leaveCoop(); selectMap(id); } }
-    else if (a === 'padtest') { this.menuReturn = this.state === 'paused' ? 'pause' : 'title'; this._show('padtest'); }
+    else if (a === 'padtest') { this.menuReturn = 'settings'; this.padFrom = this.state === 'paused' ? 'pause' : 'title'; this._show('padtest'); }
+    else if (a === 'howto' || a === 'credits') { this.menuReturn = 'title'; this._show(a); }
+    else if (a.startsWith('set:')) { const id = a.slice(4); for (const p of document.querySelectorAll('.spane')) p.classList.toggle('hidden', p.id !== 'sp-' + id); for (const b of document.querySelectorAll('.stabs .mbtn')) b.classList.toggle('on', b.dataset.action === a); this._focusables(); }
+    else if (a === 'fullscreen') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
     else if (a === 'controls') { this.menuReturn = this.state === 'paused' ? 'pause' : 'title'; this._show('controls'); }
     else if (a === 'settings') { this.menuReturn = this.state === 'paused' ? 'pause' : 'title'; this._syncSettingsUI(); this._show('settings'); }
     else if (a === 'barracks') { this.menuReturn = 'title'; this.bkTab = 'stats'; renderBarracks($('bk-root'), this.bkTab); this._show('barracks'); }
@@ -173,7 +178,7 @@ export class Game {
     else if (a === 'back') {
       const fromPadTest = !$('padtest').classList.contains('hidden');
       this._show(this.menuReturn || 'title'); if (this.state === 'title') renderTitleCard($('pcard'));
-      if (fromPadTest) this._focusAction('padtest');   // back on the button that opened it
+      if (fromPadTest) { this._focusAction('padtest'); this.menuReturn = this.padFrom || 'title'; }   // back on the button that opened it
     }
     else if (a === 'resume' || a === 'continue') this.resume();
     else if (a === 'restart') { if (!this.net) this.startMode('zombies'); else if (this.net.isHost) this.net.startMatch(); }
@@ -251,6 +256,7 @@ export class Game {
     bind('s-sens', 'sens', (v) => v.toFixed(2)); bind('s-adssens', 'adssens', (v) => v.toFixed(2)); bind('s-master', 'master', (v) => Math.round(v * 100)); bind('s-music', 'music', (v) => Math.round(v * 100)); bind('s-sfx', 'sfx', (v) => Math.round(v * 100)); bind('s-fov', 'fov'); bind('s-quality', 'quality'); bind('s-invert', 'invert'); bind('s-assist', 'aimAssist'); bind('s-holdsprint', 'holdSprint');
     const pct = (v) => Math.round(v * 100) + '%';
     bind('s-padx', 'padSensX', (v) => v.toFixed(2)); bind('s-pady', 'padSensY', (v) => v.toFixed(2)); bind('s-padads', 'padAds', (v) => v.toFixed(2)); bind('s-paddz', 'padDeadzone', pct); bind('s-padinvert', 'padInvert');
+    bind('s-bright', 'bright', pct); bind('s-shake', 'shake', pct); bind('s-calm', 'calm'); bind('s-showfps', 'showFps');
     bind('s-keeper', 'keeper'); bind('s-voice', 'voice'); bind('s-voicevol', 'voiceVol', (v) => Math.round(v * 100));
   }
   // A brief "Saved" beside a dropdown or toggle when it changes (sliders already show their value there)
@@ -272,7 +278,7 @@ export class Game {
       addEventListener('keydown', on, true); };
     const reset = document.createElement('button'); reset.className = 'kbreset'; reset.textContent = 'Reset keys to default'; reset.onclick = () => { resetBinds(); draw(); };
     box.appendChild(reset); draw();
-    const back = host.querySelector('[data-action="back"]'); if (back) back.parentElement.insertBefore(box, back); else host.appendChild(box);
+    $('sp-mouse').appendChild(box);
   }
   _syncSettingsUI() {
     this._keyBindingsUI();
@@ -280,11 +286,15 @@ export class Game {
     set('s-sens', s.sens, (v) => (+v).toFixed(2)); set('s-adssens', s.adssens, (v) => (+v).toFixed(2)); set('s-master', s.master, (v) => Math.round(v * 100)); set('s-music', s.music, (v) => Math.round(v * 100)); set('s-sfx', s.sfx, (v) => Math.round(v * 100)); set('s-fov', s.fov); set('s-quality', s.quality); set('s-invert', s.invert); set('s-assist', s.aimAssist); set('s-holdsprint', s.holdSprint);
     set('s-padx', s.padSensX ?? 1, (v) => (+v).toFixed(2)); set('s-pady', s.padSensY ?? 1, (v) => (+v).toFixed(2)); set('s-padads', s.padAds ?? 0.7, (v) => (+v).toFixed(2));
     set('s-paddz', s.padDeadzone ?? 0.15, (v) => Math.round(v * 100) + '%'); set('s-padinvert', !!s.padInvert);
+    set('s-bright', s.bright, (v) => Math.round(v * 100) + '%'); set('s-shake', s.shake, (v) => Math.round(v * 100) + '%'); set('s-calm', s.calm); set('s-showfps', s.showFps);
     set('s-keeper', s.keeper !== false); set('s-voice', s.voice || 'ptt'); set('s-voicevol', s.voiceVol ?? 1, (v) => Math.round(v * 100));
   }
   _applySettings(key) {
     try { localStorage.setItem('duskline.settings', JSON.stringify(this.settings)); } catch {}
     if (key === 'master' || key === 'music' || key === 'sfx') this.audio.setVolumes(this.settings.master, this.settings.music, this.settings.sfx);
+    if (key === 'bright') this.renderer.toneMappingExposure = 0.95 * this.settings.bright;
+    if (key === 'calm') { this.fx.calm = this.settings.calm; document.body.classList.toggle('calm', this.settings.calm); }
+    if (key === 'showFps') $('fps').classList.toggle('hidden', !this.settings.showFps);
     if (key === 'quality') this.applyQuality();
     if (key === 'holdSprint') this.input.holdSprint = this.settings.holdSprint;
     if (key === 'keeper' && !this.settings.keeper) this.keeper.clear();
@@ -300,11 +310,13 @@ export class Game {
     // showcase squad standing in the plaza for the title camera
     this.showcase = [];
     const spots = LAYOUT.showcase.spots;
-    for (const [x, z, ry, v] of spots) { const r = buildZombie(v); r.position.set(x, 0, z); r.rotation.y = ry; this.scene.add(r); this.showcase.push({ r, x, z, ry, a: { phase: Math.random() * 6, speed: 0.6, gait: 'walk', limp: Math.random() * 0.6, tilt: (Math.random() - 0.5) * 0.4, t: Math.random() * 9, attack: 0, climb: 0, rise: 0 } }); }
+    const [sx, sz] = LAYOUT.showcase.shift || [0, 0];
+    for (const [x0, z0, ry, v] of spots) { const x = x0 + sx, z = z0 + sz, r = buildZombie(v); r.position.set(x, 0, z); r.rotation.y = ry; this.scene.add(r); this.showcase.push({ r, x, z, ry, a: { phase: Math.random() * 6, speed: 0.6, gait: 'walk', limp: Math.random() * 0.6, tilt: (Math.random() - 0.5) * 0.4, t: Math.random() * 9, attack: 0, climb: 0, rise: 0 } }); }
   }
   _clearShowcase() { for (const s of this.showcase || []) this.scene.remove(s.r); this.showcase = []; }
 
   toTitle() {
+    if (this._initComfort) { this._initComfort = false; this._applySettings('calm'); this._applySettings('showFps'); }
     this.state = 'title'; prog.endRun(); renderTitleCard($('pcard')); this._cleanupRound(); this.input.unlock(); this.hud.show(false); $('touch').classList.add('hidden');
     if (this.player) this.player.shadowBody.visible = false;
     $('title').classList.remove('hidden'); this._show('title'); this.audio.restoreWorld(); this.audio.stopLoops(); this.audio.playMusic('ztitle');
@@ -314,7 +326,7 @@ export class Game {
     // pages the browser won't give controllers to (plain-http LAN address, embedded preview): say so up front
     const hard = this.input.padBlockers().filter((m) => !m.startsWith('Click'));
     if (hard.length) $('best').innerHTML += `<br><span style="color:#ffd56a">Controller: ${hard[0]}</span>`;
-    if (/[?&]padtest\b/.test(location.search) && !this._ptShown) { this._ptShown = true; this.menuReturn = 'title'; this._show('padtest'); }
+    if (/[?&]padtest\b/.test(location.search) && !this._ptShown) { this._ptShown = true; this.menuReturn = this.padFrom = 'title'; this._show('padtest'); }
     if (!this.showcase || !this.showcase.length) this._setupTitleScene();
     this._bgStatus(); this.keeper.clear(); this.team.show(false);
     // joined a host on another map: the page reloaded onto it, carry on joining
@@ -445,7 +457,7 @@ export class Game {
 
   // ---------- timing helpers ----------
   after(t, fn) { this.timers.push({ t, fn }); }
-  shake(a) { this.trauma = Math.min(1.2, this.trauma + a); }
+  shake(a) { this.trauma = Math.min(1.2, this.trauma + a * this.settings.shake); }
   // at most one hit-stop per 0.6 s (real time): chained kills in a horde used to stack into repeated freezes
   hitStop(d) { const now = performance.now(); if (now - (this._lastStop || -1e9) < 600) return; this._lastStop = now; this.stopT = Math.max(this.stopT, d); }
   heavyCombat() { if (this.state !== 'playing') return false; let n = 0; for (const b of this.bots) if (b.alive && b.team === 'enemy') n++; return n >= 3 || (this.player && this.player.sinceDamage < 3); }
@@ -821,6 +833,7 @@ export class Game {
     const padTest = !$('padtest').classList.contains('hidden');
     if (padTest) { this._padTestUpdate(); if (A.esc) this._action('back'); }   // Esc leaves the controller test like Back
     if (this.state === 'loading') return;   // the opaque loading screen covers the canvas: rendering here forced synchronous shader compiles and texture uploads mid-load
+    if (this.settings.showFps) { this.fpsN = (this.fpsN || 0) + 1; this.fpsT = (this.fpsT || 0) + rawDt; if (this.fpsT > 0.5) { $('fps').textContent = Math.round(this.fpsN / this.fpsT) + ' FPS'; this.fpsN = this.fpsT = 0; } }
     if (this.state === 'title') this._titleUpdate(rawDt);
     if (this.state === 'playing' && (A.pause || A.padPause)) this.pause();
     else if (this.state === 'paused' && A.pause && this.input.lastDevice === 'kbm' && !padTest) this.resume();
@@ -853,7 +866,7 @@ export class Game {
     if (A.navUp || A.navLeft) { this.menuFocus = (this.menuFocus - 1 + list.length) % list.length; this.input.lastDevice = 'pad'; this._focusables(); this.audio.ui('ui_hover'); }
     if (A.navOk && this.input.lastDevice === 'pad' && cur) { if (isCtl) this._adjustControl(cur, 1); else cur.click(); }
     // B: leave Settings/Controls, or resume from the pause menu
-    const sub = !$('settings').classList.contains('hidden') || !$('controls').classList.contains('hidden') || !$('barracks').classList.contains('hidden');
+    const sub = !$('settings').classList.contains('hidden') || !$('controls').classList.contains('hidden') || !$('barracks').classList.contains('hidden') || !$('howto').classList.contains('hidden') || !$('credits').classList.contains('hidden');
     if (A.navBack) { if (sub) this._action('back'); else if (this.state === 'paused') this._action('resume'); }
     else if (A.padPause && this.state === 'paused' && !$('pause').classList.contains('hidden')) this._action('resume');
   }
@@ -890,12 +903,10 @@ export class Game {
     el.dispatchEvent(new Event('input', { bubbles: true })); this.audio.ui('ui_hover');
   }
   _titleUpdate(dt) {
-    const t = performance.now() * 0.00004;
-    // slow crane-height drift down the central lane toward the sunset harbor
-    const k = Math.sin(t * 6) * 0.5 + 0.5;
-    const dz = LAYOUT.showcase.cam[2] - 20; // each map shifts the same slow drift to its own showcase spot
-    this.camera.position.set(3 + Math.sin(t * 4) * 2.5, 3.2 + k * 2.5, 20 + dz - k * 6);
-    this.camera.lookAt(-4, 2.8, -40 + dz); this.camera.fov = 62; this.camera.updateProjectionMatrix();
+    // a slow drift around each map's best view; the subject sits right of the menu
+    const t = performance.now() * 0.00016, [p, l] = LAYOUT.showcase.title;
+    this.camera.position.set(p[0] + Math.sin(t) * 1.2, p[1] + Math.sin(t * 0.7) * 0.4, p[2] + Math.cos(t * 0.8) * 1.2);
+    this.camera.lookAt(...l); this.camera.fov = 62; this.camera.updateProjectionMatrix();
     for (const s of this.showcase || []) { s.a.phase += dt * 3; s.a.t += dt; const k = (performance.now() * 0.00006 + s.x) % 1; s.r.position.z = s.z + 10 - k * 14; animateZombie(s.r, s.a, dt); }
   }
   _play(dt, rawDt, A) {

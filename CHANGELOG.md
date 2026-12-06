@@ -1,5 +1,10 @@
 # Changelog
 
+## New main menu and loading screens (branch menu-remake, 2026-12-06, Manny: "a whole upgraded main menu, just everything, make it look professional")
+- Title: live view of each remade map from its best angle, a lighthouse beam, picture cards for the maps. Works upright on phones; only play asks to rotate.
+- Loading: three real shots of the map being loaded. Settings in tabs; new: brightness, frame rate, full screen, screen shake, reduce flashes.
+- New How to play and Credits screens (credits name Mixamo). Bloaters no longer poke their hands through your view. `src/menu.css`.
+
 ## New first-person hands (branch hands-remake, 2026-12-07, Manny: "remake the hand holding the gun into Blender")
 - A real hand (CC0 MakeHuman body) in a worn fingerless leather glove with stitching, knuckle pad, strap and buckle; bare fingertips
   and forearm; rolled canvas sleeve (`tools/blender/make_hands.py`). One baked texture set, bent onto each gun by make_arms.py's solver.
