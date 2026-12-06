@@ -454,7 +454,7 @@ export class Game {
     const key = T.fieldKey || (T.isPlayer ? 'P' : T.id); let f = this.fields.get(key);
     const [ci, cj] = this.world.cellOf(T.pos.x, T.pos.z);
     if (!f) { f = { dist: null, ci: -1, cj: -1, t: -9 }; this.fields.set(key, f); }
-    if ((f.ci !== ci || f.cj !== cj) && this.gameTime - f.t > 0.3) { f.dist = this.world.flowField(T.pos.x, T.pos.z, f.dist || undefined); f.ci = ci; f.cj = cj; f.t = this.gameTime; }
+    if ((f.ci !== ci || f.cj !== cj) && this.gameTime - f.t > 0.3) { f.goal = this.world.standGoal(T.pos); const q = f.goal || T.pos; f.dist = this.world.flowField(q.x, q.z, f.dist || undefined); f.ci = ci; f.cj = cj; f.t = this.gameTime; }
     return f.dist;
   }
 
@@ -588,9 +588,10 @@ export class Game {
     if (N) {
       let p = a.navPath; const now = this.gameTime;
       if (!p || now > p.t || p.v !== W.recastV || Math.hypot(T.pos.x - p.tx, T.pos.z - p.tz) > 1.5) {
-        const r = N.query.computePath({ x: a.pos.x, y: a.pos.y, z: a.pos.z }, { x: T.pos.x, y: Math.max(0, T.pos.y), z: T.pos.z }, { halfExtents: { x: 2, y: 1, z: 2 } });   // y 1 m: never snap onto a beam or container top overhead
+        this.fieldFor(T); const fg = this.fields.get(T.fieldKey || (T.isPlayer ? 'P' : T.id)).goal, G = T.pos.y > 0.3 && fg ? fg : T.pos;   // up on a ledge: path to the ground beside it
+        const r = N.query.computePath({ x: a.pos.x, y: a.pos.y, z: a.pos.z }, { x: G.x, y: Math.max(0, G.y), z: G.z }, { halfExtents: { x: 2, y: 1, z: 2 } });   // y 1 m: never snap onto a beam or container top overhead
         // a path that stops short of the target (no route on the mesh) is no use: leave that one to the grid
-        const e = r.success && r.path.length > 1 ? r.path[r.path.length - 1] : null; const full = e && Math.hypot(e.x - T.pos.x, e.z - T.pos.z) < 2;
+        const e = r.success && r.path.length > 1 ? r.path[r.path.length - 1] : null; const full = e && Math.hypot(e.x - G.x, e.z - G.z) < 2;
         p = a.navPath = { t: now + 0.5 + Math.random() * 0.2, tx: T.pos.x, tz: T.pos.z, v: W.recastV, pts: full ? r.path : null, i: 1 };
       }
       if (p.pts) {

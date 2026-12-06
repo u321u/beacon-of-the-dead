@@ -452,6 +452,34 @@ export class World {
   }
   cellOf(x, z) { const n = this.nav; return [Math.floor((x - n.ox) / n.cell), Math.floor((z - n.oz) / n.cell)]; }
   isOpen(x, z) { const n = this.nav; const [i, j] = this.cellOf(x, z); return i >= 0 && j >= 0 && i < n.w && j < n.h && !n.block[j * n.w + i]; }
+  // Is something an enemy can't walk through (wall, fence, barrier) between a and t? Bullets and sight pass fences; legs
+  // don't. What t itself stands on doesn't count: enemies reach up at a player on a ledge.
+  walkBlocked(a, t, fencesOnly = false) {
+    const dx = t.x - a.x, dz = t.z - a.z;
+    for (const c of this.colliders) {
+      if (c.off || c.floor || (fencesOnly && !c.fence) || c.maxY < a.y + 0.45 || c.minY > a.y + 1) continue;
+      if (c.maxY <= t.y + 0.1 && t.x > c.minX - 0.4 && t.x < c.maxX + 0.4 && t.z > c.minZ - 0.4 && t.z < c.maxZ + 0.4) continue;
+      let t0 = 0, t1 = 1;
+      if (Math.abs(dx) < 1e-6) { if (a.x < c.minX || a.x > c.maxX) continue; } else { const u = (c.minX - a.x) / dx, v = (c.maxX - a.x) / dx; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+      if (Math.abs(dz) < 1e-6) { if (a.z < c.minZ || a.z > c.maxZ) continue; } else { const u = (c.minZ - a.z) / dz, v = (c.maxZ - a.z) / dz; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+      if (t0 <= t1) return true;
+    }
+    return false;
+  }
+  // Where on the ground to go to get at p when p is up on something or tight against it: the nearest open cell on p's
+  // own side of any fence (the plain nearest cell could be across it). null: p's own cell is fine.
+  standGoal(p) {
+    const n = this.nav, [ti, tj] = this.cellOf(p.x, p.z); if (this.isOpen(p.x, p.z)) return null;
+    const q = { x: 0, y: 0, z: 0 };
+    for (const fencesOnly of [false, true]) { let best = null, bd = 1e9;   // second try (a pocket behind props): at least the right side of the fence
+    for (let dj = -5; dj <= 5; dj++) for (let di = -5; di <= 5; di++) {
+      const i = ti + di, j = tj + dj; if (i < 0 || j < 0 || i >= n.w || j >= n.h || n.block[j * n.w + i]) continue;
+      q.x = n.ox + i + 0.5; q.z = n.oz + j + 0.5; const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
+      if (d < bd && !this.walkBlocked(q, p, fencesOnly)) { bd = d; best = { x: q.x, y: 0, z: q.z }; }
+    }
+    if (best) return best; }
+    return null;
+  }
   // BFS distance field toward (x,z)
   flowField(x, z, out) {
     const n = this.nav; const N = n.w * n.h; const dist = out || new Uint16Array(N); dist.fill(65535);
@@ -507,9 +535,10 @@ export class World {
   // Resolve a vertical cylinder against colliders. Returns ground height under it.
   collide(pos, radius, height, stepUp = 0.45) {
     let ground = 0;
+    const cap = this.climbCap || 99;   // tops above this can't be climbed onto (the Terminal: no safe perches out of the horde's reach)
     for (const c of this.colliders) {
       if (c.off) continue;
-      if (pos.y + height <= c.minY || pos.y + stepUp >= c.maxY) {
+      if (pos.y + height <= c.minY || (pos.y + stepUp >= c.maxY && (c.maxY <= cap || c.floor || pos.y > c.maxY + 4))) {
         // possible floor
         if (pos.y + stepUp >= c.maxY && pos.x + radius * 0.6 > c.minX && pos.x - radius * 0.6 < c.maxX && pos.z + radius * 0.6 > c.minZ && pos.z - radius * 0.6 < c.maxZ) ground = Math.max(ground, c.maxY);
         continue;

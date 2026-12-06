@@ -95,8 +95,9 @@ export class Bot {
       else if (B && B.charging > 0) {
         B.charging -= dt; speed = 13; want.set(B.cx, 0, B.cz);
         if (T.isPlayer && dist < 2.2 && !B.chargeHit) { B.chargeHit = true; g.damage(T, 38, { source: this, kind: 'melee', dir: _v2.subVectors(T.pos, this.pos).normalize(), knock: 14 }); g.shake(0.8); }
-      } else if (!hasLOS || dist > rmax) {
+      } else if (!hasLOS || dist > rmax || (this.type === 'dog' && this._fenced(dt, T))) {
         g.steer(this, T, this.flowDir); want.copy(this.flowDir);
+        if (want.lengthSq() < 0.01 && dist < 4) want.set(T.pos.x - this.pos.x, 0, T.pos.z - this.pos.z).normalize();   // at the end of the route: close the last steps
         this.state = 'chase';
       } else {
         this.state = 'engage';
@@ -129,6 +130,10 @@ export class Bot {
     this.vel.x += (tv.x - this.vel.x) * Math.min(1, dt * 6); this.vel.z += (tv.z - this.vel.z) * Math.min(1, dt * 6);
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     const gy = W.collide(this.pos, this.radius, this.height, 0.4); this.pos.y += (gy - this.pos.y) * Math.min(1, dt * 12);
+    if (this.type === 'dog') { // wedged on a corner: hop sideways, like the Drowned do
+      const l = this.lastPos || (this.lastPos = this.pos.clone()); this.stuckT = want.lengthSq() > 0.2 && dist > 1.8 && this.pos.distanceToSquared(l) < (0.5 * dt) ** 2 ? (this.stuckT || 0) + dt : 0; l.copy(this.pos);
+      if (this.stuckT > 0.8) { this.pos.x += (Math.random() - 0.5) * 0.7; this.pos.z += (Math.random() - 0.5) * 0.7; W.collide(this.pos, this.radius, this.height, 0.4); this.navPath = null; this.stuckT = 0; }
+    }
     // animation
     const sp = Math.hypot(this.vel.x, this.vel.z); const ns = Math.min(1, sp / Math.max(2.5, cfg.speed));
     this.anim.speed += (ns - this.anim.speed) * Math.min(1, dt * 8);
@@ -206,13 +211,15 @@ export class Bot {
     }
   }
   // flesh hounds: lunge and bite at close range (the turret keeps working at any range)
+  // a hound sees (and shoots) through chain-link but has to run round it; checked ~7 times a second
+  _fenced(dt, T) { this.fenceT = (this.fenceT || 0) - dt; if (this.fenceT <= 0) { this.fenceT = 0.14; this.fenced = this.game.world.walkBlocked(this.pos, T.pos); } return this.fenced; }
   _bite(dt, T, dist) {
     const g = this.game; this.biteCD -= dt; this.retreatT = Math.max(0, (this.retreatT || 0) - dt);
     if (this.biteT > 0) {
       this.biteT -= dt; const k = 1 - this.biteT / 0.42; this.anim.bite = Math.sin(Math.min(1, k) * Math.PI);
       if (!this.bitHit && k > 0.45) {
         this.bitHit = true;
-        if (T.alive && dist < 2.0) {
+        if (T.alive && dist < (T.pos.y > this.pos.y + 0.3 ? 2.6 : 2.0)) {
           const dir = new THREE.Vector3(T.pos.x - this.pos.x, 0, T.pos.z - this.pos.z).normalize();
           g.damage(T, this.cfg.bite || 25, { source: this, kind: 'melee', dir, knock: 5 }); g.audio.play('hit_flesh', { pos: T.pos, vol: 0.8, ref: 6 });
         }
@@ -220,7 +227,8 @@ export class Bot {
       if (this.biteT <= 0) { this.anim.bite = 0; this.retreatT = 0.6 + Math.random() * 0.5; }   // hit and run: peel off and circle before the next lunge
       return;
     }
-    if (this.biteCD <= 0 && dist < 1.75 && T.alive) {
+    const up = T.pos.y > this.pos.y + 0.3 ? 0.65 : 0;   // a player up on a crate or barrier: the lunge reaches up and over its edge
+    if (this.biteCD <= 0 && dist < 1.75 + up && T.alive && !this.game.world.walkBlocked(this.pos, T.pos)) {
       this.biteT = 0.42; this.bitHit = false; this.biteCD = 1.7 + Math.random() * 0.8;
       this.game.audio.play('zattack', { pos: this.pos, vol: 0.9, ref: 8, rate: 1.45 + Math.random() * 0.2 });
     }

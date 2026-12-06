@@ -28,15 +28,17 @@ function mats(W) {
   const grey = pbrTex('container_side', 'grey'); grey.colorSpace = THREE.SRGBColorSpace; // desaturated copy: instance colours paint it
   const paint = (o) => pbr('container_side', 5, { ...vc, map: grey, metalness: 0.3, envMapIntensity: 0.5, ...o });
   const haz = hazardTexture(); haz.wrapS = haz.wrapT = THREE.RepeatWrapping;
+  // painted / galvanised sheet: smooth, faint mottling only. metal_plate is diamond tread: floors and steps, never walls.
+  const sheet = (tile, o) => new THREE.MeshStandardMaterial({ map: pbrTex('painted_plaster_wall', 'col'), roughness: 0.55, ...vc, ...o });
   HM = {
-    paint: paint(), steel: pbr('metal_plate', 1.5, { ...vc, color: '#6a6560', metalness: 0.6 }), rust: pbr('rusty_metal_02', 2.5, { ...vc, metalness: 0.5 }),
-    yellow: pbr('metal_plate', 2.5, { ...vc, color: '#f0aa2a', metalness: 0.5, envMapIntensity: 0.35 }),
+    paint: paint(), steel: sheet(1.5, { ...vc, color: '#6a6560', metalness: 0.6 }), rust: pbr('rusty_metal_02', 2.5, { ...vc, metalness: 0.5 }),
+    yellow: sheet(2.5, { ...vc, color: '#f0aa2a', metalness: 0.5, envMapIntensity: 0.35 }),
     concrete: pbr('concrete_wall_001', 3, { ...vc, color: '#b4aea8' }), white: pbr('painted_plaster_wall', 3, { ...vc, color: '#dcd8d0' }),
     plank: pbr('brown_planks_04', 2.2, { ...vc, color: '#b8a898' }), plankDark: pbr('brown_planks_04', 2.2, { ...vc, color: '#5a4a3e' }),
-    tin: pbr('rusty_corrugated_iron', 2.5, { ...vc, metalness: 0.45 }), red: pbr('metal_plate', 3, { ...vc, color: '#c04a30', metalness: 0.4 }),
+    tin: pbr('rusty_corrugated_iron', 2.5, { ...vc, metalness: 0.45 }), red: sheet(3, { ...vc, color: '#c04a30', metalness: 0.4 }),
     hull: pbr('rusty_metal_02', 6, { ...vc, color: '#4a4048', metalness: 0.4 }), hullRed: pbr('rusty_metal_02', 6, { ...vc, color: '#8a3028', metalness: 0.3 }),
     deck: pbr('metal_plate', 4, { ...vc, color: '#5a6a58', metalness: 0.4 }), grate: pbr('metal_plate', 0.6, { ...vc, color: '#4a4744', metalness: 0.7 }),
-    drum: pbr('metal_plate', 1.2, { ...vc, color: '#2f4f6a', metalness: 0.5 }),
+    drum: sheet(1.2, { ...vc, color: '#2f4f6a', metalness: 0.5 }),
     rubber: new THREE.MeshStandardMaterial({ ...vc, color: '#161514', roughness: 0.9 }), void: new THREE.MeshStandardMaterial({ color: '#0a0a0a', roughness: 0.8 }),
     algae: new THREE.MeshStandardMaterial({ ...vc, color: '#2e3a22', roughness: 0.35 }), hazard: new THREE.MeshStandardMaterial({ ...vc, map: haz, roughness: 0.6 }),
     glass: new THREE.MeshStandardMaterial({ color: '#20343a', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }),
@@ -44,9 +46,9 @@ function mats(W) {
   };
   // flat-coloured kit materials (build_terminal_kit.py); kitParts folds these and the metals into one draw each
   for (const [k, c, o] of [['sand', '#6a6248'], ['olive', '#4a5436'], ['navy', '#2c3c54'], ['paper', '#cfc6b2'], ['orange', '#c8501a'], ['tarp', '#2f5064'], ['brass', '#b08838']]) HM[k] = new THREE.MeshStandardMaterial({ ...vc, color: c, roughness: 0.7, ...o });
-  HM.galv = pbr('metal_plate', 1.5, { ...vc, color: '#9a9c9a', metalness: 0.6 }); HM.amber = new THREE.MeshStandardMaterial({ color: '#2a1804', emissive: '#ffb03a', emissiveIntensity: 1.2 });
+  HM.galv = sheet(1.5, { ...vc, color: '#9a9c9a', metalness: 0.6 }); HM.amber = new THREE.MeshStandardMaterial({ color: '#2a1804', emissive: '#ffb03a', emissiveIntensity: 1.2 });
   HM.work = new THREE.MeshStandardMaterial({ color: '#3a3020', emissive: '#ffdcae', emissiveIntensity: 2.2 }); // battery and generator lamps: lit before the power is back
-  HM.kitMetal = pbr('metal_plate', 1.5, { ...vc, color: '#ffffff', metalness: 0.5, envMapIntensity: 0.5 }); HM.kitPlain = new THREE.MeshStandardMaterial({ ...vc, roughness: 0.75 });
+  HM.kitMetal = sheet(1.5, { ...vc, color: '#ffffff', metalness: 0.5, envMapIntensity: 0.5 }); HM.kitPlain = new THREE.MeshStandardMaterial({ ...vc, roughness: 0.75 });
   ['#a4482a', '#2f6f74', '#6d7275', '#2e4560', '#6e2a2a', '#b07a2e'].forEach((c, i) => { HM['c' + 'ABCDEF'[i]] = paint({ color: c }); });
   return HM;
 }
@@ -139,7 +141,7 @@ export function hangingContainer(W) {
 
 // ---- second-pass kit (tools/blender/build_terminal_kit.py): fences, gates, windows, racks, yard dressing ----
 // Colours go into the vertex colours, so every metal part shares one material and every flat-coloured part another.
-const K_METAL = new Set(['steel', 'galv', 'yellow', 'red', 'grate']), K_PLAIN = new Set(['sand', 'olive', 'navy', 'paper', 'orange', 'tarp', 'brass', 'rubber', 'void']), K_LIT = new Set(['hb_lighttower', 'hb_rack', 'hb_checkpoint', 'hb_gatehouse']), KIT = {};
+const K_METAL = new Set(['steel', 'galv', 'yellow', 'red']), K_PLAIN = new Set(['sand', 'olive', 'navy', 'paper', 'orange', 'tarp', 'brass', 'rubber', 'void']), K_LIT = new Set(['hb_lighttower', 'hb_rack', 'hb_checkpoint', 'hb_gatehouse']), KIT = {};
 function kitParts(W, n) {
   if (n in KIT) return KIT[n]; const P = parts(W, n); if (!P) return (KIT[n] = null);
   return (KIT[n] = P.map(({ geo, mat, name }) => {
@@ -168,7 +170,7 @@ const YARD = {
   tarp: [[-4.2, 57.6, 0], [42, 57.6, 0.04], [-27.2, 32.4, 0], [27.2, 32.4, 0], [-54, -32.1, 0]],
   dumpster: [[-14.6, 57.9, 0], [50, 57.9, 0], [-59.9, 28, P2], [59.9, 16, -P2], [-59.9, -40, P2]],
   lashbin: [[28, 58, 0], [-59.9, -25, P2], [59.9, -26, P2], [8.5, -55.8, 0]],
-  reel: [[34, 57.7, 0.15], [-12.7, 9.4, P2], [-52, 32.6, 0.2], [52, 32.6, 0], [54, -31.9, 0]],
+  reel: [[34, 57.7, 0.15], [-13.35, 9.4, P2], [-52, 32.6, 0.2], [52, 32.6, 0], [54, -31.9, 0]],
   tyres: [[-26.6, 57.6, 0.3], [-12.9, -9.6, 1.2], [-15.6, -27.6, 0.5], [15.7, -27.4, 2], [59.5, -45, 1]],
 };
 const YARD_BOX = { lighttower: [2.0, 1.2, 1.1], pallets: [1.7, 1.0, 1.1], tarp: [2.4, 1.55, 1.5], dumpster: [2.2, 1.3, 1.3], lashbin: [1.8, 0.95, 0.9], reel: [1.4, 1.4, 0.9], tyres: [2.1, 0.9, 1.3] };
@@ -176,6 +178,7 @@ const LOT_LIGHTS = [[14.4, 55.0], [-6.8, 37.6]];
 const CONES = [[-3.9, 36.6], [-9.6, 37.6], [1.4, 47.6], [-3.4, 47.2], [18.6, 47.4], [3.9, 32.4], [-4.2, 12.4], [2.2, 16.6], [-43.6, 35.4], [-36.2, 35.8], [43.4, -31.6], [-4.6, -22.4], [4.8, -53.6], [-12.6, 54.4]];
 const DRAINS = [[0, 44.2, 0], [-30, 46.6, 0], [30, 50.4, 0], [0, 24, 0], [0, -10.6, 0], [-28, 4, P2], [28, 4, P2], [-12, -47.6, 0], [12, -51, 0]];
 export function terminalYard(W) {
+  W.climbCap = 1.4;
   for (const n in YARD) for (const [x, z, ry] of YARD[n]) {
     if (!hasProp('hb_' + n)) continue; const [w, h, d] = YARD_BOX[n], c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)), X = w * c + d * s, Z = w * s + d * c;
     const hit = W.colliders.find((q) => q.minY < h && q.minX < x + X / 2 - 0.05 && q.maxX > x - X / 2 + 0.05 && q.minZ < z + Z / 2 - 0.05 && q.maxZ > z - Z / 2 + 0.05);

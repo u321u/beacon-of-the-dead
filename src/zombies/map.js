@@ -121,7 +121,7 @@ export class ZombieMap {
     const gates = this.L.gates, lines = this.L.lines;
     const H = 3.3; const wall = this.L.fenceStyle === 'wall', kit = hasProp('hb_fence_bay');
     // the Terminal's modelled fence: finer mesh, blended so it thins to a haze with distance instead of shimmering
-    if (kit) { M.link = M.link.clone(); Object.assign(M.link, { transparent: true, depthWrite: false, alphaTest: 0.02 }); }
+    if (kit) { M.link = M.link.clone(); M.link.map.anisotropy = 8; Object.assign(M.link, { transparent: true, depthWrite: false, alphaTest: 0.02 }); }
     // partition walls: Poly Haven CC0 sets, UVs projected in metres per wall (maps/pbr.js); a layout can pick its own
     if (wall) M.brick = pbr(this.L.wallTex || (this.L.wallStyle === 'plaster' ? 'painted_plaster_wall' : 'brick_wall_02'), 3, this.L.wallStyle === 'plaster' ? { color: '#e0d4bc' } : {});
     const WH = this.L.wallH || H + 0.6; // wall height (indoor maps run walls up to the ceiling)
@@ -337,7 +337,8 @@ export class ZombieMap {
   }
   // pity: after 8 pulls without a wonder weapon the next one is guaranteed (a sinking crate doesn't count as a pull)
   _rollWeapon() {
-    const P = this.g.player, c = this.crate; const pool = CRATE_POOL.filter((id) => !P.slotOf(id)); const wonders = pool.filter((id) => WEAPONS[id].wonder);
+    const P = this.g.player, c = this.crate; const pool = CRATE_POOL.filter((id) => !P.slotOf(id) && !(WEAPONS[id].tactical && P.sirens > 0)); // Siren Cans live outside the gun slots
+    const wonders = pool.filter((id) => WEAPONS[id].wonder);
     const id = (c.dry || 0) >= 8 && wonders.length ? wonders[Math.floor(Math.random() * wonders.length)] : pool[Math.floor(Math.random() * pool.length)] || 'smg';
     if (!c.moving) c.dry = WEAPONS[id].wonder ? 0 : (c.dry || 0) + 1; return id;
   }

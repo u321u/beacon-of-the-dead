@@ -585,9 +585,10 @@ export class Zombie {
       speed = 0;
     } else {
       // crawlers lie stretched forward, so they strike from further out and stop sooner
-      const reach = this.crawler ? 2.1 : 1.3, stop = this.crawler ? 1.8 : 1.0;
+      const up = !lure && P.pos.y > this.pos.y + 0.3; // a player up on a ledge: lean in further
+      const reach = this.crawler ? 2.1 : up ? 2.0 : 1.3, stop = this.crawler ? 1.8 : 1.0;
       if (lure) { if (dist < 1.6) { speed = 0; if (this.atkCD <= 0 && Math.random() < 0.02) { this.attackT = 0.7; this.atkCD = 1.4; this.hitDone = true; } } }
-      else if (dist < reach && P.alive && Math.abs(P.pos.y - this.pos.y) < 1.4) { speed *= 0.2; if (this.atkCD <= 0) this._swipe(this.crawler ? 2.4 : 1.6); }
+      else if (dist < reach && P.alive && Math.abs(P.pos.y - this.pos.y) < 1.4) { speed *= 0.2; if (this.atkCD <= 0 && !W.walkBlocked(this.pos, P.pos)) this._swipe(this.crawler ? 2.4 : up ? 2.3 : 1.6); }
       if (dist > stop) {
         const eye = this.crawler ? this.center(new THREE.Vector3()).setY(this.pos.y + 0.5) : this.headPos(new THREE.Vector3());
         // line of sight ignores fences (bullets go through them): with a nav mesh, only charge straight when its route is straight too
