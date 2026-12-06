@@ -13,3 +13,11 @@ Siren Can (the can)
 
 All other weapons (rocket launcher, Hailstorm .50, Arc Caster, Tidecaller, Hornet, Spudbuster, knife, grenade)
 are original models made for Beacon of the Dead.
+
+Particle effects
+  Played with Effekseer (https://effekseer.github.io), Effekseer Project, MIT Licence.
+  Three of Effekseer's sample effects, shared by its contributors for free use (CC0); scaled to fit the game:
+  - explosion shockwave: "SonicBoom" by Pierre (Effekseer sample 01_Pierre01)
+  - Arc Caster lightning: "MagicThunder" by NextSoft (Effekseer sample 01_NextSoft01)
+  - power-up sparks: "electric_dust" by AndrewFM (Effekseer sample 01_AndrewFM01)
+  Every other effect in the game is made in its own code.

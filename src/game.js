@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { AudioEngine } from './audio.js';
-import { EffectComposer, RenderPass, ClearPass, EffectPass, Effect, BloomEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, SMAAPreset } from 'postprocessing';
+import { EffectComposer, RenderPass, ClearPass, EffectPass, Effect, Pass, BloomEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, SMAAPreset } from 'postprocessing';
 // Cinematic grade after tone mapping (high quality only): a touch of contrast, cooler shadows / warmer highlights,
 // a soft vignette and fine animated film grain. Cheap: one full-screen pass.
 // The film look (saturation, contrast, split tone, vignette, grain), graded in display (sRGB) values as before the
 // pmndrs composer; the effect pass hands it linear colour after tone mapping, so it converts there and back.
+// draws the Effekseer effects (effects.js) into the composer's scene buffer, between the world and the gun
+class EffekseerPass extends Pass {
+  constructor(game) { super('EffekseerPass'); this.game = game; this.needsSwap = false; }
+  render(renderer, inputBuffer) { this.game.efk.draw(this.game.camera, inputBuffer); }
+}
 class GradeEffect extends Effect {
   constructor() {
     super('Grade', `uniform float time;
@@ -25,6 +30,7 @@ class GradeEffect extends Effect {
 }
 import { World, FOG_COLOR } from './world.js';
 import { FX } from './fx.js';
+import { Effects } from './effects.js';
 import { Viewmodel, WEAPONS, CHARGES, grenadeMesh, rocketMesh, sirenMesh, potatoGeo, potatoMat, preloadWeapons } from './weapons.js';
 import { Input, normalizePad, BIND, BIND_LABELS, setBind, resetBinds, keyName } from './input.js';
 import { HUD } from './hud.js';
@@ -60,6 +66,7 @@ function loadSettings() {
 const LOCKED_INPUT = { lookX: 0, lookY: 0, rawDX: 0, rawDY: 0, moveX: 0, moveY: 0, fire: false, firePressed: false, aim: false, jump: false, sprint: false, crouch: false, crouchPressed: false, reload: false, use: false, swap: false, slot: -1, cycle: 0, melee: false, grenade: false, tactical: false, overdrive: false };
 export class Game {
   constructor() {
+    this.efk = new Effects(this);   // Effekseer particle layers; the runtime loads at the first run
     this.settings = loadSettings();
     if (matchMedia('(pointer: coarse)').matches && !localStorage.getItem?.('duskline.settings')) this.settings.quality = 'medium';
     this.canvas = $('game');
@@ -325,6 +332,7 @@ export class Game {
   }
   startMode(kind) {
     // Recast pathing (navmesh.js + its worker) loads on the first run, not on the title load; the grid steers until then
+    this.efk.load(); this.efk.clear();
     if (!this.navmod && !this._navLoading) this._navLoading = import('./navmesh.js').then((m) => m.initRecast().then(() => { this.navmod = m; }), (e) => console.warn('Recast module failed to load, enemies keep the grid pathing', e));
     this.audio.init(); this.loader.ensure('sfx'); prog.endRun(); this._cleanupRound(); this._clearShowcase(); // sounds normally finish synthesizing on the title screen
     this.augs = {}; this.hud.reset(); this.mode = new ZombiesMode(this); this.prog = prog; // debug handle: __game.prog
@@ -749,8 +757,9 @@ export class Game {
     const P = this.player;
     if (energy) { // arc-caster burst: plasma pop instead of fire and smoke
       this.fx.flash(pos, 14, radius * 3, 0.18, energy); this.fx.shockwave(pos, radius, 0.3, energy); this.audio.play('zap', { pos, vol: 1, ref: 12, max: 6, rate: 1.4 });
+      this.efk.play('thunder', pos, 0.3);
       for (let k = 0; k < 18; k++) this.fx.add.spawn(pos.x, pos.y, pos.z, (Math.random() - 0.5) * 9, Math.random() * 6, (Math.random() - 0.5) * 9, 0.5, 0.06, 0.55, 1, 0.45, 1, { grav: 6 });
-    } else { this.fx.explosion(pos, radius, radius > 5 ? 1 : 0.6); this.audio.play('explosion', { pos, vol: 1.2, ref: 14, max: 5 }); }
+    } else { this.fx.explosion(pos, radius, radius > 5 ? 1 : 0.6); this.efk.play('boom', pos, radius * 0.09); this.audio.play('explosion', { pos, vol: 1.2, ref: 14, max: 5 }); }
     const dist = pos.distanceTo(P.pos); this.shake(Math.max(0, 0.9 - dist / 30)); this.input.rumble(0.9, 0.6, 250);
     if (dist < radius * 2) this.hitStop(0.04);
     let killsBefore = this.stats ? this.stats.kills : 0;
@@ -902,7 +911,7 @@ export class Game {
     // safety net: nobody stays standing at zero health (whatever skipped the check when the hit landed)
     if (this.state === 'playing' && P.alive && !(P.downed > 0) && !P.coopDead && !(P.hp > 0)) this._playerDown();
     if (this.net) { this.net.update(dt); this.team.update(rawDt); }
-    this.fx.update(dt, this.world); this.hud.update(rawDt);
+    this.fx.update(dt, this.world); this.efk.update(dt); this.hud.update(rawDt);
     if (this.mode.kind === 'ffa') this.hud.scoreboard(A.scoreboard, this.mode.standings());
     // camera
     const cam = this.camera; this.trauma = Math.max(0, this.trauma - rawDt * 1.6); const sh = this.trauma * this.trauma; const tt = performance.now() * 0.001;
@@ -958,6 +967,7 @@ export class Game {
     if (this.composer) return this.composer;
     const c = this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType });
     c.addPass(new RenderPass(this.scene, this.camera));
+    c.addPass(new EffekseerPass(this));   // particle effects into the scene buffer: depth-tested, and they bloom
     this.vmClear = new ClearPass(false, true, false); c.addPass(this.vmClear);
     this.vmPass = new RenderPass(this.vm.scene, this.vm.camera); this.vmPass.clear = false; c.addPass(this.vmPass);
     this.bloom = new BloomEffect({ mipmapBlur: true, intensity: 1.9, radius: 0.88, luminanceThreshold: 0.85, luminanceSmoothing: 0.05 });
@@ -985,7 +995,7 @@ export class Game {
       this.grade.uniforms.get('time').value = performance.now() * 0.001;
       this.vmPass.enabled = this.vmClear.enabled = vm; this.composer.render(); return;
     }
-    r.clear(); r.render(this.scene, this.camera);
+    r.clear(); r.render(this.scene, this.camera); this.efk.draw(this.camera, null);
     if (vm) { r.clearDepth(); r.render(this.vm.scene, this.vm.camera); }
   }
 }

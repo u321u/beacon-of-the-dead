@@ -645,16 +645,17 @@ export class ZombieMap {
     grp.position.set(p.x, 1.1, p.z); this.root.add(grp);
     const L = this.puLights.find((l) => l.userData.free) || null;   // borrow a pooled light (none free: the drop just glows less)
     if (L) { L.userData.free = false; L.intensity = 4; L.color.set(PUC); L.position.set(p.x, 1.3, p.z); }
-    const u = { kind, grp, t: 0, light: L, id }; this.powerups.push(u); this.g.audio.play('powerup_spawn', { pos: grp.position, vol: 0.9, ref: 10 });
+    const u = { kind, grp, t: 0, light: L, id, spark: this.g.efk ? this.g.efk.play('sparkle', grp.position, 0.3) : null }; this.powerups.push(u); this.g.audio.play('powerup_spawn', { pos: grp.position, vol: 0.9, ref: 10 });
     const net = this.g.net; if (net && net.isHost && id === undefined) net.powerupSpawned(u, p);
   }
-  _puRemove(u) { this.root.remove(u.grp); if (u.light) { u.light.intensity = 0; u.light.position.set(0, -50, 0); u.light.userData.free = true; } }
+  _puRemove(u) { if (this.g.efk) this.g.efk.stop(u.spark); u.spark = null; this.root.remove(u.grp); if (u.light) { u.light.intensity = 0; u.light.position.set(0, -50, 0); u.light.userData.free = true; } }
   _powerupUpdate(dt) {
     const P = this.g.player;
     for (let i = this.powerups.length - 1; i >= 0; i--) {
       const u = this.powerups[i]; u.t += dt; u.grp.rotation.y += dt * 2; u.grp.position.y = 1.1 + Math.sin(u.t * 2.5) * 0.12;
       u.grp.visible = u.t < 20 || Math.floor(u.t * (u.t > 25 ? 10 : 5)) % 2 === 0;
       if (u.light) { u.light.position.y = u.grp.position.y + 0.2; u.light.intensity = u.grp.visible ? 4 : 0; }   // blink by intensity, never by visibility
+      if (this.g.efk && !u.asked && u.t < 25 && !(u.spark && u.spark.exists)) u.spark = this.g.efk.play('sparkle', u.grp.position, 0.3);   // spark cloud, looped while it lies there
       if (P.alive && !(P.downed > 0) && !u.asked && Math.hypot(P.pos.x - u.grp.position.x, P.pos.z - u.grp.position.z) < 1.4) {
         const net = this.g.net;
         if (net && !net.isHost) { u.asked = true; u.grp.visible = false; net.grabPowerup(u); continue; }   // the host confirms and everyone gets it

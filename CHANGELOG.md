@@ -1,5 +1,21 @@
 # Changelog
 
+## Upgrade 3 of 3: Effekseer particle effects (branch `upgrade`, 2026-12-06, not merged)
+- EffekseerForWebGL 1.80.8 (MIT) in `public/effekseer/`, loaded lazily at the first run (`src/effects.js`); if it fails
+  to load, the game's own effects carry on alone. It shares three.js's WebGL context and draws into the composer's scene
+  buffer (an `EffekseerPass` after the world, before the gun), so the effects bloom and walls hide them; on medium/low
+  it draws straight to the canvas.
+- Three of Effekseer's free sample effects (CC0, exported to .efk with the 1.80.8 editor; credited in
+  `public/CREDITS.txt`), layered on the existing code-built effects: a dust shockwave on every explosion ("SonicBoom",
+  scaled to the blast radius), a lightning bolt on Arc Caster bursts ("MagicThunder"), and a spark cloud around power-up
+  drops while they lie there ("electric_dust"). Scales were tuned against screenshots so an explosion doesn't white out
+  the screen (brightness of the frame: game effect alone 81, with Effekseer 93).
+- Cost: the first try cost 15-40 fps even with nothing playing (the runtime's per-frame GL state read-back). Fixed: state
+  restore off (three's `resetState()` already covers it), and no update or draw while no effect is live. Now idle cost 0;
+  with an explosion every half second, 2-5 fps.
+- fps (same method, 3 runs): 53.0 / 66.3 / 73.3 / 60.0 (upgrade 2: 52.3 / 67.3 / 69.3 / 59.0). Round 1 -> 2 on all
+  4 maps: no errors.
+
 ## Upgrade 2 of 3: Recast nav mesh, built in a worker (branch `upgrade`, 2026-12-06, not merged)
 - Enemy pathing from `recast-test` (corner-to-corner Recast paths, the 1 m grid flow field as the fallback), with its
   merge blocker fixed: the nav mesh is now built in a module worker (`src/navworker.js`) and imported on the main
