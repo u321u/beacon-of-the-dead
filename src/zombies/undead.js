@@ -604,6 +604,7 @@ export class Zombie {
     }
     if (this.attackT > 0) { this.attackT -= dt; A.attack = 1 - this.attackT / 0.7; if (A.attack > 0.5 && !this.hitDone) { this.hitDone = true; this._landHit(); } if (this.attackT <= 0) A.attack = 0; }
     else if (this.state === 'breach' && A.attack > 0) { A.attack = Math.min(1, A.attack + dt * 2); if (A.attack >= 1) A.attack = 0; }
+    if (this.state === 'chase' && this.attackT > 0 && this.hitDone && !lure) speed *= 0.12;   // lunges into a swing, then plants its feet: no gliding along with you mid-swing
     speed *= 1 - this.flinch * 0.6; if (this.slowT > 0) speed *= 0.35; if (W.slowAt) speed *= W.slowAt(this.pos.x, this.pos.z); if (g.mode.frozen) speed = 0;
     this.vel.x += (want.x * speed - this.vel.x) * Math.min(1, dt * 8); this.vel.z += (want.z * speed - this.vel.z) * Math.min(1, dt * 8);
     if (this.state === 'chase') {

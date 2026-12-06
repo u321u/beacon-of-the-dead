@@ -1,5 +1,10 @@
 # Changelog
 
+## Zombies no longer glue onto you (branch zombie-glue, 2026-12-07, Manny: "zombies kind of glue onto you")
+- A zombie lunges into its swing, then plants its feet until the swing ends. Before, it glided along at full speed while swinging.
+- Walking into a zombie shoulders it aside. Before, the keep-off-the-camera push carried it along on your front.
+- Standing still is about as dangerous as before; moving away or pushing through a horde costs fewer hits.
+
 ## Hillbilly zombie (branch hillbilly-zombie, 2026-12-07, Manny: "Build it in Blender")
 - A fifth zombie, our own: CC0 MakeHuman body, torn plaid shirt, denim overalls, feed cap, bloody beard (`tools/blender/make_hillbilly.py`).
   15k triangles, 2 MB, on the zombies' shared skeleton, so every walk, run, attack, crawl and death clip plays on him. One zombie in five.

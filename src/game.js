@@ -565,6 +565,9 @@ export class Game {
       }
       if (push <= 0) continue;
       b.pos.x += nx * push; b.pos.z += nz * push;
+      // walking into one shoulders it aside, so it can't ride along stuck to your front (a dead-centre one goes left or right by id)
+      const into = P.vel.x * nx + P.vel.z * nz, side = P.vel.x * nz - P.vel.z * nx;
+      if (into > 1) { const k = push * 0.8 * (Math.abs(side) > 0.3 ? -Math.sign(side) : b.id % 2 ? 1 : -1); b.pos.x += nz * k; b.pos.z -= nx * k; }
       const vin = b.vel.x * nx + b.vel.z * nz; if (vin < 0) { b.vel.x -= vin * nx; b.vel.z -= vin * nz; }
       if (W.collide) W.collide(b.pos, b.radius || 0.4, b.height || 1.8, 0.4);
       if (b.rig) { b.rig.position.x += b.pos.x - b.rig.position.x; b.rig.position.z += b.pos.z - b.rig.position.z; b.rig.updateMatrixWorld(true); }
