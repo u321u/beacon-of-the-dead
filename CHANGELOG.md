@@ -1,6 +1,6 @@
 # Changelog
 
-## Upgrade 3 of 3: Effekseer particle effects (branch `upgrade`, 2026-12-06, not merged)
+## Upgrade 3 of 3: Effekseer particle effects (merged to master and live, 2026-12-06)
 - EffekseerForWebGL 1.80.8 (MIT) in `public/effekseer/`, loaded lazily at the first run (`src/effects.js`); if it fails
   to load, the game's own effects carry on alone. It shares three.js's WebGL context and draws into the composer's scene
   buffer (an `EffekseerPass` after the world, before the gun), so the effects bloom and walls hide them; on medium/low
@@ -16,7 +16,7 @@
 - fps (same method, 3 runs): 53.0 / 66.3 / 73.3 / 60.0 (upgrade 2: 52.3 / 67.3 / 69.3 / 59.0). Round 1 -> 2 on all
   4 maps: no errors.
 
-## Upgrade 2 of 3: Recast nav mesh, built in a worker (branch `upgrade`, 2026-12-06, not merged)
+## Upgrade 2 of 3: Recast nav mesh, built in a worker (merged to master and live, 2026-12-06)
 - Enemy pathing from `recast-test` (corner-to-corner Recast paths, the 1 m grid flow field as the fallback), with its
   merge blocker fixed: the nav mesh is now built in a module worker (`src/navworker.js`) and imported on the main
   thread (`src/navmesh.js`), so a rebuild (the first one, every gate opening) never stalls a frame; the previous mesh
