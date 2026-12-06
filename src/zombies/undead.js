@@ -423,7 +423,8 @@ function applyKind(z) {
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.018, 8, 18), BRASS); rim.position.set(0, 0, 0.19); h.add(rim);
     for (const s of [-1, 1]) { const side = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 6, 12), BRASS); side.position.set(s * 0.19, 0, 0.02); side.rotation.y = Math.PI / 2; h.add(side); }
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.1, 16), BRASS); collar.position.y = -0.2; h.add(collar);
-    h.traverse((o) => { if (o.isMesh) o.castShadow = true; }); const u = z.rig.userData.unit; if (u) { h.scale.setScalar(u); h.position.multiplyScalar(u); } J.head.add(h); // Mixamo head bone is in cm J.helmet = h; for (const e of J.eyes) e.visible = false;
+    h.traverse((o) => { if (o.isMesh) o.castShadow = true; }); const u = z.rig.userData.unit; if (u) { h.scale.setScalar(u); h.position.multiplyScalar(u); } J.head.add(h); // Mixamo head bone is in cm
+    J.helmet = h; for (const e of J.eyes) e.visible = false;
     z.helmet = Math.round(z.hp * 0.9); z.maxHp = z.hp = Math.round(z.hp * 1.35); z.dmg = Math.round(z.dmg * 1.25);
     if (z.gait === 'sprint') { z.gait = z.anim.gait = 'jog'; z.speed = 3.3; }
   }

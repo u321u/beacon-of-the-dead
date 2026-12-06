@@ -7,7 +7,8 @@ Spudbuster, knife, grenade and fish already were (Siren Can: CC0 scan plus our p
 muzzle and grips stay where they were. Old files: `tools/blender/guns_backup_v2/`.
 - Sidearm: new model (11.8k triangles). Hornet: uses the new Sidearm, plus a threaded barrel up to its compensator.
 - Ironwood .44 (12k), Coach Gun (23k), Assault Rifle (26k), Longshot DMR (29k), SMG-9 (20k), Combat Shotgun (19k), LMG-80 (36k).
-  Checked in the game: sights line up, hands fit. Full rounds still to do.
+  Checked in the game: sights line up, hands fit. One full round played with each on the built game: all pass.
+- Fixed: cracking a diver's helmet with a headshot threw an error, so the helmet never came off and the rest of that shot was lost.
 
 ## Saltmarrow Lighthouse second pass in Blender (branch `saltmarrow-remake`, from `museum-remake`, 2026-12-06, not merged)
 - 53 models from `tools/blender/build_saltmarrow_kit.py` (ours, existing textures): ship's-plank sliding gates, dressed stone
