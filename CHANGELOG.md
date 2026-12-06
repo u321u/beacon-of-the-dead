@@ -1,5 +1,20 @@
 # Changelog
 
+## Installs for the upgrade: postprocessing, recast-navigation, Effekseer (branch `deps-test`, 2026-12-06, not merged)
+Manny: "Yes, install all three" (official sources only, check licences, confirm build and load, nothing live).
+- npm on this branch: `postprocessing` 6.39.6 (pmndrs, Zlib; supports three 0.168-0.187, we use 0.170),
+  `recast-navigation` 0.44.0 and `@recast-navigation/three` 0.44.0 (isaac-mason, MIT; Recast/Detour inside is zlib).
+  `@types/three` came in as a peer of the Recast three helper (types only). Electron's binary survived the install.
+- Effekseer 1.80.8 from the official GitHub release, outside the repo at `~/tools/effekseer/1.80.8` (`editor/`,
+  `webgl/`, `SOURCE.txt` with the hashes). Both zips match GitHub's recorded SHA-256 (the editor also matches the
+  release's SHA256SUMS). MIT; the editor bundles Ms-PL/MIT libraries (tool only, what we make with it is ours); its
+  sample effects are CC0 with a credit asked.
+- Checks: the editor opens ("Effekseer Version 1.80.8 [NewFile]") and was closed again; the WebGL runtime loads its
+  wasm in Chrome and plays the demo laser (no errors besides the test page's missing favicon); postprocessing loads with
+  EffectComposer, RenderPass, EffectPass, Bloom, SMAA and ToneMapping; Recast builds a nav mesh and finds a path.
+  Game: `vite build` passes, round 1 -> 2 on Saltmarrow and Terminal with no errors. Nothing imports the packages yet,
+  so the shipped bundle is unchanged. Rows added to LICENSES.md; the shipped notices go in when the code uses them.
+
 ## Stuck at 0 health, zombies in the camera (master, 2026-12-06)
 Manny, from a photo of the live game ("Glitched"): round 7 on Saltmarrow, "Restore main power in Ice House", health 0,
 armor broken, the whole screen red, zombies (a hound, a striped prisoner, a diver) crowding into and through the camera.

@@ -18,7 +18,10 @@
     "build:ship": "vite build && node tools/compress_assets.mjs dist --ktx2"
   },
   "dependencies": {
+    "@recast-navigation/three": "^0.44.0",
     "peerjs": "^1.5.5",
+    "postprocessing": "^6.39.6",
+    "recast-navigation": "^0.44.0",
     "steamworks.js": "0.4.0"
   },
   "devDependencies": {
