@@ -207,7 +207,9 @@ export const SALTMARROW = {
   showcase: { spots: [[-3, 36, 0.1, 0], [-0.6, 33.5, -0.2, 1], [1.8, 37, 0.3, 2], [-5.5, 32, 0.4, 3]], cam: [3, 3.2, 50], look: [0, 1.6, 30] },
   // the island's own systems (maps/saltmarrow.js)
   props: ['sm_lighthouse', 'sm_cottage', 'sm_cannery', 'sm_icehouse', 'sm_wreck', 'sm_shore', // hero pieces (tools/blender/build_saltmarrow.py)
-    'coastal_cliff_01', 'coast_rocks_01', 'coast_rocks_02', 'rock_moss_set_01', 'wooden_barrels_01', 'wooden_crate_01', 'wooden_lantern_01', 'lifebuoy', 'ocean_buoy', 'modular_wooden_pier'],
+    'coastal_cliff_01', 'coast_rocks_01', 'coast_rocks_02', 'rock_moss_set_01', 'wooden_barrels_01', 'wooden_crate_01', 'wooden_lantern_01', 'lifebuoy', 'ocean_buoy', 'modular_wooden_pier',
+    ...['anchor', 'arch0', 'arch1', 'bay0', 'bay1', 'bay2', 'bay3', 'bits0', 'bits1', 'bits2', 'capstan', 'chest', 'compr', 'door4', 'door5', 'door6', 'dory', 'drift', 'fishbox', 'garden', 'graves', 'gut', 'horn', 'ice', 'labels', 'lantern', 'lens', 'logs', 'mast', 'netrack', 'oil', 'outcrop', 'picket', 'pier', 'pool', 'pots', 'rail4', 'rail5', 'rail6', 'retort', 'ribs', 'signal', 'sled', 'slip', 'spikes', 'tins', 'tuft0', 'tuft1', 'upboat', 'walk', 'wash', 'well', 'window'].map((n) => 'hb_sk_' + n), // build_saltmarrow_kit.py
+    'hb_board0', 'hb_board1', 'hb_board2', 'hb_rack', 'hb_ammo', 'hb_breaker', 'hb_panel', 'hb_coilpost'],
   tide: { regions: [[-62, 62, 44, 62], [-62, -1, -62, -21]], period: 170, high: 0.38, slow: 0.55 },
   lamp: { x: 30, z: -50, r: 4.5, h: 24, panel: [23.4, -48], cost: 1500, dur: 25, cd: 90, reach: 46 },
 };

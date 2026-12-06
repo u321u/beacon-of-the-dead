@@ -90,6 +90,9 @@ function mats(W) {
   HM.iron = sheet(1.5, { ...vc, color: '#3a3735', metalness: 0.6 }); HM.brick = pbr('brick_wall_02', 3, vc); if (hasProp('hb_mk_bay0')) HM.marble = pbr('marble_01', 2, { ...vc, color: '#c8c0b0' });
   HM.kitMetal = sheet(1.5, { ...vc, color: '#ffffff', metalness: 0.5, envMapIntensity: 0.5 }); HM.kitPlain = new THREE.MeshStandardMaterial({ ...vc, roughness: 0.75 });
   ['#a4482a', '#2f6f74', '#6d7275', '#2e4560', '#6e2a2a', '#b07a2e'].forEach((c, i) => { HM['c' + 'ABCDEF'[i]] = paint({ color: c }); });
+  if (hasProp('hb_sk_bay0')) { // Saltmarrow: the same rock as its walls, sawn ice, still water
+    HM.stone = pbr('coast_land_rocks_01', 3, vc); HM.iceb = new THREE.MeshStandardMaterial({ ...vc, color: '#a8d0e0', roughness: 0.12, emissive: '#16303c' }); HM.pool = new THREE.MeshStandardMaterial({ color: '#12343c', roughness: 0.05, metalness: 0.2 });
+  }
   return HM;
 }
 // everything of ours goes in one group so boxUVAll (which re-projects World.root's direct children) leaves it alone
@@ -195,8 +198,15 @@ function kitParts(W, n) {
 export const kitAdd = (W, n, x, y, z, ry = 0, sx = 1) => { if (!kitParts(W, n)) return false; (W.kitQ || (W.kitQ = [])).push([n, mtx(x, y, z, 0, ry, 0, sx, 1, 1), z]); return true; };
 const flipped = (geo) => { const g = geo.clone(), a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } return g; }; // mirrored placement: keep faces outward
 // everything queued since the last flush becomes one mesh per material and map band (lot, yard, docks + pier)
+// lantern halos and the pools of light under them at [x, z]: two draws for all of them, no real lights
+export function lampGlow(W, lit) {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const k = c.getContext('2d'), gr = k.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); k.fillStyle = gr; k.fillRect(0, 0, 128, 128);
+  const o = { map: new THREE.CanvasTexture(c), color: '#ff9a3c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.Float32BufferAttribute(lit.flatMap(([x, z]) => [x, 1.63, z]), 3)); W.root.add(new THREE.Points(pg, new THREE.PointsMaterial({ ...o, size: 1.5, opacity: 0.8 })));
+  const pb = new Batch(), pm = new THREE.MeshBasicMaterial({ ...o, opacity: 0.16, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), disc = new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2); for (const [x, z] of lit) pb.add(disc, pm, mtx(x, 0.05, z)); pb.build(W.root, { cast: false, receive: false });
+}
 export function kitFlush(W, parent) {
-  const bands = new Map(); for (const [n, m, z] of W.kitQ || []) { const k = (z > 33 ? 0 : z > -29 ? 1 : 2) + (/^hb_[dm]k_bay/.test(n) ? 10 : 0); const b = bands.get(k) || bands.set(k, new Batch()).get(k); for (const { geo, mat } of kitParts(W, n)) b.add(m.determinant() < 0 ? flipped(geo) : geo, mat, m); }
+  const bands = new Map(); for (const [n, m, z] of W.kitQ || []) { const k = (z > 33 ? 0 : z > -29 ? 1 : 2) + (/^hb_([dms]k_bay|sk_(tuft|walk)|mk_(rug|runner|medal|pendant|flag))/.test(n) ? 10 : 0); const b = bands.get(k) || bands.set(k, new Batch()).get(k); for (const { geo, mat } of kitParts(W, n)) b.add(m.determinant() < 0 ? flipped(geo) : geo, mat, m); }
   W.kitQ = []; for (const [k, b] of bands) { const g = new THREE.Group(); g.userData.hero = 'kit'; b.build(g, { cast: k < 10 }); (parent || group(W)).add(g); }
 }
 // a kit piece that moves (gate leaf): its own group, parts merged per material

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Batch, mtx, UNIT_BOX, UNIT_CYL, rng } from '../world.js';
 import { propClone, hasProp } from './props.js';
-import { kitAdd } from './terminal.js';
+import { kitAdd, lampGlow } from './terminal.js';
 import { pbr, pbrGround, boxUVAll } from './pbr.js';
 
 // ---------------------------------------------------------------------------
@@ -62,10 +62,7 @@ function depotYard(W) {
   } }
   // lantern glow and the pool of light under it: two draws for all of them, no real lights
   const lit = YARD.lantern.slice(1).filter(([x, z]) => !(W.yardSkipped || []).some((q) => q[0] === 'lantern' && q[1] === x && q[2] === z)).map(([x, z, ry]) => [x + 0.4 * Math.cos(ry), z - 0.4 * Math.sin(ry)]);
-  const c = document.createElement('canvas'); c.width = c.height = 128; const k = c.getContext('2d'), gr = k.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); k.fillStyle = gr; k.fillRect(0, 0, 128, 128);
-  const o = { map: new THREE.CanvasTexture(c), color: '#ff9a3c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, pg = new THREE.BufferGeometry();
-  pg.setAttribute('position', new THREE.Float32BufferAttribute(lit.flatMap(([x, z]) => [x, 1.63, z]), 3)); W.root.add(new THREE.Points(pg, new THREE.PointsMaterial({ ...o, size: 1.5, opacity: 0.8 })));
-  const pb = new Batch(), pm = new THREE.MeshBasicMaterial({ ...o, opacity: 0.16, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), disc = new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2); for (const [x, z] of lit) pb.add(disc, pm, mtx(x, 0.05, z)); pb.build(W.root, { cast: false, receive: false });
+  lampGlow(W, lit);
   // wide low tops (coal, ore bins, buffer stops): too broad for a lunge to reach the middle, so they can't be stood on
   for (const q of W.colliders) { const w = q.maxX - q.minX, d = q.maxZ - q.minZ; if (!q.floor && q.maxY > 0.9 && q.maxY <= 1.4 && Math.max(w, d) > 2.4 && Math.min(w, d) > 1.5) q.maxY = 1.45; }
   W.fine = { list: [], mix: [[0.4, 'weeds'], [0.62, 'dk_bits0'], [0.82, 'dk_bits1'], [1, 'dk_bits2']] };

@@ -1,5 +1,14 @@
 # Changelog
 
+## Saltmarrow Lighthouse second pass in Blender (branch `saltmarrow-remake`, from `museum-remake`, 2026-12-06, not merged)
+- 53 models from `tools/blender/build_saltmarrow_kit.py` (ours, existing textures): ship's-plank sliding gates, dressed stone
+  walls and pillars, hull-roofed sheds and groynes where the Drowned come in, boats, nets, pots, anchor, whale ribs, cannery
+  cookers, tins and gutting tables, ice sledges and compressor, cottage fence, garden, graves, well and washing, rock arches,
+  pools and a smugglers' cache, signal mast, fog horn, spare lens, signal lantern, boardwalks, lanterns and marram grass.
+- `islandYard` in `src/maps/saltmarrow.js` places them; `lampGlow` (lantern halos) is now shared with the Depot.
+- Cannery light warmer and brighter. Low logs can be stepped over; wide low tops can't be stood on (`W.climbCap` 1.4).
+- Museum rugs, lamps and banners no longer cast shadows.
+
 ## Blackwood Museum third pass: more detail (branch `museum-remake`, 2026-12-06, not merged)
 - 21 more models in `build_museum_kit.py` (ours): hunter skeleton, hanging flying reptiles, mammoth skull, shark jaw, ammonite
   slab, dig-site nest, steam engine, motor carriage, telescope, workbench, card catalogue, book trolley, book piles, clock, palm,

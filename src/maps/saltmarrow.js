@@ -3,6 +3,7 @@ import { Batch, mtx, UNIT_BOX, UNIT_CYL, rng } from '../world.js';
 import { SALTMARROW } from './layouts.js';
 import { hasProp, placeProp, propClone } from './props.js';
 import { pbr, pbrGround, boxUVAll } from './pbr.js';
+import { kitAdd, lampGlow } from './terminal.js';
 
 // shared GLSL: value noise for the sand and sea patches
 const NOISE = 'float smH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n'
@@ -51,6 +52,52 @@ function seaShader(mat, time, foam) {
 // buildSaltmarrow: scenery and colliders, clear of every station spot in the layout.
 // saltmarrowExtras: the island's own systems - the tide that floods the beach and caves, and the lighthouse lamp.
 // ---------------------------------------------------------------------------
+// second-pass dressing (tools/blender/build_saltmarrow_kit.py): model: [collider w, h, d], then [x, z, ry] spots; overlaps are skipped
+const P2 = Math.PI / 2, YARD = {
+  // Wreck Beach
+  ribs: [[8.4, 2.3, 2.4], [38, 34, 0.15]], dory: [[3.9, 1, 1.6], [-12, 41, 0.5], [20, 33, 2.7], [-52, 48, 1.2], [-30, 53, 0.1], [34, 53, 2.9], [10, -46, 0.8]], upboat: [[3.7, 1.35, 1.6], [7, 34, 0.2], [52, 46, 1.4]], netrack: [[4.2, 2.2, 1.1], [-19, 25.6, 0], [28, 26, 0.1], [-54, 30, P2], [16, -24.8, 0], [-50, 17, 0]],
+  capstan: [[1.6, 1.2, 1.6], [-4, 49, 0], [44, 50, 1], [12, -33, 0]], anchor: [[2.2, 2.2, 1.8], [13, 39, 0.6], [-46, 27, 2], [19, -46, 1], [46, -52, 2.4]], drift: [[3.2, 0.38, 1.2], [-16, 52, 0.3], [32, 46, 2.8], [2, 41, 1.1], [56, 27, 1.4], [-34, -47, 0.5], [-10, -24.6, 0.1], [-45, 53, 0.3], [18, 53, 2], [50, -26, 0.4]],
+  pots: [[1.9, 0.95, 1.6], [-27, 27, 0], [15, 24.6, 3], [34, 24, 0.4], [-9.6, 46, 1.2], [-21, 16, 0.3], [22, -24.6, 0], [56.4, 22.6, 3], [40, -54, 0], [4, -52, 1], [-28, 17, 2], [53, -56, 1]], fishbox: [[1.9, 0.7, 1.5], [11, 28, 0.3], [-31, 24.4, 0], [-15, 4, P2], [13.6, -5, P2], [3, 12, 0.4], [-24, 14, 0.5], [-36, 16, 0.2], [9.4, 1.6, 1.2], [-3, -14, 0.3]],
+  // Cannery
+  retort: [[2.9, 1.8, 2], [-9, -10, 0], [-4.6, 15, Math.PI], [9.4, -15.4, 0]], tins: [[1.7, 0.9, 1.1], [12, 2.6, 0.1], [13, -16, 1.5], [-13.6, -16, 0.2], [6.6, 15.8, 0], [-2, 9, 0.5], [13.6, 10.4, 0]], gut: [[2.4, 1.15, 1], [-6, 3.4, 0], [5, -6, 0.05], [-12, 7.4, 0], [7, 5.6, P2], [-9, 14, 0.1]], labels: [[1.7, 1.8, 1], [15.6, 5, -P2], [-15.6, -5, P2], [2.4, -17.2, 0], [26, 17.6, Math.PI], [-26, 10, 0.3], [40, -33, 0.2], [8, 15.6, 0.2]],
+  // Ice House
+  ice: [[2.4, 1.15, 1.3], [-32, -15, 0.1], [-47, 3, 0.3], [-27, -8, 1.4], [-50, -14, 0], [-22, -2, 0.2], [-54, -6, 1.5], [-44, 8, 1]], compr: [[2.5, 1.6, 1.4], [-40, -17.6, 0], [-30, 13, 0.2], [-52, -18, 0]], sled: [[1.8, 1, 1.1], [-36, 8, 0.5], [-24, -15, 2], [-52, 7, 1], [-31, -1.6, 1]],
+  // Keeper's Cottage
+  picket: [[3, 1, 0.2], [34.4, -3, 0], [37.4, -3, 0], [46.8, -3, 0], [49.8, -3, 0], [33, -4.6, P2], [33, -7.6, P2], [33, -10.6, P2], [51.2, -4.6, P2], [51.2, -13.6, P2]], garden: [[2.6, 1.9, 2.2], [35.6, -6.6, P2], [25, 8, 0.1], [54, -2, P2]], graves: [[4.2, 1, 1.9], [50, 15.6, Math.PI], [28, -15, 0], [12, -57.6, 0]], well: [[1.7, 2.3, 1.7], [44, 5, 0.4]], wash: [[4.1, 2.2, 0.5], [36, 12, 0.3], [26, -10, P2]], logs: [[2.6, 1.6, 1.2], [49.6, -17.6, 0], [24, -6, P2], [23, 16.6, 0]],
+  // Tidal Caves
+  spikes: [[1.5, 1.6, 1.3], [-38, -27, 0], [-56, -42, 1], [-21, -41, 2], [-33, -55, 0.5], [-12, -50, 3], [-57, -26, 1.4], [-4, -38, 2.4], [-28, -27, 1], [-45, -38, 2], [-16, -33, 0], [-54, -53, 1], [-39, -56, 2]], pool: [[2.6, 0.3, 2], [-24, -35, 0.2], [-41, -46, 1], [-8, -44, 2], [-50, -56, 0], [-31, -40, 1], [-17, -54, 0], [-53, -27, 2]], chest: [[2.1, 1, 0.9], [-57, -36, P2], [-3, -58, 0], [-43.6, -56.6, 0.2]],
+  outcrop: [[2.8, 1.2, 2.2], [-46, -27, 0], [-18, -38, 1.5], [-31, -52, 3], [-56, -47, 2], [-11, -56, 0.6], [-22, -24.4, 3], [12, -50, 0], [40, -47.6, 1.6], [56, -50, 3], [5, -27, 2], [30, -24.4, 0], [53, -33, 1], [-24, 37, 0], [34, 41, 1.5], [50, 24.4, 0], [-57, 40, 1.6], [22, 46, 3], [-28, 2, 0], [-56, 18, 1], [32, 16, 0], [54, 14, 2], [30, -8, 3]],
+  // Lighthouse
+  mast: [[0.8, 8, 0.8], [17, -40, 0.4]], horn: [[2.3, 1.9, 1.7], [52, -46, -0.5], [14, -54, 0.6], [36, -30, 2.6]], oil: [[1.4, 1, 1.2], [36.4, -52, 0], [25, -56, 1], [9, -30, 0], [-34, -17.6, 0], [57, -24, 1], [20, -55, 1], [44, -24.4, 0], [-24, -18, 0]], lens: [[1.3, 1.7, 1.2], [38, -44, 0.4], [21, -44, 0]],
+  lantern: [[0.2, 2.1, 0.2], [-6, 37, 0], [9, 50, 2], [-26, 46, 0.6], [26, 37, 3], [47, 40, 1], [-50, 38, 0], [-23, 4, 2], [-46, 14, 1], [-33, -5, 0], [26, 1, 0], [38, 2, 2], [52, 8, 3], [-14, -27, 0], [-37, -35, 2], [-48, -45, 1], [-24, -56, 0], [8, -38, 1], [24, -36, 2], [42, -38, 0], [54, -36, 3], [-2, 5, 0], [10, -11, 2], [-28, -45, 1], [-54, -38, 0], [14, -28, 2], [36, -56, 1], [-8, 12, 1], [12, 13, 3], [-12, -7, 0], [-40, 5.5, 2], [-55, 3, 1]],
+};
+// rock arches over the cave paths, [k, x, z, ry] with ry 0 or a quarter turn: two solid legs and the span
+const ARCH = [[0, -40, -25.6, 0], [1, -22, -44, P2], [0, -36, -50, 0], [1, -10, -35.6, P2], [0, -54, -33.6, 0], [0, -46, -42, P2], [1, -14, -51.6, 0], [0, 16, -35, P2]];
+// no collider: [model, y, x, z, ry]
+const SOFT = [[0, 24.5], [0, 28.5], [0, 32.5], [0, 38], [0, 42], [-40, 24.5], [-40, 28.5], [40, 24.5], [40, 15.5], [40, 11.5], [42, 0], [42, -4.4], [9, -24.5], [40, -24.5], [30, -40]].map(([x, z]) => ['walk', 0.01, x, z, P2]);
+function islandYard(W) {
+  if (!hasProp('hb_sk_dory')) return; W.climbCap = 1.4; const L = SALTMARROW; // nothing to stand on out of the horde's reach
+  const keep = [[0, 46, 4], ...L.gates.map((g) => [g.x, g.z, 4.4]), ...L.crateSpots.map((q) => [q[0], q[1], 2.4]), ...[...L.racks, ...L.kiosks].map((q) => [q[1], q[2], 2.4]), ...L.ammo.map((q) => [q[0], q[1], 1.8]), ...L.barriers.map((q) => [q[0] + q[2], q[1] + q[3], 3]), [...L.press, 3.4], [...L.power.slice(0, 2), 2.4], [...L.elec.panel, 1.8], ...L.beacons.map((q) => [q[0], q[1], 2.4]), ...L.song.spots.map((q) => [...q, 1.6]), [L.reactor.x, L.reactor.z, 3], [...L.lamp.panel, 2]];
+  const free = (x, z, X, Z, h) => !keep.some(([a, b, r]) => Math.hypot(Math.max(0, Math.abs(a - x) - X / 2), Math.max(0, Math.abs(b - z) - Z / 2)) < r * 0.75) && !W.colliders.some((q) => q.minY < h && q.maxY > 0.2 && q.minX < x + X / 2 && q.maxX > x - X / 2 && q.minZ < z + Z / 2 && q.maxZ > z - Z / 2);
+  const skip = (n, x, z) => (W.yardSkipped || (W.yardSkipped = [])).push([n, x, z]), lit = [];
+  for (const [k, x, z, ry] of ARCH) {
+    const legs = [-4, 4].map((o) => (ry ? [x, z + o, 2.8, 2.4] : [x + o, z, 2.4, 2.8])); if (!legs.every(([a, b, X, Z]) => free(a, b, X, Z, 4))) { skip('arch' + k, x, z); continue; }
+    if (!kitAdd(W, 'hb_sk_arch' + k, x, 0, z, ry)) continue;
+    for (const [a, b, X, Z] of legs) W.addCollider(a, 2, b, X, 4, Z, 'concrete'); W.addCollider(x, 5 + k * 0.5, z, ry ? 2 : 6, 1.4, ry ? 6 : 2, 'concrete');
+  }
+  for (const n in YARD) { const [[w, h, d], ...spots] = YARD[n]; for (const [x, z, ry] of spots) {
+    const c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)), X = w * c + d * s, Z = w * s + d * c; if (!free(x, z, X, Z, h)) { skip(n, x, z); continue; }
+    if (!kitAdd(W, 'hb_sk_' + n, x, 0, z, ry)) continue; if (n === 'lantern') lit.push([x + 0.4 * Math.cos(ry), z - 0.4 * Math.sin(ry)]);
+    if (h > 0.34) W.addCollider(x, h / 2, z, X, h, Z, ['anchor', 'retort', 'tins', 'gut', 'compr', 'horn', 'oil'].includes(n) ? 'metal' : ['ribs', 'ice', 'graves', 'well', 'spikes'].includes(n) ? 'concrete' : 'wood');
+  } }
+  for (const [n, y, x, z, ry] of SOFT) kitAdd(W, 'hb_sk_' + n, x, y, z, ry);
+  // wide low tops (boats, rocks, barrels): too broad for a lunge to reach the middle, so they can't be stood on
+  for (const q of W.colliders) { const w = q.maxX - q.minX, d = q.maxZ - q.minZ; if (!q.floor && q.minY < 0.3 && q.maxY > 0.4 && q.maxY < 0.62) q.maxY = 0.38; /* logs: step over them */ else if (!q.floor && q.minY < 0.3 && q.maxY > 0.6 && q.maxY <= 1.4 && Math.max(w, d) > 2.2 && Math.min(w, d) > 1.5) q.maxY = 1.45; }
+  lampGlow(W, lit); const r = rng(77), list = [];   // marram grass over the dry sand, away from the surf and the cannery floor
+  for (let i = 0; i < 420; i++) { const x = -58 + r() * 116, z = -19 + r() * 66; if (z < 20 && Math.abs(x) < 18) continue; if (Math.sin(x * 0.23) + Math.sin(z * 0.31 + x * 0.1) > 0.1) list.push([i % 2 ? 'sk_tuft0' : 'sk_tuft1', x, z, r() * 6]); }
+  W.fine = { list, mix: [[0.35, 'sk_tuft0'], [0.6, 'sk_bits0'], [0.8, 'sk_bits1'], [1, 'sk_bits2']] };
+}
+
 export function* buildSaltmarrow(W) {
   const r = rng(1887);
   pbrGround(W, 'damp_beach_sand', 5, '#c8bca8'); // the island floor: damp beach sand
@@ -229,7 +276,8 @@ export function* buildSaltmarrow(W) {
   placeProp(W, 'lifebuoy', 40.8, 1.4, -8.42, { size: 0.8, collide: false }); // hung on the cottage wall
   b.build(W.root);
   boxUVAll(W.root);
-  for (const [x, y, z, c, i, d] of [[0, 5, 30, '#ffc070', 14, 24], [0, 5, 0, '#c8d8ff', 8, 22], [-40, 4, -6, '#a0d8ff', 10, 18], [42, 3, -6, '#ffb060', 12, 18], [30, 6, -40, '#ffe0a0', 14, 24]]) { const pl = new THREE.PointLight(c, i, d, 1.8); pl.position.set(x, y, z); W.scene.add(pl); }
+  islandYard(W);
+  for (const [x, y, z, c, i, d] of [[0, 5, 30, '#ffc070', 14, 24], [0, 4.4, 2, '#ffd0a0', 26, 30], [-40, 4, -6, '#a0d8ff', 10, 18], [42, 3, -6, '#ffb060', 12, 18], [30, 6, -40, '#ffe0a0', 14, 24]]) { const pl = new THREE.PointLight(c, i, d, 1.8); pl.position.set(x, y, z); W.scene.add(pl); }
   yield 'Storm lanterns';
 }
 
