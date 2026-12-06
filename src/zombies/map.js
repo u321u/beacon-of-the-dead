@@ -6,7 +6,7 @@ import { pbr, boxUV } from '../maps/pbr.js';
 import { hasProp, propClone } from '../maps/props.js';
 import { achieve } from '../steam.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { kitAdd, kitFlush, kitGroup, kitBoard } from '../maps/terminal.js';
+import { kitAdd, kitFlush, kitGroup, kitBoard, terminalFine } from '../maps/terminal.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // ---------------------------------------------------------------------------
@@ -87,7 +87,7 @@ export class ZombieMap {
     };
     this._fences(); this._barriers(); this._racks(); this._ammo(); this._crate(); this._kiosks(); this._press(); this._powerSwitch(); this._traps(); this._quest(); this._songItems();
     if (this.L.id === 'saltmarrow') this.extras = saltmarrowExtras(this); // the tide and the lighthouse lamp
-    kitFlush(this.W, this.root); this._bakeStatic();
+    kitFlush(this.W, this.root); if (this.W.climbCap) terminalFine(this.W, this); this._bakeStatic();
     this.W.rebuildNav(); game.fields.clear();
   }
   // Merge every station's static parts into one mesh per material (was ~550 separate draws).

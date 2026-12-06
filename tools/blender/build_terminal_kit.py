@@ -475,11 +475,158 @@ def drain():  # 3 m trench drain, flush with the concrete
     return [g.build('drain', maxlen=0, ground=False, ao_dist=.1, grime=0)]
 
 
+# ---- third pass: fittings for the big machines, and small clutter the game only draws close up ----
+def stackfit():  # bolts onto the reach stacker (same local frame)
+    g = Geo()
+    for sx in (-1, 1):
+        for zz, x0 in ((2.4, 1.95), (-2.2, 1.6)):
+            X = sx * (x0 + .35)
+            g.rod('steel', (X, .9, zz), (X + sx * .07, .9, zz), .2, seg=12)
+            for k in range(10): a = k * math.pi / 5; g.rod('galv', (X, .9 + .31 * math.cos(a), zz + .31 * math.sin(a)), (X + sx * .05, .9 + .31 * math.cos(a), zz + .31 * math.sin(a)), .024, seg=6)
+            for k in range(24): a = k * math.pi / 12; g.box('rubber', (sx * (x0 + .17), .9 + .9 * math.cos(a), zz + .9 * math.sin(a)), (.3, .05, .09), rx=a)
+        path(g, 'yellow', [(sx * 1.5, 2.0, -1.6), (sx * 1.5, 2.95, -1.6), (sx * 1.5, 2.95, -.5), (sx * 1.5, 2.0, -.5)], .022); g.rod('yellow', (sx * 1.5, 2.5, -1.6), (sx * 1.5, 2.5, -.5), .018, seg=6)
+        for k in range(5): g.box('rubber', (sx * 1.605, 1.1 + k * .18, .2), (.012, .07, 1.5 - k * .1))
+        cbox(g, 'red', (sx * 1.35, 1.75, -3.76), (.22, .12, .05), .01); cbox(g, 'orange', (sx * 1.35, 1.6, -3.76), (.22, .1, .05), .01)
+        cbox(g, 'steel', (sx * 1.2, 2.12, 3.6), (.26, .22, .16), .02); g.box('lamp', (sx * 1.2, 2.12, 3.685), (.2, .16, .012))
+        cbox(g, 'steel', (sx * 1.63, 1.45, -.75), (.08, .5, .75), .02); bolt(g, (sx * 1.67, 1.6, -.5), 'x')
+    a, b = V3((.55, 2.77, -1.9)), V3((.55, 6.43, 6.3)); u = V3((0, .913, -.407)) * .52
+    for o in (-.28, -.16, -.04): g.rod('rubber', tuple(a.lerp(b, .08) + u + V3((o, 0, 0))), tuple(a.lerp(b, .7) + u + V3((o, 0, 0))), .028, seg=6)
+    for k in range(6): g.beam('steel', tuple(a.lerp(b, .12 + k * .11) + u + V3((-.4, .03, 0))), tuple(a.lerp(b, .12 + k * .11) + u + V3((.1, .03, 0))), .05, .05)
+    for o in (-.3, .3): path(g, 'rubber', [(.55 + o, 6.2, 6.0), (.55 + o * 1.3, 5.6, 5.5), (.55 + o * 1.6, 5.35, 5.8), (.55 + o * 1.4, 5.75, 6.2)], .03)
+    for z in (-3.3, -2.3): path(g, 'steel', [(-.9, 3.22, z), (-.9, 3.34, z), (-.5, 3.34, z), (-.5, 3.22, z)], .016)
+    g.cyl('rust', (1.1, -2.2), 3.5, 3.95, .11, seg=10); g.rod('steel', (1.1, 4.08, -2.2), (1.2, 4.25, -2.28), .07, seg=8)
+    g.box('paper', (-1.612, 1.75, 2.0), (.01, .3, .9)); g.box('paper', (1.612, 1.75, 2.0), (.01, .3, .9)); path(g, 'rubber', [(-1.4, 2.52, 1.69), (-.8, 3.5, 1.7)], .014)
+    return [g.build('stackfit', maxlen=0, sharp=40, ao_dist=.5, grime=.8)]
+
+
+def cranefit():  # ladders, cabinets and cables on the yard crane's legs (same frame as hb_crane: legs at x +-11.5, z -5 and 9)
+    g = Geo()
+    for sx in (-1, 1):
+        x, z = sx * 11.5, 9; zf = z + .72
+        for o in (-.22, .22): g.rod('galv', (x + o, 2.9, zf), (x + o, 19.2, zf - .12), .025, seg=6)
+        for k in range(46): y = 3.0 + k * .35; g.rod('galv', (x - .22, y, zf - .007 * (y - 2.9)), (x + .22, y, zf - .007 * (y - 2.9)), .014, seg=4, caps=False)
+        for k in range(13):
+            y = 5.2 + k * 1.1; pts = [(x + .36 * math.cos(t), y, zf + .36 * math.sin(t) + .05) for t in [i * math.pi / 6 for i in range(7)]]
+            for p, q in zip(pts, pts[1:]): g.beam('yellow', p, q, .012, .05)
+        for t in (.5, 1.57, 2.64): g.beam('yellow', (x + .36 * math.cos(t), 5.2, zf + .36 * math.sin(t) + .05), (x + .36 * math.cos(t), 18.4, zf + .36 * math.sin(t) + .05), .035, .01)
+        for zz in (-5, 9):
+            xi = x - sx * .6
+            cbox(g, 'galv', (xi - sx * .1, 3.75, zz), (.24, .9, .6), .02); cbox(g, 'steel', (xi - sx * .225, 3.75, zz), (.02, .8, .5), .006); g.box('yellow', (xi - sx * .238, 3.95, zz), (.006, .16, .18))
+            for o in (-.18, 0, .18): g.rod('rubber', (xi - sx * .02, 4.2, zz + o), (xi + sx * .06, 18.6, zz + o), .025, seg=5, caps=False)
+            for k in range(8): g.box('galv', (xi + sx * .005 * k, 5 + k * 1.8, zz), (.07, .05, .52))
+            cbox(g, 'steel', (xi - sx * .16, 6.2, zz + .35), (.2, .3, .42), .03); g.box('lamp', (xi - sx * .27, 6.17, zz + .35), (.012, .22, .34))
+            path(g, 'rubber', [(xi - sx * .1, 3.3, zz + .1), (xi - sx * .25, 2.7, zz + .3), (xi, 2.3, zz + .6)], .03); g.box('paper', (x, 3.3, zz + (.62 if zz < 0 else -.62)), (.6, .4, .012))
+    return [g.build('cranefit', maxlen=0, sharp=40, ground=False, ao_dist=.5, grime=0)]
+
+
+def litter(k):
+    g = Geo(); r = random.Random(40 + k)
+    for i in range(4): a = r.uniform(0, 6.3); c = V3((r.uniform(-.6, .6), .034, r.uniform(-.35, .35))); d = V3((math.cos(a) * .06, 0, math.sin(a) * .06)); g.rod(('red', 'galv', 'navy', 'orange')[(i + k) % 4], c - d, c + d, .033, seg=8)
+    for i in range(2): a = r.uniform(0, 6.3); c = V3((r.uniform(-.6, .6), .036, r.uniform(-.35, .35))); d = V3((math.cos(a), 0, math.sin(a))); g.rod('olive', c - d * .1, c + d * .06, .035, seg=8); g.rod('olive', c + d * .06, c + d * .15, .015, seg=6)
+    for i in range(5): g.box('paper', (r.uniform(-.8, .8), .006 + i * .002, r.uniform(-.5, .5)), (.21, .003, .29), ry=r.uniform(0, 6), rz=r.uniform(-.05, .05))
+    if k == 0: cbox(g, 'plank', (.25, .16, -.2), (.5, .3, .36), .01, ry=.5); g.box('plank', (.02, .34, -.06), (.3, .008, .34), ry=.5, rz=-.7); g.box('plank', (-.35, .012, .15), (.8, .012, .5), ry=1.1)
+    if k == 1: bag(g, (.2, .18, -.15), .6, 3, (.6, .36, .5), 'void'); bag(g, (-.3, .15, -.1), 1.9, 4, (.5, .3, .42), 'rubber')
+    if k == 2: path(g, 'rubber', [(-.8, .02, -.2), (-.3, .02, .1), (.1, .02, -.15), (.6, .02, .05), (.9, .02, -.2)], .018); cbox(g, 'orange', (-.1, .1, -.25), (.3, .2, .22), .02, ry=.3); g.rod('brass', (.4, .012, .2), (.46, .012, .23), .012, seg=6)
+    return [g.build('litter%d' % k, maxlen=0, ground=False, ao_dist=.25, grime=0)]
+
+
+def weeds():
+    g = Geo(); r = random.Random(77)
+    for t in range(6):
+        cx, cz = r.uniform(-.8, .8), r.uniform(-.1, .1)
+        for i in range(9):
+            a, h, l = r.uniform(0, 6.3), r.uniform(.12, .42), r.uniform(.05, .2); w = .012; p = V3((-math.sin(a) * w, 0, math.cos(a) * w)); b = V3((cx, 0, cz)); m = b + V3((math.cos(a) * l * .4, h * .65, math.sin(a) * l * .4)); e = b + V3((math.cos(a) * l, h, math.sin(a) * l))
+            for s in (1, -1): poly(g, 'olive', [tuple(b - p), tuple(b + p), tuple(m + p * .8), tuple(m - p * .8)], tuple(m + V3((math.cos(a), -.2, math.sin(a))) * s)); poly(g, 'olive' if i % 3 else 'sand', [tuple(m - p * .8), tuple(m + p * .8), tuple(e)], tuple(m + V3((math.cos(a), -.2, math.sin(a))) * s))
+    return [g.build('weeds', maxlen=0, ground=False, ao_dist=.15, grime=.1)]
+
+
+def locks():  # twistlocks and lashing rods dropped in a heap
+    g = Geo(); r = random.Random(5)
+    for k in range(11): cbox(g, 'rust' if k % 3 else 'yellow', (r.gauss(0, .22), .05 + (k // 6) * .08, r.gauss(0, .16)), (.15, .09, .1), .018, ry=r.uniform(0, 3), rx=r.uniform(-.3, .3))
+    for k in range(4): a = r.uniform(-.4, .4); g.rod('rust', (-.9, .02 + k * .012, a), (.9, .02 + k * .012, -a * .5), .015, seg=6)
+    return [g.build('locks', maxlen=0, ao_dist=.3, grime=.3)]
+
+
+def rope():
+    g = Geo(); [ring(g, 'sand', (0, .035 + k * .055, 0), .34 - .015 * (k % 2), .032, n=16, seg=5) for k in range(4)]; ring(g, 'sand', (.02, .03, 0), .22, .03, n=14, seg=5)
+    path(g, 'sand', [(.34, .03, 0), (.6, .03, .25), (.95, .03, .15), (1.2, .03, .4)], .03); return [g.build('rope', maxlen=0, ao_dist=.2, grime=.2)]
+
+
+def luggage():  # dropped in the evacuation
+    g = Geo()
+    def case(c, size, mat, ry=0, rx=0):
+        s = Geo(); w, h, d = size; cbox(s, mat, (0, h / 2, 0), size, .03)
+        for o in (-.28, .28): s.box('rubber', (o * w, h / 2, 0), (.035, h + .008, d + .008))
+        path(s, 'rubber', [(-.08, h, 0), (-.07, h + .05, 0), (.07, h + .05, 0), (.08, h, 0)], .011); [s.box('brass', (o * w, h * .8, d / 2 + .006), (.05, .04, .012)) for o in (-.28, .28)]
+        merge(g, s, xform(c, ry, rx))
+    case((0, 0, 0), (.62, .42, .2), 'red', .2); case((.15, .2, .42), (.7, .46, .22), 'olive', -.4, 1.5); case((-.62, 0, .15), (.45, .62, .24), 'navy', 1.2)
+    bag(g, (.75, .13, .1), .9, 8, (.6, .26, .34), 'tarp'); bag(g, (-.35, .06, .62), .2, 9, (.45, .1, .3), 'orange'); cbox(g, 'sand', (-.1, .1, .72), (.12, .16, .08), .03, ry=.6); ring(g, 'sand', (-.1, .22, .72), .0, .055, n=6, seg=5)
+    return [g.build('luggage', maxlen=0, ao_dist=.4, grime=.3)]
+
+
+def shroud():  # two of the dead, laid out under sheets
+    g = Geo()
+    for i, x in enumerate((-.45, .45)):
+        prof = [(-.95, .02, .16), (-.85, .2, .2), (-.6, .2, .24), (-.45, .24, .32), (0, .2, .3), (.4, .16, .27), (.75, .17, .24), (.9, .26, .18), (1.0, .02, .16)]; mat = 'paper' if i else 'tarp'
+        S = [[(x + w * 1.15 * c + .02 * math.sin(z * 9 + k), max(.006, h * s), z) for k, (c, s) in enumerate(((-1, 0), (-.8, .55), (-.4, .95), (0, 1.05), (.4, .95), (.8, .55), (1, 0)))] for z, h, w in prof]
+        for a, b in zip(S, S[1:]):
+            for k in range(6): poly(g, mat, [a[k], a[k + 1], b[k + 1]], (x, -.5, (a[0][2] + b[0][2]) / 2)); poly(g, mat, [a[k], b[k + 1], b[k]], (x, -.5, (a[0][2] + b[0][2]) / 2))
+        for z in (-.5, .25, .65): path(g, 'sand', [(x - .33, .02, z), (x - .2, .23, z), (x + .2, .23, z), (x + .33, .02, z)], .012)
+        g.box('paper', (x, .02, 1.1), (.07, .004, .12), ry=.4)
+    return [g.build('shroud', maxlen=0, sharp=60, ao_dist=.3, grime=.2)]
+
+
+def gascage():  # cylinders in a mesh cage, 1.35 x 1.3 x .7
+    g = Geo(); w, d, h = 1.3, .65, 1.3
+    for sx in (-1, 1):
+        for sz in (-1, 1): cbox(g, 'galv', (sx * w / 2, h / 2, sz * d / 2), (.04, h, .04), .006)
+    for y in (.06, h / 2, h - .02):
+        for s in (-1, 1): g.box('galv', (0, y, s * d / 2), (w, .03, .03)); g.box('galv', (s * w / 2, y, 0), (.03, .03, d))
+    for k in range(13): g.rod('galv', (-.6 + k * .1, .06, d / 2), (-.6 + k * .1, h, d / 2), .005, seg=4, caps=False)
+    for k, (x, z) in enumerate(((-.45, 0), (-.15, .12), (.15, -.08), (.45, .06))):
+        m = ('red', 'olive', 'orange', 'navy')[k]; g.lathe(m, (x, z), [(.11, .06), (.115, .1), (.115, .92), (.09, 1.02), (.035, 1.08)], 12, cap_bot=True); g.cyl('brass', (x, z), 1.08, 1.17, .025, seg=6); g.rod('steel', (x - .05, 1.15, z), (x + .05, 1.15, z), .02, seg=6)
+    g.box('paper', (0, .95, d / 2 + .02), (.3, .3, .008)); g.box('red', (0, .95, d / 2 + .026), (.2, .05, .006), rz=.78); g.box('grate', (0, .05, 0), (w, .02, d)); g.box('galv', (0, h, 0), (w + .06, .025, d + .06))
+    return [g.build('gascage', maxlen=0, ao_dist=.5, grime=.6)]
+
+
+def hydrant():
+    g = Geo(); g.lathe('red', (0, 0), [(.17, 0), (.17, .04), (.1, .06), (.1, .5), (.13, .52), (.13, .56), (.11, .64), (.05, .72), (.03, .78), (0, .78)], 14)
+    for s in (-1, 1): g.rod('red', (0, .42, 0), (s * .18, .42, 0), .055, seg=10); g.rod('galv', (s * .16, .42, 0), (s * .2, .42, 0), .065, seg=8)
+    for k in range(8): a = k * math.pi / 4; bolt(g, (.14 * math.cos(a), .04, .14 * math.sin(a)), 'y', .014)
+    for s in (-1, 1): g.cyl('yellow', (s * .42, .2), 0, .8, .055, seg=10); g.cyl('paper', (s * .42, .2), .55, .65, .057, seg=10, caps=False)
+    return [g.build('hydrant', maxlen=0, ao_dist=.4, grime=.5)]
+
+
+def signpost():  # yard rules board on a post, front +z
+    g = Geo(); g.cyl('galv', (0, 0), 0, 2.5, .035, seg=8); cbox(g, 'concrete', (0, .08, 0), (.4, .16, .4), .03)
+    cbox(g, 'yellow', (0, 2.1, .05), (.62, .72, .02), .008); g.box('rubber', (0, 2.33, .062), (.52, .14, .004)); g.box('paper', (0, 2.33, .065), (.4, .04, .004))
+    for k in range(3): g.rod(('navy', 'red', 'navy')[k], (-.19, 2.15 - k * .14, .058), (-.19, 2.15 - k * .14, .066), .05, seg=12); g.box('rubber', (.08, 2.165 - k * .14, .062), (.34, .022, .004)); g.box('rubber', (.04, 2.125 - k * .14, .062), (.26, .016, .004))
+    for y in (1.85, 2.35): g.box('galv', (0, y, .03), (.12, .04, .03))
+    return [g.build('signpost', maxlen=0, ao_dist=.3, grime=.4)]
+
+
+def lifering():  # quay rescue point, front +z
+    g = Geo(); g.cyl('galv', (0, 0), 0, 1.75, .035, seg=8); cbox(g, 'red', (0, 1.35, .05), (.8, .85, .05), .02); ring(g, 'orange', (0, 1.33, .13), .27, .055, n=20, seg=6, axis='z')
+    for k in range(4): a = k * math.pi / 2 + .78; cbox(g, 'paper', (.27 * math.cos(a), 1.33 + .27 * math.sin(a), .13), (.12, .12, .12), .02, rz=a)
+    g.box('paper', (0, 1.7, .08), (.6, .08, .006)); path(g, 'sand', [(.2, 1.1, .16), (.28, .8, .1), (.2, .45, .08), (.3, .2, .1)], .012); return [g.build('lifering', maxlen=0, ao_dist=.3, grime=.4)]
+
+
+def handtruck():  # sack truck with two boxes, leaning back
+    s = Geo(); g = Geo()
+    for o in (-.2, .2): path(s, 'red', [(o, .08, 0), (o, 1.15, 0), (o * .8, 1.3, -.08)], .016)
+    for y in (.3, .6, .9): s.box('red', (0, y, 0), (.4, .035, .012))
+    s.box('galv', (0, .06, .14), (.44, .012, .28)); [s.rod('rubber', (o - .03, .12, -.1), (o + .03, .12, -.1), .12, seg=12) for o in (-.25, .25)]; s.rod('steel', (-.25, .12, -.1), (.25, .12, -.1), .012, seg=6)
+    cbox(s, 'plank', (0, .25, .17), (.42, .36, .3), .01); cbox(s, 'plank', (.02, .56, .16), (.36, .25, .28), .01, ry=.12); s.box('paper', (0, .28, .325), (.14, .1, .004)); merge(g, s, xform((0, 0, 0), 0, -.12))
+    return [g.build('handtruck', maxlen=0, ao_dist=.4, grime=.4)]
+
+
 JOBS = {'fence_bay': fence_bay, 'fence_post': fence_post, 'gate6': lambda: gate(6, 'gate6'), 'gate36': lambda: gate(3.6, 'gate36'),
         'gate6_posts': lambda: gate_posts(6, 'gate6_posts'), 'gate36_posts': lambda: gate_posts(3.6, 'gate36_posts'), 'window': window, 'window_water': window_water,
         'board0': lambda: board(0), 'board1': lambda: board(1), 'board2': lambda: board(2), 'rack': rack, 'ammo': ammo, 'checkpoint': checkpoint, 'barricade': barricade,
         'gatehouse': gatehouse, 'jersey': jersey, 'breaker': breaker, 'panel': panel, 'coilpost': coilpost, 'reactor': reactor, 'lighttower': lighttower, 'pallets': pallets,
-        'reel': reel, 'dumpster': dumpster, 'lashbin': lashbin, 'tyres': tyres, 'cone': cone, 'tarp': tarp, 'drain': drain}
+        'reel': reel, 'dumpster': dumpster, 'lashbin': lashbin, 'tyres': tyres, 'cone': cone, 'tarp': tarp, 'drain': drain,
+        'stackfit': stackfit, 'cranefit': cranefit, 'litter0': lambda: litter(0), 'litter1': lambda: litter(1), 'litter2': lambda: litter(2), 'weeds': weeds, 'locks': locks, 'rope': rope,
+        'luggage': luggage, 'shroud': shroud, 'gascage': gascage, 'hydrant': hydrant, 'signpost': signpost, 'lifering': lifering, 'handtruck': handtruck}
 os.makedirs(OUT, exist_ok=True)
 for n in (NAMES or list(JOBS)):
     reset(); export(n, JOBS[n]())

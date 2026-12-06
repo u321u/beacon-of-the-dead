@@ -1,5 +1,20 @@
 # Changelog
 
+## Terminal third pass: hound fix, Siren fix, more detail (branch `terminal-remake`, 2026-12-06, not merged)
+- **Hounds:** sight passes chain-link, so they charged straight into fences. They now check for a walkable line
+  (`World.walkBlocked`), path to the ground on the player's side of a fence (`standGoal`), hop free when wedged, and reach
+  a player on a ledge. Bites and zombie swipes no longer start through fences. Shared code, so all 4 maps get it.
+- On The Terminal, tops above 1.4 m can't be climbed (`W.climbCap`): no perches out of reach.
+- `scripts/houndreach.mjs`: failed at 174 of 277 sampled spots before, 0 of 258 after.
+- **Salvage Crate** skips Siren Cans while the player holds any (0 in 5000 rolls; about 1 in 13 before).
+- Painted and galvanised steel walls used diamond tread plate; now plain sheet. Chain-link texture filtered better.
+- 15 new Blender models (stacker and crane fittings, litter, weeds, luggage, shrouded bodies, gas cages, hydrants, signs...).
+  Small clutter draws only within about 34 m and casts no shadows. Container names, codes and rust are painted in the
+  shader; ground decals are one draw.
+- Savings: unlit point lights skip the material maths (all maps), far cranes, masts and stackers merged, perk machines
+  cast shadows only within 30 m. Frame cost at 4 fixed views, 3 runs each, compressed: 26.7 -> 25.3 ms.
+  Round 1 -> 2 on all 4 maps, down/clip tests pass, all 50 interactables reachable.
+
 ## Terminal second pass in Blender + compressed-model fix (branch `terminal-remake`, 2026-12-06, not merged)
 - 30 models from `tools/blender/build_terminal_kit.py` (ours, existing CC0 textures) replace the code-built boxes on The
   Terminal: chain-link fence with barbed wire, sliding yard gates (they roll open instead of sinking), torn-steel zombie

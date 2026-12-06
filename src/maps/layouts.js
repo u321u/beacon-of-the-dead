@@ -48,7 +48,8 @@ export const HARBOR = {
   props: ['hb_container', 'hb_container_dent', 'hb_container20', 'hb_container_open', 'hb_container_lite', 'hb_container_far', 'hb_crane', 'hb_spreader', 'hb_stacker', // hero pieces
     'hb_gatehouse', 'hb_quay', 'hb_pier', 'hb_ship', 'hb_ship_far', 'hb_sts', 'hb_mast', 'hb_jersey', 'hb_drum', // (tools/blender/build_terminal.py)
     ...['fence_bay', 'fence_post', 'gate6', 'gate36', 'gate6_posts', 'gate36_posts', 'window', 'window_water', 'board0', 'board1', 'board2', 'rack', 'ammo', 'checkpoint', 'barricade', 'breaker', 'panel', 'coilpost',
-      'reactor', 'lighttower', 'pallets', 'reel', 'dumpster', 'lashbin', 'tyres', 'cone', 'tarp', 'drain'].map((n) => 'hb_' + n), // second pass (tools/blender/build_terminal_kit.py)
+      'reactor', 'lighttower', 'pallets', 'reel', 'dumpster', 'lashbin', 'tyres', 'cone', 'tarp', 'drain',
+      'stackfit', 'cranefit', 'litter0', 'litter1', 'litter2', 'weeds', 'locks', 'rope', 'luggage', 'shroud', 'gascage', 'hydrant', 'signpost', 'lifering', 'handtruck'].map((n) => 'hb_' + n), // second pass (tools/blender/build_terminal_kit.py)
     'wooden_crate_01', 'ocean_buoy', 'dock_crate', 'dock_bollard'], // + Forma dock props (tools/props/texture_props.py)
 };
 

@@ -15,6 +15,12 @@ import * as THREE from 'three';
   if (C.normal_fragment_maps.includes(from)) C.normal_fragment_maps = C.normal_fragment_maps.replace(from, 'vec3 mapW = tbn * mapN; normal = dot( mapW, mapW ) > 1e-10 ? normalize( mapW ) : normal;');
   else console.warn('matnorm: normal map NaN guard not applied (three changed the chunk)');
 }
+// Point lights that can't reach a pixel (out of range or switched off) skip the full material maths. Same picture, cheaper.
+{
+  const C = THREE.ShaderChunk, call = 'RE_Direct( directLight, geometryPosition', at = C.lights_fragment_begin.indexOf(call);
+  if (at > 0 && at < C.lights_fragment_begin.indexOf('NUM_SPOT_LIGHTS')) C.lights_fragment_begin = C.lights_fragment_begin.slice(0, at) + 'if ( directLight.visible ) ' + C.lights_fragment_begin.slice(at);
+  else console.warn('matnorm: light skip not applied (three changed the chunk)');
+}
 let N;
 function neutral() {
   if (N) return N;

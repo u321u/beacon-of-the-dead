@@ -8,7 +8,7 @@ import { buildMuseum } from './maps/museum.js';
 import { buildSaltmarrow } from './maps/saltmarrow.js';
 import { pbr, pbrGround, boxUVAll } from './maps/pbr.js';
 import { dressMap } from './maps/detail.js';
-import { terminalContainers, hangingContainer, hero as tHero, batchHero, drumMats, terminalQuay, terminalPier, terminalDockProps, terminalWater, terminalGround, terminalDressing, terminalShips } from './maps/terminal.js';
+import { terminalContainers, hangingContainer, hero as tHero, kitAdd, batchLater, batchHero, drumMats, terminalQuay, terminalPier, terminalDockProps, terminalWater, terminalGround, terminalDressing, terminalShips } from './maps/terminal.js';
 import { hasProp, placeProp } from './maps/props.js';
 
 // Per-map look: the Terminal is a rainy sunset; Ashfall Depot is a moonlit night with falling ash.
@@ -283,7 +283,7 @@ export class World {
     const haz = new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.6 });
     const spots = [[-40, 18, 0.1], [40, -14, Math.PI + 0.2], [5, 28, Math.PI / 2 + 0.2], [-30, 52, -Math.PI / 2]];
     for (const [x, z, ry] of spots) {
-      if (tHero(this, 'hb_stacker', x, 0, z, ry)) { const c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)); this.addCollider(x, 1.6, z, (1.8 * c + 3.8 * s) * 1.6, 3.2, (1.8 * s + 3.8 * c) * 1.6, 'metal'); continue; } // same collider as below
+      if (batchLater(this, 'hb_stacker', x, z, ry)) { kitAdd(this, 'hb_stackfit', x, 0, z, ry); const c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)); this.addCollider(x, 1.6, z, (1.8 * c + 3.8 * s) * 1.6, 3.2, (1.8 * s + 3.8 * c) * 1.6, 'metal'); continue; } // same collider as below
       const b = new Batch(); const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
       b.add(UNIT_BOX, yellow, mtx(0, 1.35, 0, 0, 0, 0, 3.2, 1.5, 7.4)); // chassis
       b.add(UNIT_BOX, haz, mtx(0, 0.75, 3.71, 0, 0, 0, 3.0, 0.3, 0.02));
@@ -335,7 +335,7 @@ export class World {
     // light masts
     for (const [x, z] of [[-26, -30], [26, -30], [-26, 30], [26, 30], [0, -52], [-40, 14], [40, 14]]) {
       this.addCollider(x, 8, z, 0.5, 16, 0.5, 'metal');
-      if (tHero(this, 'hb_mast', x, 0, z, x * 0.1)) continue;
+      if (batchLater(this, 'hb_mast', x, z, x * 0.1)) continue;
       b.add(UNIT_CYL, pole, mtx(x, 8, z, 0, 0, 0, 0.35, 16, 0.35));
       b.add(UNIT_BOX, pole, mtx(x, 16, z, 0, 0, 0, 2.6, 0.2, 0.4));
       for (const o of [-1, 0, 1]) b.add(UNIT_BOX, lamp, mtx(x + o * 0.8, 15.8, z, 0, 0, 0, 0.6, 0.12, 0.3));
