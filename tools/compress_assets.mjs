@@ -35,7 +35,8 @@ for (const f of process.argv.includes('--skip-glb') ? [] : walk(path.join(DIST, 
   const s0 = fs.statSync(f).size; before += s0;
   try {
     const doc = await io.read(f);
-    const T = [dedup(), prune(), textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /normalTexture/, nearLossless: true, effort: 80 })];
+    // the game picks materials by name and gives these meshes its own textures: keep same-looking materials apart, and keep UVs and empty anchor nodes
+    const T = [dedup({ keepUniqueNames: true }), prune({ keepAttributes: true, keepLeaves: true }), textureCompress({ encoder: sharp, targetFormat: 'webp', slots: /normalTexture/, nearLossless: true, effort: 80 })];
     if (process.argv.includes('--ktx2')) T.push(ktx2({ ...COLOR, slots: /baseColorTexture|emissiveTexture|diffuseTexture/ }), ktx2({ ...DATA, slots: /metallicRoughnessTexture|occlusionTexture|specular/ }));
     T.push(textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 92, effort: 80 }));   // everything not yet converted
     await doc.transform(...T);

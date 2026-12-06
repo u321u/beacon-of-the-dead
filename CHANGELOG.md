@@ -1,5 +1,18 @@
 # Changelog
 
+## Terminal second pass in Blender + compressed-model fix (branch `terminal-remake`, 2026-12-06, not merged)
+- 30 models from `tools/blender/build_terminal_kit.py` (ours, existing CC0 textures) replace the code-built boxes on The
+  Terminal: chain-link fence with barbed wire, sliding yard gates (they roll open instead of sinking), torn-steel zombie
+  windows with loose planks, weapon racks, ammo lockers, checkpoint, gatehouse, jersey barriers, pier barricade, main
+  breaker, trap panels, coil posts, reactor frame. New yard dressing with colliders: light towers, pallets, tarped cargo,
+  dumpsters, lashing bins, cable reels, tyres, cones, drains. Two point lights in the spawn lot.
+- Kit pieces merge to one mesh per material and map band (`kitAdd`/`kitFlush` in `src/maps/terminal.js`).
+- **Bug found:** `compress_assets.mjs` merged materials that differed only by name and dropped UVs, so 69 of the 109
+  models compared on the live site lost materials or UVs (flat containers, crane, museum, lighthouse...). Fixed with `keepUniqueNames`,
+  `keepAttributes`, `keepLeaves`; all 137 models now survive.
+- Terminal fps, 3 runs: live 60.7 (textures missing), same map with its textures 51.7 (uncompressed), this branch 51.0.
+  Round 1 -> 2 on all 4 maps; down/clip tests pass; all 50 interactables reachable.
+
 ## Upgrade 3 of 3: Effekseer particle effects (merged to master and live, 2026-12-06)
 - EffekseerForWebGL 1.80.8 (MIT) in `public/effekseer/`, loaded lazily at the first run (`src/effects.js`); if it fails
   to load, the game's own effects carry on alone. It shares three.js's WebGL context and draws into the composer's scene

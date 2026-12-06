@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Batch, mtx } from '../world.js';
+import { kitAdd, kitFlush } from './terminal.js';
 
 // ---------------------------------------------------------------------------
 // Environmental storytelling: one staged "what happened here?" scene per zone.
@@ -74,7 +75,12 @@ const G = { sack: new RoundedBoxGeometry(1, 1, 1, 3, 0.4), box: new THREE.BoxGeo
 const PIECES = {
   // a manned evacuation checkpoint, overrun: table knocked flat, papers everywhere, a dropped riot shield, brass on the ground
   checkpoint(S, t) {
-    const M = S.M; S.sandbags(7, 2.2, -0.9, 0.9);
+    const M = S.M, board = (o) => S.text(t, { color: '#141210', font: 'Chakra Petch', size: 0.15, wobble: 0.01, bg: '#d8c890', w: 768, h: 448 }, 0, 1.75, -2.6, 2.8, 1.6, o);
+    if (kitAdd(S.W, 'hb_checkpoint', S.x, 0, S.z, S.yaw)) { // modelled scene (build_terminal_kit.py)
+      for (let i = 0; i < 7; i += 2) { const a = -0.9 + 1.8 * i / 6; S.solid(Math.sin(a) * 2.2, Math.cos(a) * 2.2, 0.6, 0.7, 0.6); }
+      S.casings(36, 1.6, 0, -0.3).solid(0, -2.6, 3.1, 2.7, 0.2).solid(0.4, -0.6, 1.4, 0.75, 0.4); board(); return;
+    }
+    S.sandbags(7, 2.2, -0.9, 0.9);
     S.box(1.4, 0.04, 0.7, M.table, 0.4, 0.38, -0.6, 1.35, 0.2, 0).box(0.04, 0.7, 0.04, M.steel, -0.2, 0.36, -0.95).box(0.04, 0.7, 0.04, M.steel, 1.0, 0.18, -0.4, 1.4, 0, 0);
     for (let i = 0; i < 9; i++) S.box(0.21, 0.004, 0.29, M.paper, (Math.random() - 0.5) * 2.4, 0.004, (Math.random() - 0.5) * 2, 0, Math.random() * 6, 0);
     S.box(0.24, 0.015, 0.32, M.black, -0.5, 0.01, 0.3, 0, 0.6, 0).box(0.55, 0.9, 0.04, M.shield, 1.1, 0.03, 0.8, -Math.PI / 2, 0.4, 0);
@@ -226,6 +232,6 @@ export function stageStories(W, L, clear, avoid) {
     const [piece, text, extra] = S[zone]; PIECES[piece](new Scene(W, b, at.x, at.z, yaw), text, extra);
     avoid.push([at.x, at.z, 4.5]); placed++; (W.stories || (W.stories = [])).push({ zone, piece, x: at.x, z: at.z, yaw });
   }
-  b.build(W.root);
+  b.build(W.root); kitFlush(W);
   return placed;
 }

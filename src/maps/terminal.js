@@ -15,6 +15,7 @@ const BOLLARDS = [-58, -46, -22, -10, 14, 38, 50];
 const REACTOR_COLS = [[-2.7, -94.6], [-2.7, -89.4], [2.7, -94.6], [2.7, -89.4]], REACTOR_CABS = [[-4.3, -92.5], [4.3, -92.5]];
 export const GATEHOUSE = { x: -14, z: 41, ry: 0 };
 
+const P2 = Math.PI / 2;
 const NOISE = 'float tmH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n'
   + 'float tmN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(tmH(i), tmH(i + vec2(1, 0)), f.x), mix(tmH(i + vec2(0, 1)), tmH(i + vec2(1, 1)), f.x), f.y); }\n';
 const worldPos = (s, v) => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 ${v};`).replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${v} = (modelMatrix * vec4(transformed, 1.0)).xyz;`); };
@@ -41,6 +42,11 @@ function mats(W) {
     glass: new THREE.MeshStandardMaterial({ color: '#20343a', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }),
     lamp: W.lampMat, win: new THREE.MeshStandardMaterial({ color: '#3a2a18', emissive: '#ffc080', emissiveIntensity: 0.35 }),
   };
+  // flat-coloured kit materials (build_terminal_kit.py); kitParts folds these and the metals into one draw each
+  for (const [k, c, o] of [['sand', '#6a6248'], ['olive', '#4a5436'], ['navy', '#2c3c54'], ['paper', '#cfc6b2'], ['orange', '#c8501a'], ['tarp', '#2f5064'], ['brass', '#b08838']]) HM[k] = new THREE.MeshStandardMaterial({ ...vc, color: c, roughness: 0.7, ...o });
+  HM.galv = pbr('metal_plate', 1.5, { ...vc, color: '#9a9c9a', metalness: 0.6 }); HM.amber = new THREE.MeshStandardMaterial({ color: '#2a1804', emissive: '#ffb03a', emissiveIntensity: 1.2 });
+  HM.work = new THREE.MeshStandardMaterial({ color: '#3a3020', emissive: '#ffdcae', emissiveIntensity: 2.2 }); // battery and generator lamps: lit before the power is back
+  HM.kitMetal = pbr('metal_plate', 1.5, { ...vc, color: '#ffffff', metalness: 0.5, envMapIntensity: 0.5 }); HM.kitPlain = new THREE.MeshStandardMaterial({ ...vc, roughness: 0.75 });
   ['#a4482a', '#2f6f74', '#6d7275', '#2e4560', '#6e2a2a', '#b07a2e'].forEach((c, i) => { HM['c' + 'ABCDEF'[i]] = paint({ color: c }); });
   return HM;
 }
@@ -131,8 +137,59 @@ export function hangingContainer(W) {
   return g;
 }
 
+// ---- second-pass kit (tools/blender/build_terminal_kit.py): fences, gates, windows, racks, yard dressing ----
+// Colours go into the vertex colours, so every metal part shares one material and every flat-coloured part another.
+const K_METAL = new Set(['steel', 'galv', 'yellow', 'red', 'grate']), K_PLAIN = new Set(['sand', 'olive', 'navy', 'paper', 'orange', 'tarp', 'brass', 'rubber', 'void']), K_LIT = new Set(['hb_lighttower', 'hb_rack', 'hb_checkpoint', 'hb_gatehouse']), KIT = {};
+function kitParts(W, n) {
+  if (n in KIT) return KIT[n]; const P = parts(W, n); if (!P) return (KIT[n] = null);
+  return (KIT[n] = P.map(({ geo, mat, name }) => {
+    const g = geo.clone(), N = g.attributes.position.count, old = g.attributes.color, a = new Float32Array(N * 3), dark = name === 'plankDark';
+    const c = K_METAL.has(name) || K_PLAIN.has(name) ? mat.color : dark ? new THREE.Color(0.35, 0.33, 0.3) : new THREE.Color(1, 1, 1);
+    for (let i = 0; i < N; i++) { a[i * 3] = (old ? old.getX(i) : 1) * c.r; a[i * 3 + 1] = (old ? old.getY(i) : 1) * c.g; a[i * 3 + 2] = (old ? old.getZ(i) : 1) * c.b; }
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return { geo: g, mat: K_METAL.has(name) ? HM.kitMetal : K_PLAIN.has(name) ? HM.kitPlain : dark ? HM.plank : name === 'lamp' && K_LIT.has(n) ? HM.work : mat };
+  }));
+}
+export const kitAdd = (W, n, x, y, z, ry = 0, sx = 1) => { if (!kitParts(W, n)) return false; (W.kitQ || (W.kitQ = [])).push([n, mtx(x, y, z, 0, ry, 0, sx, 1, 1), z]); return true; };
+const flipped = (geo) => { const g = geo.clone(), a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } return g; }; // mirrored placement: keep faces outward
+// everything queued since the last flush becomes one mesh per material and map band (lot, yard, docks + pier)
+export function kitFlush(W, parent) {
+  const bands = new Map(); for (const [n, m, z] of W.kitQ || []) { const k = z > 33 ? 0 : z > -29 ? 1 : 2; const b = bands.get(k) || bands.set(k, new Batch()).get(k); for (const { geo, mat } of kitParts(W, n)) b.add(m.determinant() < 0 ? flipped(geo) : geo, mat, m); }
+  W.kitQ = []; for (const b of bands.values()) { const g = new THREE.Group(); g.userData.hero = 'kit'; b.build(g); (parent || group(W)).add(g); }
+}
+// a kit piece that moves (gate leaf): its own group, parts merged per material
+export function kitGroup(W, n) { const P = kitParts(W, n); if (!P) return null; const g = new THREE.Group(), b = new Batch(); g.userData.hero = n; for (const { geo, mat } of P) b.add(geo, mat, mtx(0, 0, 0)); b.build(g); return g; }
+export function kitBoard(W, k) { const P = kitParts(W, 'hb_board' + k); if (!P) return null; const m = new THREE.Mesh(P.find((p) => p.mat === HM.plank).geo, HM.plank); m.castShadow = m.receiveShadow = true; return m; }
+
+// yard dressing: [model, x, z, ry], collider footprints below (w, h, d). Anything that would overlap something solid is skipped.
+const YARD = {
+  lighttower: [[15.4, 56.6, -1.0], [-7.6, 36.4, 2.2], [10.8, 31.8, -0.6], [-17.2, 0, 0.3], [17.2, 9, 2.9], [7.4, -32.6, -1.2]],
+  pallets: [[2.6, 57.7, 0], [-45, 57.6, 0.1], [12.6, 7.4, P2], [-59.7, -12, P2], [59.7, 3, P2], [-8, -55.8, 0.1]],
+  tarp: [[-4.2, 57.6, 0], [42, 57.6, 0.04], [-27.2, 32.4, 0], [27.2, 32.4, 0], [-54, -32.1, 0]],
+  dumpster: [[-14.6, 57.9, 0], [50, 57.9, 0], [-59.9, 28, P2], [59.9, 16, -P2], [-59.9, -40, P2]],
+  lashbin: [[28, 58, 0], [-59.9, -25, P2], [59.9, -26, P2], [8.5, -55.8, 0]],
+  reel: [[34, 57.7, 0.15], [-12.7, 9.4, P2], [-52, 32.6, 0.2], [52, 32.6, 0], [54, -31.9, 0]],
+  tyres: [[-26.6, 57.6, 0.3], [-12.9, -9.6, 1.2], [-15.6, -27.6, 0.5], [15.7, -27.4, 2], [59.5, -45, 1]],
+};
+const YARD_BOX = { lighttower: [2.0, 1.2, 1.1], pallets: [1.7, 1.0, 1.1], tarp: [2.4, 1.55, 1.5], dumpster: [2.2, 1.3, 1.3], lashbin: [1.8, 0.95, 0.9], reel: [1.4, 1.4, 0.9], tyres: [2.1, 0.9, 1.3] };
+const LOT_LIGHTS = [[14.4, 55.0], [-6.8, 37.6]];
+const CONES = [[-3.9, 36.6], [-9.6, 37.6], [1.4, 47.6], [-3.4, 47.2], [18.6, 47.4], [3.9, 32.4], [-4.2, 12.4], [2.2, 16.6], [-43.6, 35.4], [-36.2, 35.8], [43.4, -31.6], [-4.6, -22.4], [4.8, -53.6], [-12.6, 54.4]];
+const DRAINS = [[0, 44.2, 0], [-30, 46.6, 0], [30, 50.4, 0], [0, 24, 0], [0, -10.6, 0], [-28, 4, P2], [28, 4, P2], [-12, -47.6, 0], [12, -51, 0]];
+export function terminalYard(W) {
+  for (const n in YARD) for (const [x, z, ry] of YARD[n]) {
+    if (!hasProp('hb_' + n)) continue; const [w, h, d] = YARD_BOX[n], c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)), X = w * c + d * s, Z = w * s + d * c;
+    const hit = W.colliders.find((q) => q.minY < h && q.minX < x + X / 2 - 0.05 && q.maxX > x - X / 2 + 0.05 && q.minZ < z + Z / 2 - 0.05 && q.maxZ > z - Z / 2 + 0.05);
+    if (hit) { (W.yardSkipped || (W.yardSkipped = [])).push([n, x, z]); continue; }
+    kitAdd(W, 'hb_' + n, x, 0, z, ry); W.addCollider(x, h / 2, z, X, h, Z, n === 'pallets' || n === 'reel' ? 'wood' : 'metal');
+  }
+  // the two towers in the spawn lot really light it (more lights would cost every lit pixel on the map)
+  if (hasProp('hb_lighttower')) for (const [x, z] of LOT_LIGHTS) { const l = new THREE.PointLight('#ffdcae', 70, 26, 1.7); l.position.set(x, 5.2, z); W.scene.add(l); }
+  for (const [x, z] of CONES) kitAdd(W, 'hb_cone', x, 0, z, x); for (const [x, z, ry] of DRAINS) kitAdd(W, 'hb_drain', x, 0, z, ry);
+}
+
 // batch a hero's parts at many spots into merged meshes (jersey barriers, drums)
 export function batchHero(W, n, spots, matOverride) {
+  if (n === 'hb_jersey') return spots.every(([x, y, z, ry]) => kitAdd(W, n, x, y, z, ry));
   const P = parts(W, n); if (!P) return false; const b = new Batch();
   for (const [x, y, z, ry, k] of spots) for (const { geo, mat, name } of P) b.add(geo, (matOverride && matOverride(name, k)) || mat, mtx(x, y, z, 0, ry));
   b.build(group(W)); return true;
@@ -223,7 +280,8 @@ export function terminalDressing(W) {
   mats(W); const r = rng(5150), g = group(W);
   // gatehouse at the lot entrance (collider: booth + barrier post)
   const GH = GATEHOUSE;
-  if (hero(W, 'hb_gatehouse', GH.x, 0, GH.z, GH.ry)) { W.addCollider(GH.x, 1.45, GH.z, 3.5, 2.9, 2.7, 'metal'); W.addCollider(GH.x + 3.4, 0.6, GH.z - 1.2, 0.5, 1.2, 0.5, 'metal'); }
+  if (kitAdd(W, 'hb_gatehouse', GH.x, 0, GH.z, GH.ry)) { W.addCollider(GH.x, 1.45, GH.z, 3.5, 2.9, 2.7, 'metal'); W.addCollider(GH.x + 3.4, 0.6, GH.z - 1.2, 0.5, 1.2, 0.5, 'metal'); }
+  terminalYard(W); kitFlush(W);
   // out-of-bounds stacks: plain textured boxes (12 tris each), instanced in cells; tall enough to show over the walls
   const geo = new THREE.BoxGeometry(12.19, 2.59, 2.44); geo.translate(0, 1.295, 0); boxUV(geo, 5);
   const pal = ['#a4482a', '#2f6f74', '#6d7275', '#2e4560', '#6e2a2a', '#3f5c3a', '#b8a47a', '#b07a2e', '#8a3a24', '#3b5f6a'].map((c) => new THREE.Color(c));

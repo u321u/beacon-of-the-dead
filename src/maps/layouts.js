@@ -19,7 +19,7 @@ export const HARBOR = {
     { id: 'gB', x: -40, z: 34, w: 6, axis: 'x', cost: 1000, a: 'gate', b: 'west' },
     { id: 'gD', x: -14, z: 16.8, w: 3.6, axis: 'z', cost: 1000, a: 'plaza', b: 'west' },
     { id: 'gE', x: 14, z: 2, w: 3.6, axis: 'z', cost: 1250, a: 'plaza', b: 'east' },
-    { id: 'gF', x: 0, z: -20, w: 6, axis: 'x', cost: 1250, a: 'plaza', b: 'docks' },
+    { id: 'gF', x: 0, z: -20, w: 6, axis: 'x', cost: 1250, a: 'plaza', b: 'docks', slide: -1 },
     { id: 'gG', x: -40, z: -30, w: 6, axis: 'x', cost: 1250, a: 'west', b: 'docks' },
     { id: 'gH', x: 40, z: -30, w: 6, axis: 'x', cost: 1250, a: 'east', b: 'docks' },
     { id: 'gI', x: 0, z: -58.6, w: 11.6, axis: 'x', cost: 1500, a: 'docks', b: 'pier', barricade: true },
@@ -47,6 +47,8 @@ export const HARBOR = {
   showcase: { spots: [[-3, 6, 0.1, 0], [-0.6, 3.5, -0.2, 1], [1.8, 7, 0.3, 2], [-5.5, 2, 0.4, 3]], cam: [3, 3.2, 20], look: [0, 1.6, 0] },
   props: ['hb_container', 'hb_container_dent', 'hb_container20', 'hb_container_open', 'hb_container_lite', 'hb_container_far', 'hb_crane', 'hb_spreader', 'hb_stacker', // hero pieces
     'hb_gatehouse', 'hb_quay', 'hb_pier', 'hb_ship', 'hb_ship_far', 'hb_sts', 'hb_mast', 'hb_jersey', 'hb_drum', // (tools/blender/build_terminal.py)
+    ...['fence_bay', 'fence_post', 'gate6', 'gate36', 'gate6_posts', 'gate36_posts', 'window', 'window_water', 'board0', 'board1', 'board2', 'rack', 'ammo', 'checkpoint', 'barricade', 'breaker', 'panel', 'coilpost',
+      'reactor', 'lighttower', 'pallets', 'reel', 'dumpster', 'lashbin', 'tyres', 'cone', 'tarp', 'drain'].map((n) => 'hb_' + n), // second pass (tools/blender/build_terminal_kit.py)
     'wooden_crate_01', 'ocean_buoy', 'dock_crate', 'dock_bollard'], // + Forma dock props (tools/props/texture_props.py)
 };
 

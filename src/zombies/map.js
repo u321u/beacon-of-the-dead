@@ -3,9 +3,10 @@ import { worldWeaponModel, WEAPONS, CRATE_POOL, weaponStats, CHARGES, rollCharge
 import { LAYOUT } from '../maps/layouts.js';
 import { saltmarrowExtras } from '../maps/saltmarrow.js';
 import { pbr, boxUV } from '../maps/pbr.js';
-import { propClone } from '../maps/props.js';
+import { hasProp, propClone } from '../maps/props.js';
 import { achieve } from '../steam.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { kitAdd, kitFlush, kitGroup, kitBoard } from '../maps/terminal.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // ---------------------------------------------------------------------------
@@ -86,7 +87,7 @@ export class ZombieMap {
     };
     this._fences(); this._barriers(); this._racks(); this._ammo(); this._crate(); this._kiosks(); this._press(); this._powerSwitch(); this._traps(); this._quest(); this._songItems();
     if (this.L.id === 'saltmarrow') this.extras = saltmarrowExtras(this); // the tide and the lighthouse lamp
-    this._bakeStatic();
+    kitFlush(this.W, this.root); this._bakeStatic();
     this.W.rebuildNav(); game.fields.clear();
   }
   // Merge every station's static parts into one mesh per material (was ~550 separate draws).
@@ -97,7 +98,7 @@ export class ZombieMap {
     for (const grp of [this.root, ...this.root.children.filter((c) => c.isGroup)]) {
       const inv = grp.matrixWorld.clone().invert(); const byMat = new Map();
       const visit = (o, top) => {
-        if (keep.has(o) || o.visible === false) return;
+        if (keep.has(o) || o.visible === false || o.userData.hero) return; // kit pieces are already merged and carry vertex colours
         if (o.isMesh && !o.isInstancedMesh && !o.material.transparent && !Array.isArray(o.material)) (byMat.get(o.material) || byMat.set(o.material, []).get(o.material)).push(o);
         if (!top) for (const c of o.children) visit(c, false);
       };
@@ -118,7 +119,9 @@ export class ZombieMap {
   _fences() {
     const M = this.M;
     const gates = this.L.gates, lines = this.L.lines;
-    const H = 3.3; const wall = this.L.fenceStyle === 'wall';
+    const H = 3.3; const wall = this.L.fenceStyle === 'wall', kit = hasProp('hb_fence_bay');
+    // the Terminal's modelled fence: finer mesh, blended so it thins to a haze with distance instead of shimmering
+    if (kit) { M.link = M.link.clone(); Object.assign(M.link, { transparent: true, depthWrite: false, alphaTest: 0.02 }); }
     // partition walls: Poly Haven CC0 sets, UVs projected in metres per wall (maps/pbr.js); a layout can pick its own
     if (wall) M.brick = pbr(this.L.wallTex || (this.L.wallStyle === 'plaster' ? 'painted_plaster_wall' : 'brick_wall_02'), 3, this.L.wallStyle === 'plaster' ? { color: '#e0d4bc' } : {});
     const WH = this.L.wallH || H + 0.6; // wall height (indoor maps run walls up to the ceiling)
@@ -136,16 +139,28 @@ export class ZombieMap {
           this.W.addCollider(px, WH / 2, pz, L.axis === 'x' ? len : 0.5, WH, L.axis === 'x' ? 0.5 : len, 'concrete');
           continue;
         }
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, H), M.link.clone()); panel.material.map = M.link.map.clone(); panel.material.map.needsUpdate = true; panel.material.map.repeat.set(len / 0.5, H / 0.5);
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, H), M.link.clone()); panel.material.map = M.link.map.clone(); panel.material.map.needsUpdate = true; const lk = kit ? 0.15 : 0.5; panel.material.map.repeat.set(len / lk, H / lk);
         panel.position.set(px, H / 2, pz); if (L.axis === 'z') panel.rotation.y = Math.PI / 2; this.root.add(panel);
+        if (kit) {
+          const n = Math.max(1, Math.round(len / 3)), st = len / n, ry = L.axis === 'x' ? 0 : -Math.PI / 2; // local +x runs from a to b
+          for (let i = 0; i < n; i++) { const t = a + (i + 0.5) * st; kitAdd(this.W, 'hb_fence_bay', L.axis === 'x' ? t : L.c, 0, L.axis === 'x' ? L.c : t, ry, st / 3); }
+          kitAdd(this.W, 'hb_fence_post', L.axis === 'x' ? b : L.c, 0, L.axis === 'x' ? L.c : b, ry);
+        } else {
         const rail = box(L.axis === 'x' ? len : 0.06, 0.06, L.axis === 'x' ? 0.06 : len, M.post); rail.position.set(px, H, pz); this.root.add(rail);
         for (let t = a; t <= b + 0.01; t += 3) { const p = box(0.09, H + 0.4, 0.09, M.post); p.position.set(L.axis === 'x' ? t : L.c, (H + 0.4) / 2, L.axis === 'x' ? L.c : t); this.root.add(p); }
+        }
         const c = this.W.addCollider(px, H / 2 + 0.1, pz, L.axis === 'x' ? len : 0.3, H + 0.2, L.axis === 'x' ? 0.3 : len, 'metal'); c.fence = true;
       }
     }
     for (const g of gates) {
       const grp = new THREE.Group(); grp.position.set(g.x, 0, g.z); if (g.axis === 'z') grp.rotation.y = Math.PI / 2; this.root.add(grp);
-      if (g.barricade) { // crates & sandbags across the pier head
+      const gk = kit && !g.barricade ? (g.w > 5 ? 'hb_gate6' : 'hb_gate36') : null, leaf = gk && kitGroup(this.W, gk), bk = kit && g.barricade && kitGroup(this.W, 'hb_barricade');
+      const slide = g.slide || 1;
+      if (leaf) { // sliding yard gate: leaf rolls along the fence on its track
+        leaf.scale.x = slide; leaf.position.z = 0.24; grp.add(leaf);
+        kitAdd(this.W, gk + '_posts', g.x, 0, g.z, (g.axis === 'z' ? Math.PI / 2 : 0), slide);
+      } else if (bk) grp.add(bk);
+      else if (g.barricade) { // crates & sandbags across the pier head
         for (let i = 0; i < 5; i++) { const c = box(2.1, 1.2 + (i % 2) * 0.6, 1.2, M.wood); c.position.set(-4.6 + i * 2.3, (1.2 + (i % 2) * 0.6) / 2, 0); c.rotation.y = (Math.random() - 0.5) * 0.2; grp.add(c); }
         const st = box(11, 0.25, 0.25, M.stripe); st.position.y = 2.2; grp.add(st);
       } else {
@@ -155,14 +170,16 @@ export class ZombieMap {
       }
       if (wall && WH > H + 0.1) { const lt = new THREE.Mesh(new THREE.BoxGeometry(g.w + 0.02, WH - H, 0.5), M.brick); boxUV(lt.geometry, 3); lt.position.set(0, H + (WH - H) / 2, 0); lt.castShadow = true; grp.add(lt); } // lintel above the doorway
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ map: label(g.cost.toLocaleString('en-US'), ZONE_NAMES[g.b].toUpperCase(), '#ffb04a'), toneMapped: false }));
-      sign.position.set(0, 1.7, 0.2); grp.add(sign); const sign2 = sign.clone(); sign2.rotation.y = Math.PI; sign2.position.z = -0.2; grp.add(sign2);
+      const sz = leaf ? [0.24 + 0.1, 0.24 - 0.1] : bk ? [0.98, -0.7] : [0.2, -0.2]; sign.userData.hero = leaf ? 'sign' : undefined;
+      sign.position.set(0, 1.7, sz[0]); grp.add(sign); const sign2 = sign.clone(); sign2.rotation.y = Math.PI; sign2.position.z = sz[1]; grp.add(sign2);
       const col = this.W.addCollider(g.x, 1.7, g.z, g.axis === 'x' ? g.w : 0.6, 3.4, g.axis === 'x' ? 0.6 : g.w, 'metal');
-      const gate = { ...g, grp, col, opened: false }; this.gates.push(gate);
+      const gate = { ...g, grp, col, opened: false, slide: leaf ? slide : 0 }; this.gates.push(gate);
       this.interact.push({ pos: new THREE.Vector3(g.x, 1, g.z), r: Math.max(2.6, g.w / 2 + 1), gate,
         prompt: () => (gate.opened ? null : `open the way to ${ZONE_NAMES[this.open.has(g.a) ? g.b : g.a]}`), cost: () => g.cost,
         use: () => this.openGate(gate) });
     }
   }
+  _slideGate(g) { const k = g.anim || 0, d = g.slide * g.w * k * k * (3 - 2 * k); if (g.axis === 'z') g.grp.position.z = g.z - d; else g.grp.position.x = g.x + d; }
   openGate(gate) {
     gate.opened = true; gate.col.off = true; this.open.add(gate.a); this.open.add(gate.b);
     if (this.gates.every((q) => q.opened)) achieve('ACH_ALL_GATES');
@@ -177,12 +194,13 @@ export class ZombieMap {
     for (const [x, z, nx, nz, zone, water] of defs) {
       const n = new THREE.Vector3(nx, 0, nz); const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = Math.atan2(nx, nz); this.root.add(grp);
       if (!water) { const hole = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.9), this.M.void); hole.position.set(0, 1.05, -0.03); grp.add(hole); }
-      for (const sx of [-0.8, 0.8]) { const p = box(0.12, 2.1, 0.12, this.M.woodDark); p.position.set(sx, water ? 0.55 : 1.05, 0.02); if (water) p.scale.y = 0.55; grp.add(p); }
-      if (!water) { const t = box(1.75, 0.14, 0.14, this.M.woodDark); t.position.set(0, 2.05, 0.02); grp.add(t); }
+      const wk = kitAdd(this.W, water ? 'hb_window_water' : 'hb_window', x, 0, z, grp.rotation.y);
+      if (!wk) for (const sx of [-0.8, 0.8]) { const p = box(0.12, 2.1, 0.12, this.M.woodDark); p.position.set(sx, water ? 0.55 : 1.05, 0.02); if (water) p.scale.y = 0.55; grp.add(p); }
+      if (!water && !wk) { const t = box(1.75, 0.14, 0.14, this.M.woodDark); t.position.set(0, 2.05, 0.02); grp.add(t); }
       const boards = [];
       for (let i = 0; i < 6; i++) {
-        const b = box(1.7, 0.16, 0.05, this.M.wood); const y = water ? 0.12 + i * 0.17 : 0.3 + i * 0.28; const rot = (Math.random() - 0.5) * 0.35;
-        b.position.set(0, y, 0.06); b.rotation.z = rot; grp.add(b); boards.push({ m: b, home: b.position.clone(), rot, on: true, t: 0 });
+        const b = (wk && kitBoard(this.W, i % 3)) || box(1.7, 0.16, 0.05, this.M.wood); const y = water ? 0.12 + i * 0.17 : 0.3 + i * 0.28; const rot = (Math.random() - 0.5) * 0.35;
+        b.position.set(0, y, wk ? (water ? 0.12 : 0.1) + (i % 2) * 0.012 : 0.06); b.rotation.z = rot; grp.add(b); boards.push({ m: b, home: b.position.clone(), rot, on: true, t: 0 });
       }
       const inside = water ? new THREE.Vector3(x - nx * 0.9, -1.7, z - nz * 0.9) : new THREE.Vector3(x - nx * 0.8, 0, z - nz * 0.8);
       const outside = new THREE.Vector3(x + nx * 1.0, 0, z + nz * 1.0);
@@ -204,8 +222,9 @@ export class ZombieMap {
     const defs = this.L.racks;
     for (const [id, x, z, ry] of defs) {
       const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; this.root.add(grp);
-      const board = box(1.9, 1.1, 0.06, this.M.woodDark); board.position.set(0, 1.5, 0); grp.add(board);
-      for (const sx of [-0.85, 0.85]) { const p = box(0.08, 2.2, 0.08, this.M.steel); p.position.set(sx, 1.1, -0.04); grp.add(p); }
+      const rk = kitAdd(this.W, 'hb_rack', x, 0, z, ry);
+      if (!rk) { const board = box(1.9, 1.1, 0.06, this.M.woodDark); board.position.set(0, 1.5, 0); grp.add(board); }
+      if (!rk) for (const sx of [-0.85, 0.85]) { const p = box(0.08, 2.2, 0.08, this.M.steel); p.position.set(sx, 1.1, -0.04); grp.add(p); }
       const w = worldWeaponModel(id); w.rotation.y = Math.PI / 2; w.position.set(0.15, 1.55, 0.1); grp.add(w);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.36), new THREE.MeshBasicMaterial({ map: label(WEAPONS[id].name, `${WEAPONS[id].cost} · AMMO ${Math.round(WEAPONS[id].cost / 2)}`, '#d8cfc4'), toneMapped: false })); sign.position.set(0, 0.85, 0.04); grp.add(sign);
       const pos = new THREE.Vector3(x, 1, z).add(new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(0.8));
@@ -221,12 +240,14 @@ export class ZombieMap {
       const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; this.root.add(grp);
       // supply locker: gunmetal shell on rubber feet, white lid panel, amber light seams, chrome latches and grab bars
       const F = fut(), amber = neon('#ffb03a', 1.2);
+      if (!kitAdd(this.W, 'hb_ammo', x, 0, z, ry)) {
       for (const sx of [-0.5, 0.5]) put(grp, box(0.16, 0.06, 0.56, F.rubber), sx, 0.03, 0);
       put(grp, rbox(1.2, 0.56, 0.6, 0.05, F.hull), 0, 0.34, 0);
       put(grp, rbox(1.16, 0.1, 0.58, 0.035, F.panel), 0, 0.66, 0);
       put(grp, box(1.17, 0.018, 0.59, amber), 0, 0.605, 0);
       for (const sx of [-0.52, 0.52]) { put(grp, box(0.025, 0.4, 0.02, amber), sx, 0.32, 0.302); put(grp, box(0.08, 0.06, 0.03, F.chrome), sx * 0.75, 0.6, 0.31); put(grp, cyl(0.016, 0.24, F.chrome, 10), sx * 1.18, 0.4, 0, 0, 0, Math.PI / 2); }
       for (let i = 0; i < 3; i++) put(grp, rbox(0.07, 0.14, 0.04, 0.012, i === 1 ? amber : F.chrome), -0.08 + i * 0.08, 0.74, 0); // three rounds in a clip on the lid
+      }
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.28), new THREE.MeshBasicMaterial({ map: label('AMMO', 'REFILLS EVERY GUN', '#ffb03a'), toneMapped: false })); sign.position.set(0, 0.34, 0.305); grp.add(sign);
       this.W.addCollider(x, 0.35, z, Math.abs(Math.sin(ry)) > 0.5 ? 0.6 : 1.2, 0.7, Math.abs(Math.sin(ry)) > 0.5 ? 1.2 : 0.6, 'metal');
       const guns = () => this.g.player.inv.filter((id) => !WEAPONS[id].wonder && this.g.player.needsAmmo(id));
@@ -515,7 +536,7 @@ export class ZombieMap {
   // ---------- power ----------
   _powerSwitch() {
     const [x, z, ry] = this.L.power; const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; this.root.add(grp);
-    const cab = box(1.4, 2.0, 0.5, new THREE.MeshStandardMaterial({ color: '#5a3a2a', metalness: 0.5, roughness: 0.6 })); cab.position.y = 1.2; grp.add(cab);
+    const cab = box(1.4, 2.0, 0.5, new THREE.MeshStandardMaterial({ color: '#5a3a2a', metalness: 0.5, roughness: 0.6 })); cab.position.y = 1.2; if (!kitAdd(this.W, 'hb_breaker', x, 0, z, ry)) grp.add(cab);
     this.lever = new THREE.Group(); this.lever.position.set(0, 1.3, 0.3); grp.add(this.lever); const h = box(0.08, 0.7, 0.08, this.M.steel); h.position.y = 0.35; this.lever.add(h); const k = box(0.2, 0.12, 0.12, this.M.stripe); k.position.y = 0.7; this.lever.add(k); this.lever.rotation.x = 0.8;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.4), new THREE.MeshBasicMaterial({ map: label('MAIN POWER', 'yard breaker', '#ffb04a'), toneMapped: false })); sign.position.set(0, 2.4, 0.26); grp.add(sign);
     this.interact.push({ pos: new THREE.Vector3(x + Math.sin(ry), 1, z + Math.cos(ry)), r: 2.0, prompt: () => (this.power ? null : 'restore main power'), cost: () => 0, use: () => this.turnOnPower() });
@@ -535,14 +556,14 @@ export class ZombieMap {
       const [cx, cz] = this.L.crane.panel;
       this.interact.push({ pos: new THREE.Vector3(cx, 1, cz), r: 2.0, needPower: true, prompt: () => (this.crane.state === 'idle' && this.crane.cd <= 0 ? 'swing the crane container' : null), cost: () => 1000,
         use: () => { this.crane.state = 'active'; this.crane.t = 0; this.g.audio.play('crane', { pos: new THREE.Vector3(0, 10, 2), vol: 1, ref: 20 }); } });
-      const panel = box(0.5, 0.8, 0.2, this.M.stripe); panel.position.set(cx + 0.5, 1.3, cz); this.root.add(panel);
+      if (!kitAdd(this.W, 'hb_panel', cx + 0.5, 0, cz, -Math.PI / 2)) { const panel = box(0.5, 0.8, 0.2, this.M.stripe); panel.position.set(cx + 0.5, 1.3, cz); this.root.add(panel); }
     }
     // electrified gate
     const EL = this.L.elec; this.elec = { state: 'idle', t: 0, cd: 0, x: EL.x, z: EL.z, half: EL.half };
-    for (const sx of [-EL.half, EL.half]) { const p = box(0.25, 2.6, 0.25, this.M.steel); p.position.set(EL.x + sx, 1.3, EL.z); this.root.add(p); const c = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), this.M.glowG); c.position.set(EL.x + sx, 2.7, EL.z); this.root.add(c); }
+    for (const sx of [-EL.half, EL.half]) { const p = box(0.25, 2.6, 0.25, this.M.steel); p.position.set(EL.x + sx, 1.3, EL.z); if (!kitAdd(this.W, 'hb_coilpost', EL.x + sx, 0, EL.z, 0)) this.root.add(p); const c = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), this.M.glowG); c.position.set(EL.x + sx, 2.7, EL.z); this.root.add(c); }
     const arcGeo = new THREE.BufferGeometry(); arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 2 * 24 * 3), 3));
     this.arcs = new THREE.LineSegments(arcGeo, new THREE.LineBasicMaterial({ color: '#9ff8ff', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending })); this.arcs.visible = false; this.arcs.frustumCulled = false; this.root.add(this.arcs);
-    const ep = box(0.5, 0.8, 0.2, this.M.stripe); ep.position.set(EL.panel[0], 1.3, EL.panel[1]); this.root.add(ep);
+    const ep = box(0.5, 0.8, 0.2, this.M.stripe); ep.position.set(EL.panel[0], 1.3, EL.panel[1]); if (!kitAdd(this.W, 'hb_panel', EL.panel[0], 0, EL.panel[1], 0)) this.root.add(ep);
     this.interact.push({ pos: new THREE.Vector3(EL.panel[0], 1, EL.panel[1] + 0.8), r: 2.0, needPower: true, prompt: () => (this.elec.state === 'idle' && this.elec.cd <= 0 ? EL.label : null), cost: () => 1000,
       use: () => { this.elec.state = 'active'; this.elec.t = 0; this.g.audio.play('elec', { pos: new THREE.Vector3(EL.x, 1, EL.z), vol: 1, ref: 12 }); } });
   }
@@ -597,9 +618,9 @@ export class ZombieMap {
         use: () => { b.active = true; b.lampM.emissiveIntensity = 0.4; this.g.audio.play('beacon', { pos: b.pos, vol: 1, ref: 15 }); this.g.hud.message('BEACON ACTIVE', 'Kill the Drowned near it to charge it', 2); this.g.mode.questUpdate(); } });
     }
     const { x, z } = this.L.reactor; const grp = new THREE.Group(); grp.position.set(x, 0, z); this.root.add(grp); this.reactorGrp = grp;
-    const base = box(3, 0.6, 3, this.M.steel); base.position.y = 0.3; grp.add(base);
+    const base = box(3, 0.6, 3, this.M.steel); base.position.y = 0.3; const rk = kitAdd(this.W, 'hb_reactor', x, 0, z, 0); if (!rk) grp.add(base);
     this.reactorCore = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.4, 20), new THREE.MeshStandardMaterial({ color: '#06201a', emissive: '#5affc0', emissiveIntensity: 0.15, transparent: true, opacity: 0.9 })); this.reactorCore.position.y = 1.8; grp.add(this.reactorCore);
-    for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.08, 8, 24), this.M.steel); r.rotation.x = Math.PI / 2; r.position.y = 1 + i * 0.8; grp.add(r); }
+    if (!rk) for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.08, 8, 24), this.M.steel); r.rotation.x = Math.PI / 2; r.position.y = 1 + i * 0.8; grp.add(r); }
     this.W.addCollider(x, 1.5, z, 3, 3, 3, 'metal');
     this.reactor = { armed: false, used: false };
     this.interact.push({ pos: new THREE.Vector3(x, 1, z + 2.2), r: 2.4, prompt: () => (this.reactor.armed && !this.reactor.used ? this.L.reactor.prompt : null), cost: () => 0, use: () => { this.reactor.used = true; this.g.mode.startBoss(); } });
@@ -671,7 +692,7 @@ export class ZombieMap {
       if (a.kind === 'spin') a.o.rotation[a.ax] += a.a * dt;
       else { a.t += dt; a.o.position[a.ax] = a.home[a.ax] + a.a * 0.5 * (1 - Math.cos(2 * Math.PI * a.f * a.t)); }
     }
-    for (const gt of this.gates) if (gt.opened && gt.anim !== undefined && gt.anim < 1) { gt.anim = Math.min(1, gt.anim + dt * 0.8); gt.grp.position.y = -gt.anim * 3.6; if (gt.anim >= 1) gt.grp.visible = false; }
+    for (const gt of this.gates) if (gt.opened && gt.anim !== undefined && gt.anim < 1) { gt.anim = Math.min(1, gt.anim + dt * 0.8); if (gt.slide) this._slideGate(gt); else { gt.grp.position.y = -gt.anim * 3.6; if (gt.anim >= 1) gt.grp.visible = false; } }
     for (const b of this.barriers) for (const bd of b.list) {
       if (bd.dir === -1 && bd.t < 1) { bd.t = Math.min(1, bd.t + dt * 3); bd.m.position.copy(bd.home).add(new THREE.Vector3(0, -bd.t * 0.3, -bd.t * 0.9)); bd.m.rotation.z = bd.rot + bd.t * 1.2; if (bd.t >= 1) bd.m.visible = false; }
       if (bd.dir === 1 && bd.t < 1) { bd.m.visible = true; bd.t = Math.min(1, bd.t + dt * 5); const k = 1 - bd.t; bd.m.position.copy(bd.home).add(new THREE.Vector3(0, k * 0.5, k * 1.4)); bd.m.rotation.z = bd.rot + k * 0.8; }
@@ -682,7 +703,7 @@ export class ZombieMap {
     this.open = new Set([this.L.startZone]); this.power = false; this.lever.rotation.x = 0.8; if (this.W.lampMat) this.W.lampMat.emissiveIntensity = 0.15;
     for (const k of this.kiosks) { k.glass.emissiveIntensity = 0; k.signM.emissiveIntensity = 0; k.bodyM.emissiveIntensity = 0; }
     this.pressLight.intensity = 0;
-    for (const gt of this.gates) { gt.opened = false; gt.col.off = false; gt.grp.visible = true; gt.grp.position.y = 0; gt.anim = undefined; }
+    for (const gt of this.gates) { gt.opened = false; gt.col.off = false; gt.grp.visible = true; gt.grp.position.set(gt.x, 0, gt.z); gt.anim = undefined; }
     for (const b of this.barriers) { b.occupant = null; for (const bd of b.list) { bd.on = true; bd.dir = 0; bd.t = 1; bd.m.visible = true; bd.m.position.copy(bd.home); bd.m.rotation.z = bd.rot; } }
     this._closeCrate(); this.crateAnchor.visible = false; this.crateGrp.position.y = 0; this._placeCrate(0); Object.assign(this.crate, { uses: 0, moveAt: 4 + Math.floor(Math.random() * 6) });
     if (this.press.model) this.pressGrp.remove(this.press.model); this.press = { state: 'idle', t: 0, weapon: null }; this.pressHead.position.y = 2.6; this.pressGlow.material.emissiveIntensity = 0;
