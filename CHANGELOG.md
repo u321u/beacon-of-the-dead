@@ -24,6 +24,14 @@ armor broken, the whole screen red, zombies (a hound, a striped prisoner, a dive
   vertex at least 0.15 m from the eye. On master `pad` threw on every hit and never died, and `clip` reached 6 mm.
   On the fix: all pass; closest zombie 0.18-0.25 m over five runs, hounds 0.77 m.
 - Full round 1 -> 2 on all 4 maps: no errors.
+- Shipping build: `vite build`, with the compressed models, `compressed.json` and the Basis decoder taken from the
+  2026-12-05 `build:ship` (no model changed; the compressor writes nothing else). On it: downtest all pass, a round on
+  all 4 maps with no errors, median fps 61 / 62 / 63 / 60 (Terminal, Depot, Museum, Saltmarrow).
+- **Deployed 2026-12-06** to beacon-of-the-dead.vercel.app (deployment dpl_43RcxAWbBwfbNpiHqj1kGNxVcmWF; the merge
+  above went out in the same deploy). Live page checked: serves the new bundle, downtest `pad`, `plain`, `clip` pass
+  against it, and a round on all 4 maps with no errors. Rollback: the previous live deployment is
+  dpl_CvfFEqc3rteBns3HPJXGeNS1eoq8 (`vercel rollback` to it or promote it in the dashboard); in git, tag
+  `pre-merge-2026-12-05`.
 
 ## Map edge check, Ashfall Depot (master, 2026-12-05)
 Manny: from a photo of round 1 ("Restore main power in Sawmill"), a long alley between a tall pinkish wall and a brick
@@ -57,6 +65,8 @@ them, and add a test that walks the edge.
   on this setup (the live build: Depot 28.0 s, Museum 27.8 s on the same setup); round 1 to 2 played on all 4 maps,
   no errors; median fps Terminal 21, Depot 24, Museum 16, Saltmarrow 27 against the live build's 22, 25, 15, 18 (the
   laptop was slow for both builds).
+- Deployed 2026-12-06 together with the 0-health fix (master e62e7b4): see the deploy note at the top.
+
 ## Loading screen: clear message when 3D is off, map count (branch `fix-loading`, not merged, 2026-12-05)
 - Without WebGL 2 (graphics acceleration off, a blocked driver) the renderer threw before the boot error handler, so
   the bar sat at 0% forever. `main.js` now checks for WebGL 2 first and also catches renderer and boot failures; the
