@@ -425,6 +425,7 @@ export class World {
   // ---------- navigation ----------
   rebuildNav() { this._nav(); }
   _nav() {
+    this.recastDirty = true;   // the Recast nav mesh (navmesh.js) rebuilds from the same colliders on next use
     const C = 1; const b = this.bounds; this.nav = { cell: C, ox: b.minX, oz: b.minZ, w: Math.ceil((b.maxX - b.minX) / C), h: Math.ceil((b.maxZ - b.minZ) / C) };
     const n = this.nav; n.block = new Uint8Array(n.w * n.h); const pad = 0.55;
     for (const c of this.colliders) {

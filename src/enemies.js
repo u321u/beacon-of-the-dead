@@ -96,7 +96,7 @@ export class Bot {
         B.charging -= dt; speed = 13; want.set(B.cx, 0, B.cz);
         if (T.isPlayer && dist < 2.2 && !B.chargeHit) { B.chargeHit = true; g.damage(T, 38, { source: this, kind: 'melee', dir: _v2.subVectors(T.pos, this.pos).normalize(), knock: 14 }); g.shake(0.8); }
       } else if (!hasLOS || dist > rmax) {
-        const f = g.fieldFor(T); W.flowDir(f, this.pos.x, this.pos.z, this.flowDir); want.copy(this.flowDir);
+        g.steer(this, T, this.flowDir); want.copy(this.flowDir);
         this.state = 'chase';
       } else {
         this.state = 'engage';

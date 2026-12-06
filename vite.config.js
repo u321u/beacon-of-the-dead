@@ -5,4 +5,6 @@ import { defineConfig } from 'vite';
 // at the root of app://game/ so they resolve unchanged.
 export default defineConfig({
   base: './',
+  // module workers (src/navworker.js, the Recast nav mesh build): the default iife format cannot code-split
+  worker: { format: 'es' },
 });

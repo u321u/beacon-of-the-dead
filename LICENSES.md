@@ -26,8 +26,8 @@ Per-file detail lives in `docs/credits/` (audio.md, environment.md, fonts.md, we
 | Title art, favicon, desktop icon (`loading-bg.svg`, `favicon.svg`, `desktop/icon.png`) | Ours | Ours | Yes |
 | Studio logo (`public/scout-goat-logo*.webp`) | Scout Goat (the owner's own brand) | Owner's own | Yes, if the owner holds the artwork rights (see open items) |
 | three.js r170 | npm | MIT (notice shipped in `public/THIRD_PARTY_LICENSES.txt`) | Yes |
-| postprocessing 6.39.6 (pmndrs; installed on `deps-test`, not bundled until the game imports it) | npm, github.com/pmndrs/postprocessing | Zlib (add its notice to `public/THIRD_PARTY_LICENSES.txt` when it ships) | Yes |
-| recast-navigation 0.44.0 + @recast-navigation/three (installed on `deps-test`, not bundled until used) | npm, github.com/isaac-mason/recast-navigation-js | MIT; the bundled Recast/Detour is zlib (notices to `THIRD_PARTY_LICENSES.txt` when it ships) | Yes |
+| postprocessing 6.39.6 (pmndrs; high-quality post chain, branch `upgrade`) | npm, github.com/pmndrs/postprocessing | Zlib (notice shipped in `public/THIRD_PARTY_LICENSES.txt`) | Yes |
+| recast-navigation 0.44.0 (enemy nav mesh, branch `upgrade`; @recast-navigation/three installed, unused) | npm, github.com/isaac-mason/recast-navigation-js | MIT; the bundled Recast/Detour is zlib (both notices shipped) | Yes |
 | Effekseer 1.80.8 editor and WebGL runtime | github.com/effekseer/Effekseer release 1808, outside the repo at `~/tools/effekseer/1.80.8` (sources and hashes in `SOURCE.txt` there) | MIT (editor also bundles Ms-PL/MIT libraries; tool only, effects made with it are ours). Its sample effects are CC0, credit asked | Yes (runtime: add its MIT notice when it ships) |
 | steamworks.js 0.4.0 (desktop only) | npm | MIT (notice shipped) + Valve Steamworks SDK agreement for the bundled Steam DLL | Yes, on Steam |
 | Electron 45 (desktop only) | npm | MIT; Chromium licenses shipped by electron-builder | Yes |

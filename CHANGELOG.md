@@ -1,5 +1,21 @@
 # Changelog
 
+## Upgrade 2 of 3: Recast nav mesh, built in a worker (branch `upgrade`, 2026-12-06, not merged)
+- Enemy pathing from `recast-test` (corner-to-corner Recast paths, the 1 m grid flow field as the fallback), with its
+  merge blocker fixed: the nav mesh is now built in a module worker (`src/navworker.js`) and imported on the main
+  thread (`src/navmesh.js`), so a rebuild (the first one, every gate opening) never stalls a frame; the previous mesh
+  steers until the new one lands. The Recast code is a lazy chunk loaded at the first run, off the title load.
+  `vite.config.js`: `worker.format: 'es'` (module workers can't use the default iife format).
+- Test (scratchpad `pathtest.mjs`, shipping-style build): opening every gate one by one, the worst frame in the half
+  second after each was 14 / 6.8 / 2.7 / 4.1 ms with Recast (Terminal, Depot, Museum, Saltmarrow) against the old
+  branch's 230-370 ms hitch; worker builds 0.2-0.7 s, main-thread import 1-12 ms. Twelve walking zombies spawned
+  25-50 m away chasing a still player for 75 s: arrived 11/12, 12/12, 12/12, 12/12 (grid: the same), median arrival
+  25 / 26 / 22 / 24 s against the grid's 27 / 26 / 27.5 / 30 s.
+- fps (same method as upgrade 1, 3 runs): 52.3 / 67.3 / 69.3 / 59.0, unchanged from upgrade 1 (53.7 / 67.0 / 69.3 / 60.0).
+  Round 1 -> 2 on all 4 maps: no errors.
+- Licence notices for postprocessing (zlib), recast-navigation-js (MIT) and Recast/Detour (zlib) added to
+  `public/THIRD_PARTY_LICENSES.txt`.
+
 ## Upgrade 1 of 3: pmndrs postprocessing (branch `upgrade` from `deps-test`, 2026-12-06, not merged)
 Manny: "Use those repos to upgrade the game" (one at a time, round test and fps after each, drop what costs too much).
 - High quality's post chain is now pmndrs `postprocessing`: world, then the gun over a cleared depth, one effect pass

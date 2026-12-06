@@ -590,8 +590,10 @@ export class Zombie {
       else if (dist < reach && P.alive && Math.abs(P.pos.y - this.pos.y) < 1.4) { speed *= 0.2; if (this.atkCD <= 0) this._swipe(this.crawler ? 2.4 : 1.6); }
       if (dist > stop) {
         const eye = this.crawler ? this.center(new THREE.Vector3()).setY(this.pos.y + 0.5) : this.headPos(new THREE.Vector3());
-        if (dist < 6 && W.lineOfSight(eye, lure ? T.pos.clone().setY(0.6) : P.center(new THREE.Vector3()))) want.copy(toP);
-        else { W.flowDir(g.fieldFor(T), this.pos.x, this.pos.z, this.flow); want.copy(this.flow); }
+        // line of sight ignores fences (bullets go through them): with a nav mesh, only charge straight when its route is straight too
+        g.steer(this, T, this.flow);
+        if (dist < 6 && !g.pathBends(this) && W.lineOfSight(eye, lure ? T.pos.clone().setY(0.6) : P.center(new THREE.Vector3()))) want.copy(toP);
+        else want.copy(this.flow);
       }
       for (const o of g.bots) { if (o === this || !o.alive) continue; const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z; const d2 = dx * dx + dz * dz; if (d2 < 0.75 && d2 > 1e-4) { const d = Math.sqrt(d2); want.x += dx / d * 0.7; want.z += dz / d * 0.7; } }
       if (want.lengthSq() > 1) want.normalize();

@@ -324,6 +324,8 @@ export class Game {
     this.timers = []; this.fields.clear(); if (this.fx) this.fx.clear();
   }
   startMode(kind) {
+    // Recast pathing (navmesh.js + its worker) loads on the first run, not on the title load; the grid steers until then
+    if (!this.navmod && !this._navLoading) this._navLoading = import('./navmesh.js').then((m) => m.initRecast().then(() => { this.navmod = m; }), (e) => console.warn('Recast module failed to load, enemies keep the grid pathing', e));
     this.audio.init(); this.loader.ensure('sfx'); prog.endRun(); this._cleanupRound(); this._clearShowcase(); // sounds normally finish synthesizing on the title screen
     this.augs = {}; this.hud.reset(); this.mode = new ZombiesMode(this); this.prog = prog; // debug handle: __game.prog
     const P = this.player; P.reset(true); P.pos.set(LAYOUT.start[0], 0, LAYOUT.start[1]); P.yaw = 0; P.pitch = 0; P.shadowBody.visible = true; this.hud.perks(P);
@@ -561,6 +563,38 @@ export class Game {
       b.sphereFrame = -1;
     }
   }
+  // Where an enemy should head to reach T: along a Recast path (corner to corner) when the nav mesh is ready,
+  // otherwise along the grid flow field. Paths are re-planned every ~0.6 s, when the target moves 1.5 m, or after a
+  // rebuild. Rebuilds run in a worker (navmesh.js): until the new mesh lands, the previous one keeps steering.
+  steer(a, T, out) {
+    const W = this.world, NM = this.navmod;
+    if (NM && W.recastDirty && NM.recastReady()) {
+      const req = NM.requestRecast(W, (R) => {
+        if (this.world !== W) return NM.disposeRecast(R);
+        NM.disposeRecast(W.recast); W.recast = R; W.recastV = (W.recastV || 0) + 1;
+        W.navInfo = { buildMs: R.buildMs, importMs: R.importMs, totalMs: R.totalMs, boxes: R.boxes, tris: R.tris, builds: W.recastV };
+      });
+      if (req) W.recastDirty = false;
+    }
+    const N = W.recast;
+    if (N) {
+      let p = a.navPath; const now = this.gameTime;
+      if (!p || now > p.t || p.v !== W.recastV || Math.hypot(T.pos.x - p.tx, T.pos.z - p.tz) > 1.5) {
+        const r = N.query.computePath({ x: a.pos.x, y: a.pos.y, z: a.pos.z }, { x: T.pos.x, y: Math.max(0, T.pos.y), z: T.pos.z }, { halfExtents: { x: 2, y: 1, z: 2 } });   // y 1 m: never snap onto a beam or container top overhead
+        // a path that stops short of the target (no route on the mesh) is no use: leave that one to the grid
+        const e = r.success && r.path.length > 1 ? r.path[r.path.length - 1] : null; const full = e && Math.hypot(e.x - T.pos.x, e.z - T.pos.z) < 2;
+        p = a.navPath = { t: now + 0.5 + Math.random() * 0.2, tx: T.pos.x, tz: T.pos.z, v: W.recastV, pts: full ? r.path : null, i: 1 };
+      }
+      if (p.pts) {
+        const q = p.pts; while (p.i < q.length - 1 && Math.hypot(q[p.i].x - a.pos.x, q[p.i].z - a.pos.z) < 0.7) p.i++;
+        out.set(q[p.i].x - a.pos.x, 0, q[p.i].z - a.pos.z); const l = out.length();
+        if (l > 0.05) return out.divideScalar(l);
+      }
+    }
+    return W.flowDir(this.fieldFor(T), a.pos.x, a.pos.z, out);
+  }
+  // true when the nav-mesh route to T still bends round something (a fence, a container corner): don't charge straight
+  pathBends(a) { const p = a.navPath; return !!(this.world.recast && p && p.pts && p.pts.length - p.i > 1); }
   _kill(bot, info) {
     const P = this.player; bot.die(info); const killer = info.source; const Z = this.mode.kind === 'zombies';
     if (this.net && this.net.isHost) this.net.killed(bot, info);
