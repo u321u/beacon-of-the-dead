@@ -561,7 +561,7 @@ export class Game {
       const nx = dx / d, nz = dz / d, ring = (P.radius || 0.38) + (b.radius || 0.4) + (b.crawler ? 0.7 : 0.25);
       let push = Math.max(0, ring - d);
       if (b.hitSpheres && d < ring + 0.9) {   // spheres are padded for the hands and the skin outside them
-        for (const sp of b.hitSpheres()) { const gap = Math.hypot(sp.c.x - ex, sp.c.y - ey, sp.c.z - ez) - sp.r - (sp.part === 'limb' ? 0.26 : b.kind === 'bloater' ? 0.24 : 0.1); if (gap < 0.32) push = Math.max(push, 0.32 - gap); }
+        for (const sp of b.hitSpheres()) { const gap = Math.hypot(sp.c.x - ex, sp.c.y - ey, sp.c.z - ez) - sp.r - (sp.part === 'limb' ? (b.kind === 'bloater' ? 0.5 : 0.26) : b.kind === 'bloater' ? 0.24 : 0.1); if (gap < 0.32) push = Math.max(push, 0.32 - gap); }
       }
       if (push <= 0) continue;
       b.pos.x += nx * push; b.pos.z += nz * push;
