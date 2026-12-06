@@ -206,8 +206,19 @@ export function lampGlow(W, lit) {
   const pb = new Batch(), pm = new THREE.MeshBasicMaterial({ ...o, opacity: 0.16, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), disc = new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2); for (const [x, z] of lit) pb.add(disc, pm, mtx(x, 0.05, z)); pb.build(W.root, { cast: false, receive: false });
 }
 export function kitFlush(W, parent) {
-  const bands = new Map(); for (const [n, m, z] of W.kitQ || []) { const k = (z > 33 ? 0 : z > -29 ? 1 : 2) + (/^hb_([dms]k_bay|sk_(tuft|walk)|mk_(rug|runner|medal|pendant|flag))/.test(n) ? 10 : 0); const b = bands.get(k) || bands.set(k, new Batch()).get(k); for (const { geo, mat } of kitParts(W, n)) b.add(m.determinant() < 0 ? flipped(geo) : geo, mat, m); }
-  W.kitQ = []; for (const [k, b] of bands) { const g = new THREE.Group(); g.userData.hero = 'kit'; b.build(g, { cast: k < 10 }); (parent || group(W)).add(g); }
+  // bands: three along z (nine areas on Saltmarrow, which is open enough for culling to pay). +10: casts no shadow, +20: also small, hidden past 45 m
+  const salt = W.mapId === 'saltmarrow', side = (v) => (v < -20 ? 0 : v > 20 ? 2 : 1), bands = new Map();
+  for (const [n, m, z] of W.kitQ || []) {
+    const area = salt ? (3 + side(z) * 3 + side(m.elements[12])) * 100 : z > 33 ? 0 : z > -29 ? 100 : 200;
+    const k = area + (/^hb_sk_(pots|fishbox|tins|gut|pool|chest|oil|lens|spikes|drift)/.test(n) ? 20 : /^hb_([dms]k_bay|sk_(tuft|walk|pier|rail|slip|lantern|outcrop)|mk_(rug|runner|medal|pendant|flag))/.test(n) ? 10 : 0), b = bands.get(k) || bands.set(k, new Batch()).get(k);
+    for (const { geo, mat } of kitParts(W, n)) b.add(m.determinant() < 0 ? flipped(geo) : geo, mat, m);
+  }
+  W.kitQ = []; const far = [];
+  for (const [k, b] of bands) {
+    const g = new THREE.Group(); g.userData.hero = 'kit'; b.build(g, { cast: k % 100 < 10 }); (parent || group(W)).add(g);
+    if (k % 100 === 20) far.push([g, new THREE.Box3().setFromObject(g)]);
+  }
+  if (far.length) { const base = W.tLod; W.tLod = (cam) => { if (base) base(cam); for (const [g, box] of far) g.visible = box.distanceToPoint(cam) < 45; }; }
 }
 // a kit piece that moves (gate leaf): its own group, parts merged per material
 export function kitGroup(W, n) { const P = kitParts(W, n); if (!P) return null; const g = new THREE.Group(), b = new Batch(); g.userData.hero = n; for (const { geo, mat } of P) b.add(geo, mat, mtx(0, 0, 0)); b.build(g); return g; }

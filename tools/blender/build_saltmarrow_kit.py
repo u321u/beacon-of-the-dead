@@ -18,8 +18,8 @@ def net(g, f, nu, nv, m='sand', w=.012):  # f(u, v) -> point, drawn as crossing 
     P = [[f(i / nu, j / nv) for j in range(nv + 1)] for i in range(nu + 1)]
     for i in range(nu + 1):
         for j in range(nv + 1):
-            if i < nu: g.beam(m, P[i][j], P[i + 1][j], w)
-            if j < nv: g.beam(m, P[i][j], P[i][j + 1], w)
+            if i < nu: g.rod(m, P[i][j], P[i + 1][j], w * .6, seg=3, caps=False)
+            if j < nv: g.rod(m, P[i][j], P[i][j + 1], w * .6, seg=3, caps=False)
 def buoy(g, x, y, z, q):  # ring lifebuoy facing +-z
     ring(g, 'orange', (x, y, z), q, q * .21, n=20, seg=7, axis='z')
     for a, b in [S(i + .5, 4) for i in range(4)]: g.rod('paper', (x + a * q * .76, y + b * q * .76, z), (x + a * q * 1.24, y + b * q * 1.24, z), q * .235, seg=8)
@@ -56,7 +56,7 @@ def bay(k):  # 3 m of wall dressing on both faces (z +-0.25), wall 3.9 high: rou
     while x < 1.4: w = min(r.uniform(.4, .75), 1.5 - x); stone(g, (x + w / 2, 3.98, 0), (w * 1.12, r.uniform(.26, .42), .86), r.randrange(999), 1, .16); x += w
     for s in (-1, 1):
         for i in range(6): stone(g, (-1.3 + i * .52, .08, s * .36), (r.uniform(.45, .7), r.uniform(.25, .6), .34), r.randrange(999), 1)
-        for i in range(9): stone(g, (r.uniform(-1.3, 1.3), r.uniform(.7, 3.5), s * .24), (r.uniform(.3, .6), r.uniform(.18, .34), .2), r.randrange(999), 1, .12)
+        for i in range(2): stone(g, (r.uniform(-1.3, 1.3), r.uniform(.7, 3.5), s * .24), (r.uniform(.3, .6), r.uniform(.18, .34), .2), r.randrange(999), 1, .12)
     for s in (-1, 1):
         if k == 1:  # net hung to dry, with floats
             g.rod('plankDark', (-1.3, 3.3, s * .42), (1.3, 3.22, s * .42), .035)
@@ -75,7 +75,7 @@ def bay(k):  # 3 m of wall dressing on both faces (z +-0.25), wall 3.9 high: rou
 
 def pier():  # rough stone pillar through the wall with a capstone
     g = Geo(); r = R(5); y = 0
-    while y < 3.9: h = r.uniform(.38, .6); stone(g, (r.uniform(-.04, .04), y + h / 2, 0), (.95 + r.uniform(-.08, .08), h * 1.3, 1.1 + r.uniform(-.08, .08)), r.randrange(999), 2, .14); y += h
+    while y < 3.9: h = r.uniform(.5, .75); stone(g, (r.uniform(-.04, .04), y + h / 2, 0), (.95 + r.uniform(-.08, .08), h * 1.3, 1.1 + r.uniform(-.08, .08)), r.randrange(999), 2, .14); y += h
     stone(g, (0, 4.22, 0), (1.15, .34, 1.25), 9, 2, .1); stone(g, (0, 4.46, 0), (.55, .36, .55), 4, 2, .1); return done(g, 'pier', maxlen=1.2)
 
 
@@ -142,7 +142,7 @@ def pot(g, c, ry=0):  # lobster pot, 0.8 x 0.5 x 0.45
         for i in range(6): g.beam('plankDark', T(x, A[i][1], A[i][0]), T(x, A[i + 1][1], A[i + 1][0]), .03)
     for z, y in A: g.beam('plank', T(-.42, y, z), T(.42, y, z), .035, .015)
     for i in range(4):
-        for j in range(6): g.beam('sand', T(-.38 + i * .19, A[j][1] - .01, A[j][0]), T(-.19 + i * .19, A[j + 1][1] - .01, A[j + 1][0]), .008)
+        for j in range(6): g.rod('sand', T(-.38 + i * .19, A[j][1] - .01, A[j][0]), T(-.19 + i * .19, A[j + 1][1] - .01, A[j + 1][0]), .006, seg=3, caps=False)
 
 
 def pots():  # stack of lobster pots with marker floats
@@ -351,7 +351,7 @@ def arch(k):  # natural rock arch you walk under: legs at x +-4, about 3.6 m cle
 
 def outcrop():  # low weathered rocks with weed, limpets and grass, 3 m across
     g = Geo(); r = R(58)
-    for i in range(9): stone(g, (r.gauss(0, .7), r.uniform(0, .25), r.gauss(0, .5)), (r.uniform(.7, 1.6), r.uniform(.5, 1.3), r.uniform(.7, 1.3)), r.randrange(999), 3 if i < 4 else 2, .34)
+    for i in range(9): stone(g, (r.gauss(0, .7), r.uniform(0, .25), r.gauss(0, .5)), (r.uniform(.7, 1.6), r.uniform(.5, 1.3), r.uniform(.7, 1.3)), r.randrange(999), 2, .34)
     for i in range(14): x, z, a = r.gauss(0, 1), r.gauss(0, .8), r.uniform(0, 6); g.beam('algae', (x, .03, z), (x + .4 * math.cos(a), .02, z + .4 * math.sin(a)), .07, .014)
     return done(g, 'outcrop', sharp=55, ao_dist=.8)
 
