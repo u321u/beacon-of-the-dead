@@ -1,5 +1,12 @@
 # Changelog
 
+## Guns remade in Blender, one by one (branch `guns-remake`, from `saltmarrow-remake`, not merged)
+Manny: "make sure every gun is remade in Blender". Check: the rocket launcher, .50, Tidecaller, Arc Caster, Hornet parts,
+Spudbuster, knife, grenade and fish already were (Siren Can: CC0 scan plus our parts). The other 8 were shaped by
+`tools/build_weapons.mjs` and only cleaned and baked in Blender. They move to `tools/blender/model_weapons.py`; sights,
+muzzle and grips stay where they were. Old files: `tools/blender/guns_backup_v2/`.
+- Sidearm: new model (11.8k triangles). Hornet: uses the new Sidearm, plus a threaded barrel up to its compensator.
+
 ## Saltmarrow Lighthouse second pass in Blender (branch `saltmarrow-remake`, from `museum-remake`, 2026-12-06, not merged)
 - 53 models from `tools/blender/build_saltmarrow_kit.py` (ours, existing textures): ship's-plank sliding gates, dressed stone
   walls and pillars, hull-roofed sheds and groynes where the Drowned come in, boats, nets, pots, anchor, whale ribs, cannery
