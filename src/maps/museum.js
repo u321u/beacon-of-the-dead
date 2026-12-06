@@ -33,7 +33,7 @@ function heroMats(W) {
     glass: new THREE.MeshStandardMaterial({ color: '#9ab8c8', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
     window: new THREE.MeshStandardMaterial({ color: '#0c1220', emissive: '#3a4a70', emissiveIntensity: 0.35, roughness: 0.1, transparent: true, opacity: 0.45, depthWrite: false }), // the street shows through
     velvet: new THREE.MeshStandardMaterial({ ...vc, color: '#5a1418', roughness: 0.9 }), paper: new THREE.MeshStandardMaterial({ ...vc, color: '#a89878', roughness: 0.9 }),
-    ceiling: new THREE.MeshStandardMaterial({ ...vc, color: '#6e665a', roughness: 0.9, side: THREE.DoubleSide }),
+    ceiling: new THREE.MeshStandardMaterial({ ...vc, color: '#8a8070', emissive: '#1c1712', roughness: 0.9, side: THREE.DoubleSide }),
     rust: pbr('rusty_metal_02', 2.5, { ...vc, metalness: 0.5 }), green: new THREE.MeshStandardMaterial({ ...vc, color: '#1e3a2c', metalness: 0.5, roughness: 0.5 }),
     book: new THREE.MeshStandardMaterial({ ...vc, color: '#6e5c48', roughness: 0.8 }),
     void: new THREE.MeshBasicMaterial({ color: '#050505' }), lamp: W.lampMat,
@@ -56,15 +56,26 @@ const SHOW = {
   bench: [[2.2, 0.55, 0.8], [-4, 37, 0], [-10, 25, P2], [-34, 16, 0], [-34, -16, 0], [36, 14, P2], [22, -24, 0], [8, 8, 0.8], [-8, -8, 0.8]],
   desk: [[1.9, 1.15, 1], [-7, -32.6, 0], [8.4, -32.6, 0.1]], ladder: [[0.6, 2.5, 0.7], [-6, -19.6, 0], [9, -23.6, 0], [-9.5, -27.6, 0]],
   dynamo: [[2.6, 1.6, 1.4], [40, 30, 0.3], [22, 12, P2], [36, -14, 0]], diver: [[1, 2.15, 0.9], [18, 18, P2], [46, 10.5, -P2], [24, 36, 2.6]], crates: [[2, 0.9, 0.95], [-44, 36.4, 0.1], [20, -37, 0], [28, 37.6, 0]],
+  // third pass: centrepieces for the open floors and furniture
+  raptor: [[3.1, 2.1, 1.3], [-27, 25, 0.5], [-36, -10, 2.8]], tusks: [[2.3, 2.3, 2.1], [-30, 33, 2.6], [-38, -32, 0.5]], jaw: [[2.1, 2.4, 1], [-22, 14, -P2], [-30, -22, 0]], slabf: [[2.1, 2.2, 0.9], [-42, 14, P2], [-21, -24, -P2], [-36, 37.6, Math.PI]], nest: [[2.5, 1, 1.7], [-34, 20.5, 0], [-24, -33, 0]],
+  engine: [[2.4, 2.9, 1.7], [30, 31, 0.2], [42, -4, -P2]], motor: [[3.1, 1.5, 1.6], [26, 18, 0.5], [40, 13, 2.2]], scope: [[1.3, 2.4, 1.6], [34, 24, 0.6], [24, -20, 2.4]], bench2: [[2.3, 1.8, 0.9], [34, 38.6, Math.PI], [26, -37.6, 0], [19, 4, P2]],
+  cards: [[1.6, 1.5, 0.7], [-14.9, -22, P2], [14.9, -22, -P2], [4.6, -38.6, 0], [-4.6, -38.6, 0]], trolley: [[1.1, 1.15, 0.5], [-4, -30.4, 0.5], [5.2, -28.8, -0.4]], books: [[1, 0.5, 0.7], [-12.6, -20, 0.4], [11, -26.6, 2], [3.4, -32, 1], [-9, -35.8, 2.6]],
+  clock: [[0.75, 2.5, 0.5], [14.8, 30.4, -P2], [-14.8, 18.6, P2], [3.6, -17, Math.PI]], palm: [[0.75, 1.2, 0.75], [-5.6, 38.4, 0], [5, 38.4, 1], [-14.6, 34.6, 0], [14.4, 18.4, 2], [-13.8, 13.8, 1], [13.8, -13.8, 2], [-13.8, -13.8, 0], [13.8, 10.4, 1]],
+  statue: [[0.95, 2.9, 0.95], [-12, 11.4, 2.3], [11.6, -11.6, -0.8], [-11.6, -11.6, 0.8], [6.6, 33.6, -2.6]],
 };
+// no collider: [model, y, x, z, ry]. Rugs and floor inlay lie flat; the rest hangs from the ceiling, clear of heads
+const SOFT = [['medal', 0.014, 0, 32.4, 0], ['medal', 0.014, 0, 10, 0], ['runner', 0.014, 0, 22, 0], ['runner', 0.014, -9, 0, 0], ['runner', 0.014, 9, 0, 0], ['rug', 0.014, -32, 13, P2], ['rug', 0.014, -24, 4, 0], ['rug', 0.014, -30, -27, P2], ['rug', 0.014, -7, -32.4, P2], ['rug', 0.014, 8.4, -32.4, P2], ['rug', 0.014, 0, -27, 0],
+  ['ptero', 5.35, -30, 24, 0.7], ['ptero', 5.35, -34, -20, 2.4], ['pendant', 6.95, -8, 34, 0], ['pendant', 6.95, 8, 34, 0], ['pendant', 6.95, -8, 21, 0], ['pendant', 6.95, 8, 21, 0], ['pendant', 6.95, -24, 34, 0], ['pendant', 6.95, -40, 10, 0], ['pendant', 6.95, -24, -10, 0], ['pendant', 6.95, -40, -34, 0], ['pendant', 6.95, 24, 30, 0], ['pendant', 6.95, 40, 24, 0], ['pendant', 6.95, 24, -18, 0], ['pendant', 6.95, 40, -12, 0], ['pendant', 6.95, -8, -24, 0], ['pendant', 6.95, 8, -24, 0],
+  ['flag', 6.95, -20, 22, P2], ['flag', 6.95, -20, -2, P2], ['flag', 6.95, -20, -22, P2], ['flag', 6.95, 20, 22, P2], ['flag', 6.95, 20, 8, P2], ['flag', 6.95, 20, -12, P2], ['flag', 6.95, -5, 29, 0], ['flag', 6.95, 5, 29, 0]];
 function exhibits(W) {
   if (!hasProp('hb_mk_bust')) return; W.climbCap = 1.4; // the stairs and gallery are floors, so they still work
   const keep = [...L.gates.map((g) => [g.x, g.z, 3.6]), ...L.crateSpots.map((q) => [q[0], q[1], 2]), ...[...L.racks, ...L.kiosks].map((q) => [q[1], q[2], 2]), ...L.ammo.map((q) => [q[0], q[1], 1.6]), ...L.barriers.map((q) => [q[0] + q[2], q[1] + q[3], 2.2]), [...L.press, 3], [...L.power.slice(0, 2), 2.2], [...L.elec.panel, 1.6], ...L.beacons.map((q) => [q[0], q[1], 2]), ...L.song.spots.map((q) => [...q, 1.4])];
   for (const n in SHOW) { const [[w, h, d], ...spots] = SHOW[n]; for (const [x, z, ry] of spots) {
     const c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)), X = w * c + d * s, Z = w * s + d * c;
     if (keep.some(([a, b, r]) => Math.hypot(Math.max(0, Math.abs(a - x) - X / 2), Math.max(0, Math.abs(b - z) - Z / 2)) < r * 0.75) || W.colliders.some((q) => q.minY < h && q.maxY > 0.2 && q.minX < x + X / 2 && q.maxX > x - X / 2 && q.minZ < z + Z / 2 && q.maxZ > z - Z / 2)) { (W.yardSkipped || (W.yardSkipped = [])).push([n, x, z]); continue; }
-    if (kitAdd(W, 'hb_mk_' + n, x, 0.012, z, ry)) W.addCollider(x, h / 2, z, X, h, Z, ['bust', 'urn'].includes(n) ? 'concrete' : ['armour', 'dynamo', 'diver', 'rope'].includes(n) ? 'metal' : 'wood');
+    if (kitAdd(W, 'hb_mk_' + n, x, 0.012, z, ry)) W.addCollider(x, h / 2, z, X, h, Z, ['bust', 'urn', 'statue', 'slabf'].includes(n) ? 'concrete' : ['armour', 'dynamo', 'diver', 'rope', 'engine', 'motor', 'scope'].includes(n) ? 'metal' : 'wood');
   } }
+  for (const [n, y, x, z, ry] of SOFT) kitAdd(W, 'hb_mk_' + n, x, y, z, ry);
   W.fine = { list: [], mix: [[0.4, 'mk_bits0'], [0.75, 'mk_bits1'], [1, 'mk_bits2']] };
 }
 
@@ -78,7 +89,7 @@ export function* buildMuseum(W) {
     marbleB: pbr('marble_01', 2, { color: '#4a4640', envMapIntensity: 0.8 }),
     marbleFloor: pbr('marble_tiles', 3, { envMapIntensity: 0.9 }),
     parquet: pbr('herringbone_parquet', 2.5),
-    plate: pbr('metal_plate', 2, { metalness: 0.5 }),
+    plate: pbr('metal_plate', 2, { metalness: 0.2, color: '#d8d0c4' }),
     wood: pbr('brown_planks_04', 2),
     woodDark: new THREE.MeshStandardMaterial({ color: '#2e2016', roughness: 0.8 }),
     brass: new THREE.MeshStandardMaterial({ color: '#9a7a3a', metalness: 0.85, roughness: 0.35 }),
@@ -88,7 +99,7 @@ export function* buildMuseum(W) {
     window: new THREE.MeshStandardMaterial({ color: '#0c1220', emissive: '#3a4a70', emissiveIntensity: 0.35, roughness: 0.1 }),
     velvet: new THREE.MeshStandardMaterial({ color: '#5a1418', roughness: 0.9 }),
     paper: new THREE.MeshStandardMaterial({ color: '#a89878', roughness: 0.9 }),
-    ceiling: new THREE.MeshStandardMaterial({ color: '#6e665a', roughness: 0.9, side: THREE.DoubleSide }),
+    ceiling: new THREE.MeshStandardMaterial({ color: '#8a8070', emissive: '#1c1712', roughness: 0.9, side: THREE.DoubleSide }),
     rust: pbr('rusty_metal_02', 2.5, { metalness: 0.5 }),
     green: new THREE.MeshStandardMaterial({ color: '#1e3a2c', metalness: 0.5, roughness: 0.5 }),
     leaf: new THREE.MeshStandardMaterial({ color: '#1a2418', roughness: 1 }),
@@ -100,6 +111,7 @@ export function* buildMuseum(W) {
   const deco = (x, y, z, w, h, d, mat, rx = 0, ry = 0, rz = 0) => { if (fb) b.add(UNIT_BOX, mat, mtx(x, y, z, rx, ry, rz, w, h, d)); };
   const cyl = (x, y, z, rad, h, mat, rx = 0, ry = 0, rz = 0) => { if (fb) b.add(UNIT_CYL, mat, mtx(x, y, z, rx, ry, rz, rad * 2, h, rad * 2)); };
   const floorBox = (x0, x1, z0, z1, h, mat) => { const c = solid((x0 + x1) / 2, h / 2, (z0 + z1) / 2, x1 - x0, h, z1 - z0, mat); c.floor = true; return c; };
+  M.plate.color.setRGB(2.6, 2.4, 2.1); // the engine-hall plate is a near-black texture: lift it without another light
   const H = L.wallH, X = 48, Z = 40, T = 0.8;
 
   // ---------------- exterior shell with real window openings ----------------
@@ -278,7 +290,7 @@ export function* buildMuseum(W) {
   b.build(W.root); boxUVAll(W.root);
 
   // interior lights: a few warm practicals, the Meteorite's green glow in the vault
-  for (const [x, y, z, c, i, d] of [[0, 6, 28, '#ffc080', 16, 24], [-32, 6, 5, '#ffb070', 18, 28], [32, 6, 2, '#ffc890', 18, 30], [0, 5, -28, '#7aff9a', 12, 22], [0, 6.4, 0, '#c8d4ff', 10, 20], [39, 6.2, -31, '#ffb070', 14, 20]]) { const pl = new THREE.PointLight(c, i, d, 1.8); pl.position.set(x, y, z); W.scene.add(pl); }
+  for (const [x, y, z, c, i, d] of [[0, 6, 28, '#ffc080', 16, 24], [-32, 6, 5, '#ffb070', 18, 28], [32, 6, 2, '#ffc890', 34, 42], [0, 5, -28, '#7aff9a', 12, 22], [0, 6.4, 0, '#c8d4ff', 10, 20], [36, 6.2, -24, '#ffb070', 20, 28]]) { const pl = new THREE.PointLight(c, i, d, 1.8); pl.position.set(x, y, z); W.scene.add(pl); }
   // a few swaying chandeliers (purely visual)
   for (const [x, z] of [[0, 28], [-32, 5], [32, 2]]) { const ch = new THREE.Group(); ch.position.set(x, H - 0.2, z); const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2), M.iron); rod.position.y = -0.6; ch.add(rod); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.04, 6, 24), M.brass); ring.rotation.x = P2; ring.position.y = -1.2; ch.add(ring); for (let k = 0; k < 8; k++) { const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), W.lampMat); const a = k / 8 * Math.PI * 2; bulb.position.set(Math.cos(a) * 0.7, -1.1, Math.sin(a) * 0.7); ch.add(bulb); } W.root.add(ch); (W.swing || (W.swing = [])).push(ch); }
   yield 'Lighting';

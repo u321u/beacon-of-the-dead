@@ -220,10 +220,227 @@ def bits(k):
     return done(g, 'bits%d' % k, ground=False, ao_dist=.15, grime=0)
 
 
+# ---- third pass: centrepieces for the open floors, things hung from the ceiling, rugs and furniture ----
+def S(k, n): return math.sin(2 * math.pi * k / n), math.cos(2 * math.pi * k / n)
+def ball(g, m, c, r, seg=14): g.lathe(m, (c[0], c[2]), [(r * math.sin(math.pi * k / 8), c[1] - r * math.cos(math.pi * k / 8)) for k in range(9)], seg)
+def base(g, w, d, h=.34):  # low exhibit platform with a brass label
+    cbox(g, 'mahog', (0, h / 2, 0), (w, h, d), .03); g.box('brass', (0, h - .03, 0), (w + .012, .025, d + .012)); g.box('sand', (0, h + .004, 0), (w - .16, .012, d - .16)); cbox(g, 'brass', (0, h * .48, d / 2 + .006), (.46, .13, .014), .004)
+
+
+def raptor():  # running hunter skeleton, 3.2 m nose to tail along x, on a platform
+    g = Geo(); base(g, 3.0, 1.2); b = lambda p, q, r, r1=None: g.rod('bone', p, q, r, seg=8, r1=r1 if r1 else r * .8); B = lambda c, s, k=1: g.rock('bone', c, s, k, sub=2, rough=.06, flat=False)
+    sp = [(-1.7 + 2.7 * t, 1.42 + .12 * math.sin(t * 3) + max(0, t - .72) * 2.0, .05 * math.sin(t * 5)) for t in [i / 30 for i in range(31)]]
+    for i, p in enumerate(sp): q = .05 + .07 * math.sin(math.pi * min(1, i / 24)); B(p, (.085, q + .02, q + .02), i); (g.beam('bone', p, (p[0] - .03, p[1] + q + .05, p[2]), .02, .03) if i > 5 else None)
+    for i in range(14, 23):
+        x, y, z = sp[i]; d = .2 + .15 * math.sin((i - 13) / 10 * math.pi)
+        for s in (-1, 1): path(g, 'bone', [(x, y, z + s * .03), (x + .03, y - d * .3, z + s * d * .62), (x + .07, y - d * .9, z + s * d * .58), (x + .1, y - d * 1.45, z + s * d * .16)], .013, 5)
+    x, y, z = sp[-1]; B((x + .1, y + .05, z), (.26, .2, .17), 3); B((x + .33, y + .03, z), (.34, .12, .11), 4); g.beam('bone', (x + .04, y - .05, z), (x + .46, y - .13, z), .09, .035)
+    for s in (-1, 1): g.rod('void', (x + .13, y + .08, z + s * .07), (x + .13, y + .08, z + s * .092), .035, seg=10); [g.rod('paper', (x + .24 + i * .035, y - .015, z + s * .04), (x + .24 + i * .035, y - .065, z + s * .04), .009, seg=5, r1=.001) for i in range(7)]
+    for s, a in ((-1, .35), (1, -.3)):
+        h, k, n, t = (-.28, 1.36, s * .1), (-.28 + a * .8 + .2, 1.02, s * .17), (-.3 + a, .68, s * .17), (-.2 + a, .4, s * .17)
+        b(h, k, .05); b(k, n, .04); b(n, t, .03); B(k, (.1, .1, .09), 5); B(n, (.08, .08, .07), 6); B((-.28, 1.4, s * .08), (.36, .22, .05), 7)
+        for o in (-.06, 0, .06): b(t, (t[0] + .2, .37, t[2] + o * 1.5), .016, .006)
+        e, w = (.5, 1.22, s * .2), (.66, 1.1, s * .2); b((.42, 1.45, s * .12), e, .026); b(e, w, .02); [b(w, (w[0] + .12, w[1] - .07, w[2] + o), .009, .003) for o in (-.03, 0, .03)]
+    for x in (-.3, .62): g.rod('iron', (x, .34, 0), (x, 1.38, 0), .018)
+    return done(g, 'raptor', sharp=50, ao_dist=.3)
+
+
+def ptero():  # hanging flying reptile, 5 m span, origin at the body, cables up to y 1.6
+    g = Geo(); b = lambda p, q, r, r1=None: g.rod('bone', p, q, r, seg=7, r1=r1 if r1 else r * .75); B = lambda c, s, k=1: g.rock('bone', c, s, k, sub=2, rough=.05, flat=False)
+    for i in range(16): B((0, .02 * math.sin(i), -.6 + i * .085), (.09, .1, .075), i)
+    for i in range(7):
+        for s in (-1, 1): z = -.2 + i * .085; path(g, 'bone', [(0, 0, z), (s * .16, -.06, z), (s * .14, -.22, z + .04), (s * .02, -.28, z + .06)], .011, 5)
+    B((0, .08, .86), (.16, .2, .3), 2); b((0, .06, .9), (0, -.08, 1.75), .06, .008); b((0, 0, .9), (0, -.13, 1.6), .035, .006); b((0, .14, .8), (0, .42, .2), .05, .008); [g.rod('void', (s * .07, .1, .9), (s * .085, .1, .9), .035, seg=8) for s in (-1, 1)]
+    for s in (-1, 1):
+        p = [(s * .1, .02, .35), (s * .55, .16, .12), (s * 1.0, .3, .42), (s * 1.75, .26, .25), (s * 2.5, .04, -.3)]
+        for i in range(4): b(p[i], p[i + 1], .045 - i * .009); B(p[i + 1], (.08, .07, .07), i)
+        for o in (0, .07, .14): b(p[2], (s * (1.1 + o * .5), .28, .6 - o * .4), .01, .003)
+        m = [p[0], p[2], p[3], p[4], (s * 1.2, .06, -.42), (s * .35, -.02, -.66), (0, 0, -.6)]; i0 = g.verts(m, Matrix.Identity(4)); i1 = g.verts([(x, y - .012, z) for x, y, z in m], Matrix.Identity(4)); f = tuple(i0 + i for i in range(7))
+        for q in range(1, 6): t = (f[0], f[q], f[q + 1]); g.face(t, 'sand'); g.face(tuple(v + i1 - i0 for v in t[::-1]), 'sand')
+        b((s * .07, -.02, -.5), (s * .22, -.14, -.85), .025); b((s * .22, -.14, -.85), (s * .2, -.2, -1.2), .018, .006); g.rod('iron', (s * 1.0, .3, .4), (s * .7, 1.6, .2), .006, seg=4)
+    g.rod('iron', (0, 0, -.4), (0, 1.6, -.2), .006, seg=4); return done(g, 'ptero', ground=False, grime=.2, sharp=50, ao_dist=.2)
+
+
+def tusks():  # mammoth skull and tusks on a platform, 2 m wide, facing +z
+    g = Geo(); base(g, 2.2, 1.7); B = lambda c, s, k=1: g.rock('bone', c, s, k, sub=3, rough=.07, flat=False)
+    B((0, 1.55, -.35), (.95, .95, .8), 1); B((0, 2.0, -.38), (.6, .42, .6), 2); B((0, 1.15, -.1), (.5, .7, .5), 3); g.rod('iron', (0, .34, -.4), (0, 1.3, -.4), .05)
+    for s in (-1, 1):
+        B((s * .34, 1.35, .04), (.28, .46, .34), 4 + s); g.rod('void', (s * .3, 1.62, .0), (s * .37, 1.6, .075), .075, seg=14)
+        p = [(s * (.28 + .62 * math.sin(t * 2.3)), 1.1 - .62 * math.sin(t * 1.9) + .95 * t * t, .12 + 1.0 * math.sin(t * 1.75)) for t in [i / 14 for i in range(15)]]
+        for i in range(14): g.rod('paper' if i < 12 else 'bone', p[i], p[i + 1], .085 * (1 - i / 16), seg=12, r1=.085 * (1 - (i + 1) / 16) if i < 13 else .004)
+    g.rod('void', (0, 1.72, -.05), (0, 1.72, .045), .085, seg=14); return done(g, 'tusks', sharp=50, ao_dist=.4)
+
+
+def jaw():  # giant shark jaw on a stand, 1.9 m wide, facing +z: two gum arches with rows of teeth
+    g = Geo(); base(g, 2.0, .9); n = 18; [g.rod('iron', (s * .55, .34, -.12), (s * .72, 1.35, -.12), .025) for s in (-1, 1)]
+    for u, H in ((1, .62), (-1, .7)):
+        P = [(-.84 * math.cos(math.pi * k / n), 1.42 + u * (.06 + H * math.sin(math.pi * k / n)), -.1 + .42 * math.sin(math.pi * k / n)) for k in range(n + 1)]
+        for k in range(n): t = math.sin(math.pi * (k + .5) / n); g.rod('bone', P[k], P[k + 1], .075 + .055 * t, seg=10); g.rod('wine', (P[k][0] * .93, P[k][1] - u * .07, P[k][2] + .03), (P[k + 1][0] * .93, P[k + 1][1] - u * .07, P[k + 1][2] + .03), .05 + .03 * t, seg=7)
+        for k in range(1, n * 2):
+            a = math.pi * k / n / 2; t = math.sin(a); x, y, z = -.8 * math.cos(a), 1.42 + u * (.06 + H * t), -.1 + .42 * t
+            for o, q in ((.05, 1), (-.03, .7)): g.rod('paper', (x * .95, y - u * .08, z + o), (x * .84, y - u * (.14 + .17 * t * q), z + o * .6), .036, seg=4, r1=.002)
+    for s in (-1, 1): g.rock('bone', (s * .84, 1.42, -.12), (.22, .3, .22), 3, sub=2, rough=.08, flat=False)
+    return done(g, 'jaw', sharp=50, ao_dist=.2)
+
+
+def slabf():  # upright fossil slab: a big ammonite and small ones in split stone
+    g = Geo(); base(g, 2.0, .8); g.slab('marble', [(-.85, .34), (.8, .34), (.9, 1.2), (.62, 2.02), (-.1, 2.2), (-.7, 1.95), (-.95, 1.1)], -.12, .08)
+    def am(cx, cy, r, t): p = [(cx + r * math.exp(-a * .2) * math.cos(a), cy + r * math.exp(-a * .2) * math.sin(a), .1) for a in [i * .3 for i in range(t)]]; [g.rod('umber', p[i], p[i + 1], max(.012, r * .2 * math.exp(-i * .06)), seg=8) for i in range(t - 1)]
+    am(-.05, 1.28, .5, 46); am(.55, .72, .16, 24); am(-.62, .7, .13, 22); am(.5, 1.75, .12, 22)
+    for s in (-1, 1): g.beam('iron', (s * .5, .36, -.34), (s * .5, 1.6, -.12), .04)
+    return done(g, 'slabf', sharp=45, ao_dist=.2)
+
+
+def nest():  # dig-site diorama under rails: eggs, bones, brushes and grid strings
+    g = Geo(); cbox(g, 'mahog', (0, .28, 0), (2.4, .56, 1.6), .03); g.box('brass', (0, .55, 0), (2.412, .025, 1.612)); g.rock('sand', (0, .48, 0), (2.5, .42, 1.6), 3, sub=3, rough=.25, flat=False); r = R(8)
+    for k in range(9): x, z = S(k, 9); g.rock('bone', (-.45 + x * .3, .7, z * .27), (.17, .15, .25), k, sub=2, rough=.03, ry=k * .7, flat=False)
+    for i in range(12): x, z, a = r.uniform(.1, 1.0), r.uniform(-.55, .55), r.uniform(0, 6); g.rod('bone', (x, .69, z), (x + .25 * math.cos(a), .68, z + .25 * math.sin(a)), .022, seg=6)
+    for i in range(5): g.box('paper', (-1.0 + i * .5, .78, 0), (.006, .006, 1.5))
+    for i in range(3): g.box('paper', (0, .78, -.6 + i * .6), (2.3, .006, .006))
+    for s in (-1, 1):
+        for h in (-1, 1): g.rod('brass', (s * 1.15, .56, h * .75), (s * 1.15, .98, h * .75), .016)
+        g.rod('brass', (s * 1.15, .97, -.75), (s * 1.15, .97, .75), .014); g.rod('brass', (-1.15, .97, s * .75), (1.15, .97, s * .75), .014)
+    return done(g, 'nest', sharp=45, ao_dist=.2)
+
+
+def engine():  # vertical steam engine on a plate, 3 m tall
+    g = Geo(); cbox(g, 'mahog', (0, .12, 0), (2.4, .24, 1.6), .03); cbox(g, 'iron', (0, .31, 0), (2.1, .14, 1.3), .02)
+    for s in (-1, 1):
+        for h in (-1, 1): g.rod('green', (s * .42, .38, h * .42), (s * .3, 1.85, h * .3), .07, seg=12, r1=.05)
+    cbox(g, 'green', (0, 1.9, 0), (.95, .12, .95), .03); g.lathe('green', (0, 0), [(.36, 1.96), (.36, 2.02), (.31, 2.04), (.31, 2.66), (.36, 2.68), (.36, 2.76), (.12, 2.8), (.1, 2.94), (0, 2.96)], 22)
+    for y in (2.1, 2.34, 2.58): ring(g, 'brass', (0, y, 0), .315, .014, n=22, seg=4)
+    for k in range(10): x, z = S(k, 10); bolt(g, (x * .33, 2.775, z * .33), 'y', .02, 'brass')
+    g.rod('steel', (0, 1.85, 0), (0, 1.3, 0), .035, seg=12); g.beam('steel', (0, 1.3, 0), (.14, .72, 0), .07, .05); g.rod('steel', (0, .72, -.95), (0, .72, .95), .05, seg=12); ring(g, 'iron', (0, .72, .78), .6, .06, n=32, seg=8, axis='z')
+    for k in range(6): x, y = S(k, 6); g.beam('iron', (0, .72, .78), (x * .58, .72 + y * .58, .78), .05, .035)
+    path(g, 'brass', [(.31, 2.5, 0), (.75, 2.5, 0), (.75, .4, 0)], .045, 10); path(g, 'brass', [(-.31, 2.2, 0), (-.7, 2.2, 0), (-.7, .4, 0)], .035, 10); ring(g, 'red', (.75, 1.5, .12), .13, .014, n=18, seg=5, axis='z'); g.rod('brass', (.75, 1.5, 0), (.75, 1.5, .12), .02)
+    g.rod('brass', (-.7, 1.6, .03), (-.7, 1.6, .09), .11, seg=18); g.rod('paper', (-.7, 1.6, .09), (-.7, 1.6, .094), .095, seg=18); g.box('void', (-.68, 1.63, .097), (.01, .09, .003), rz=-.6); cbox(g, 'brass', (0, .12, .81), (.5, .12, .014), .004)
+    return done(g, 'engine', ao_dist=.35)
+
+
+def motor():  # early open motor carriage, 2.9 m along x
+    g = Geo(); W = [(-.95, .46, .46), (.95, .4, .4)]
+    for x, y, r in W:
+        g.rod('iron', (x, y, -.66), (x, y, .66), .03)
+        for s in (-1, 1):
+            ring(g, 'rubber', (x, y, s * .64), r, .035, n=28, seg=6, axis='z'); ring(g, 'wine', (x, y, s * .64), r - .05, .022, n=28, seg=5, axis='z'); g.rod('brass', (x, y, s * .57), (x, y, s * .72), .06, seg=12)
+            for k in range(12): a, b = S(k, 12); g.beam('wine', (x, y, s * .64), (x + a * (r - .05), y + b * (r - .05), s * .64), .022)
+            path(g, 'coal', [(x + (r + .1) * math.cos(t), y + (r + .1) * math.sin(t), s * .64) for t in (.3, .8, 1.3, 1.8, 2.3, 2.8)], .03, 5)
+    cbox(g, 'mahog', (0, .62, 0), (2.5, .1, .9), .02); cbox(g, 'wine', (-.65, .88, 0), (1.0, .42, .98), .05); cbox(g, 'wine', (.2, .72, 0), (.7, .1, .9), .02); cbox(g, 'wine', (.95, .92, 0), (.75, .5, .62), .06); cbox(g, 'brass', (1.34, .92, 0), (.05, .54, .6), .02); [g.box('void', (1.37, .72 + i * .05, 0), (.008, .025, .5)) for i in range(9)]
+    cbox(g, 'umber', (-.6, 1.14, 0), (.6, .14, .9), .05); cbox(g, 'umber', (-.95, 1.42, 0), (.14, .55, .92), .05, rz=.12); cbox(g, 'wine', (.5, .98, 0), (.05, .5, .86), .015); g.rod('brass', (.45, 1.0, .2), (.12, 1.36, .2), .016); ring(g, 'mahog', (.11, 1.37, .2), .17, .016, n=20, seg=5)
+    for s in (-1, 1): g.rod('brass', (1.25, 1.18, s * .4), (1.4, 1.18, s * .4), .1, seg=16); g.rod('paper', (1.4, 1.18, s * .4), (1.41, 1.18, s * .4), .085, seg=16); g.rod('brass', (1.3, .9, s * .34), (1.3, 1.1, s * .4), .014)
+    path(g, 'brass', [(.45, 1.2, -.48), (.7, 1.25, -.5), (.9, 1.2, -.5)], .02, 8); g.rod('brass', (.9, 1.2, -.5), (1.02, 1.18, -.5), .025, seg=12, r1=.08); ball(g, 'rubber', (.4, 1.2, -.48), .05, 10)
+    return done(g, 'motor', ao_dist=.35)
+
+
+def scope():  # brass telescope on an iron pier, aimed up along +z
+    g = Geo(); g.lathe('iron', (0, 0), [(.5, 0), (.5, .08), (.3, .16), (.16, .4), (.14, 1.2), (.22, 1.3), (.2, 1.4), (0, 1.4)], 18); d = Vector((0, .5, .87)); p = lambda t, o=0: tuple(Vector((0, 1.62 + o, 0)) + d * t)
+    g.rod('iron', (0, 1.4, 0), (0, 1.62, 0), .07); g.rod('brass', p(-.8), p(1.1), .13, seg=20); g.rod('brass', p(1.1), p(1.42), .16, seg=20); g.rod('void', p(1.421), p(1.425), .14, seg=20); g.rod('brass', p(-1.05), p(-.8), .07, seg=14); g.rod('coal', p(-1.15), p(-1.05), .045, seg=12); g.rod('brass', p(-.7, .2), p(.1, .2), .03, seg=10)
+    for t in (-.75, -.2, .4, 1.05): g.rod('mahog', p(t), p(t + .05), .145, seg=20)
+    ring(g, 'brass', (.2, 1.62, 0), .26, .014, n=26, seg=5, axis='x'); [g.beam('brass', (.2, 1.62, 0), (.2, 1.62 + .26 * S(k, 6)[0], .26 * S(k, 6)[1]), .014) for k in range(6)]; g.rod('brass', (0, 1.62, 0), (.22, 1.62, 0), .03)
+    return done(g, 'scope', ao_dist=.3)
+
+
+def bench2():  # restorer's workbench: vice, tools, gears, oil can
+    g = Geo(); cbox(g, 'plank', (0, .88, 0), (2.2, .09, .8), .015); r = R(12)
+    for s in (-1, 1):
+        for h in (-1, 1): cbox(g, 'plankDark', (s * .98, .42, h * .3), (.1, .84, .1), .01)
+    cbox(g, 'plankDark', (0, .22, 0), (2.0, .05, .66), .01); cbox(g, 'plankDark', (0, 1.4, -.37), (2.2, .95, .04), .01)
+    for i in range(9): x = -.95 + i * .23; h = r.uniform(.2, .42); g.beam('steel', (x, 1.7, -.33), (x, 1.7 - h, -.33), .03, .012); cbox(g, 'wine' if i % 2 else 'plank', (x, 1.7 - h - .05, -.33), (.045, .13, .035), .01)
+    cbox(g, 'iron', (.75, 1.0, .22), (.16, .16, .3), .02); cbox(g, 'iron', (.75, 1.07, .44), (.2, .12, .06), .012); g.rod('steel', (.75, 1.0, .4), (.75, 1.0, .56), .02); g.rod('steel', (.62, 1.0, .56), (.88, 1.0, .56), .01)
+    for i in range(5): x, z, q = -.8 + i * .24, r.uniform(-.1, .25), r.uniform(.05, .11); ring(g, 'brass', (x, .95, z), q, .02, n=14, seg=4); g.rod('brass', (x, .93, z), (x, .96, z), q * .35, seg=8)
+    g.lathe('red', (.35, -.1), [(.07, .925), (.07, 1.03), (.015, 1.1), (.008, 1.24)], 12); cbox(g, 'galv', (-.4, .36, 0), (.6, .24, .4), .01); return done(g, 'bench2', ao_dist=.3)
+
+
+def cards():  # library card catalogue, drawers on the front (+z), books on top
+    g = Geo(); cbox(g, 'mahog', (0, .78, 0), (1.5, 1.2, .55), .02); cbox(g, 'mahog', (0, .09, 0), (1.56, .18, .6), .02); cbox(g, 'mahog', (0, 1.4, 0), (1.6, .05, .64), .015); r = R(9)
+    for i in range(6):
+        for j in range(7): x, y = -.6 + i * .24, .28 + j * .165; o = .2 if (i, j) in ((1, 4), (4, 2)) else 0; cbox(g, 'mahog', (x, y, .28 + o / 2), (.22, .145, .02 + o), .006); g.box('paper', (x, y + .025, .292 + o), (.09, .04, .004)); cbox(g, 'brass', (x, y - .03, .297 + o), (.05, .02, .02), .005)
+    for i in range(7): cbox(g, ('wine', 'navy', 'umber', 'olive')[i % 4], (-.5 + (i // 3) * .45, 1.45 + (i % 3) * .055, 0), (.3, .05, .22), .006, ry=r.uniform(-.5, .5))
+    return done(g, 'cards', ao_dist=.2)
+
+
+def trolley():  # book trolley, two sloped shelves
+    g = Geo(); r = R(21)
+    for s in (-1, 1): cbox(g, 'mahog', (s * .5, .62, 0), (.04, .95, .46), .01); [g.rod('rubber', (s * .42, .06, h * .18 - .015), (s * .42, .06, h * .18 + .015), .06, seg=12) for h in (-1, 1)]
+    for y in (.3, .72):
+        cbox(g, 'mahog', (0, y, 0), (.98, .03, .44), .008); x = -.46
+        while x < .4: w, h = r.uniform(.03, .065), r.uniform(.2, .31); cbox(g, r.choice(('wine', 'navy', 'umber', 'olive', 'mahog', 'sand')), (x + w / 2, y + .015 + h / 2, 0), (w - .003, h, .2), .004); g.box('brass', (x + w / 2, y + h * .75, .101), (w * .7, .012, .003)); x += w
+    g.rod('brass', (-.5, 1.1, .2), (.5, 1.1, .2), .014); return done(g, 'trolley', ao_dist=.15)
+
+
+def books():  # toppled piles of books and loose pages
+    g = Geo(); r = R(31)
+    for x, z, n in ((-.4, 0, 8), (.12, .2, 5), (.4, -.2, 3)):
+        for i in range(n): cbox(g, r.choice(('wine', 'navy', 'umber', 'olive', 'mahog')), (x + r.uniform(-.03, .03), .03 + i * .058, z), (.31, .05, .23), .006, ry=r.uniform(-.5, .5)); g.box('paper', (x, .03 + i * .058, z), (.27, .036, .2))
+    for i in range(9): g.box('paper', (r.uniform(-.8, .8), .005 + i * .001, r.uniform(-.6, .6)), (.15, .002, .21), ry=r.uniform(0, 3))
+    return done(g, 'books', ao_dist=.15)
+
+
+def clock():  # long-case clock, 2.4 m, front +z
+    g = Geo(); cbox(g, 'mahog', (0, .25, 0), (.62, .5, .42), .025); cbox(g, 'mahog', (0, 1.05, 0), (.44, 1.15, .32), .015); cbox(g, 'mahog', (0, 1.92, 0), (.6, .62, .4), .02); cbox(g, 'mahog', (0, 2.26, 0), (.7, .08, .48), .02); g.box('void', (0, 1.08, .162), (.28, .9, .004))
+    g.rod('brass', (0, 1.45, .175), (0, .8, .175), .008); g.rod('brass', (.03, .78, .17), (.03, .78, .185), .08, seg=18); [g.rod('brass', (s * .07, 1.2 + s * .1, .18), (s * .07, .98 + s * .1, .18), .022, seg=10) for s in (-1, 1)]
+    ring(g, 'brass', (0, 1.93, .21), .21, .016, n=28, seg=5, axis='z'); g.rod('paper', (0, 1.93, .2), (0, 1.93, .208), .2, seg=28)
+    for k in range(12): a, b = S(k, 12); g.box('void', (a * .165, 1.93 + b * .165, .21), (.01, .035, .003), rz=-2 * math.pi * k / 12)
+    g.beam('void', (0, 1.93, .214), (.07, 2.02, .214), .014, .004); g.beam('void', (0, 1.93, .216), (-.05, 1.79, .216), .01, .004); [ball(g, 'brass', (x, 2.37, 0), .05, 10) for x in (-.28, 0, .28)]; return done(g, 'clock', ao_dist=.25)
+
+
+def palm():  # potted palm, 2.2 m
+    g = Geo(); r = R(6); g.lathe('brass', (0, 0), [(.2, 0), (.28, .1), (.32, .38), (.36, .46), (.3, .46), (.28, .4), (0, .4)], 18); g.rock('umber', (0, .4, 0), (.5, .1, .5), 1, sub=1)
+    for s in range(3): g.rod('umber', (s * .06 - .06, .4, .04 * s), (s * .12 - .12, .95 + s * .12, .08 * s - .08), .03, r1=.02)
+    for k in range(15):
+        a = k * 2.4; L = r.uniform(.6, .95); y0 = .95 + (k % 3) * .12; d = (math.cos(a), math.sin(a)); p = [(d[0] * L * t, y0 + 1.15 * t * (1.15 - t) * (1.5 - k % 4 * .2), d[1] * L * t) for t in (0, .25, .5, .75, 1)]
+        for i in range(4):
+            w0, w1 = (.02, .13, .15, .1, .005)[i:i + 2]; n = Vector((-d[1], 0, d[0])); A, B = Vector(p[i]), Vector(p[i + 1]); u = Vector((0, .03, 0)); Q = [A - n * w0 - u, A, A + n * w0 - u, B - n * w1 - u, B, B + n * w1 - u]; i0 = g.verts([tuple(v) for v in Q], Matrix.Identity(4)); g.verts([(v.x, v.y - .008, v.z) for v in Q], Matrix.Identity(4))
+            for f in ((0, 1, 4, 3), (1, 2, 5, 4)): f = tuple(i0 + v for v in f); g.face(f, 'olive'); g.face(tuple(v + 6 for v in f[::-1]), 'olive')
+    return done(g, 'palm', sharp=60, ao_dist=.25)
+
+
+def statue():  # draped marble figure holding a lantern, 2.9 m with its pedestal
+    g = Geo(); plinth(g, .85, .95); M = 'marble'; B = lambda c, s, k=1, q=3: g.rock(M, c, s, k, sub=q, rough=.05, flat=False); n = 40; rows = [(.95, .36), (1.25, .3), (1.6, .25), (1.9, .2), (2.05, .17), (2.3, .22), (2.42, .17), (2.48, .07)]; idx = []
+    for j, (y, q) in enumerate(rows): f = .16 * max(0, 1 - j / 4.5); idx.append(g.verts([((q * (1 + f * math.sin(k * math.pi * 2 * 9 / n + j * .35))) * S(k, n)[0] * 1.1, y, (q * (1 + f * math.sin(k * math.pi * 2 * 9 / n + j * .35))) * S(k, n)[1] * .85) for k in range(n)], Matrix.Identity(4)))
+    for a, b in zip(idx, idx[1:]): [g.face((a + k, a + (k + 1) % n, b + (k + 1) % n, b + k), M) for k in range(n)]
+    g.rod(M, (0, 2.44, 0), (0, 2.58, .01), .06, seg=12); B((0, 2.7, .01), (.18, .25, .21)); B((0, 2.73, -.05), (.24, .28, .2), 3); cbox(g, M, (0, 2.69, .115), (.025, .06, .03), .008)
+    path(g, M, [(.2, 2.36, 0), (.36, 2.2, .1), (.34, 2.3, .38)], .055, 10); path(g, M, [(-.2, 2.36, 0), (-.32, 2.08, .04), (-.14, 1.95, .22)], .055, 10); B((.34, 2.3, .4), (.09, .1, .1), 5, 2); g.rod('brass', (.34, 2.28, .42), (.34, 2.12, .42), .008); cbox(g, 'brass', (.34, 2.1, .42), (.16, .03, .16), .008); cbox(g, 'brass', (.34, 1.86, .42), (.16, .03, .16), .008); g.box('paper', (.34, 1.98, .42), (.1, .2, .1)); [g.rod('brass', (.34 + a * .065, 1.86, .42 + b * .065), (.34 + a * .065, 2.1, .42 + b * .065), .008) for a in (-1, 1) for b in (-1, 1)]
+    return done(g, 'statue', sharp=55, ao_dist=.3)
+
+
+def rug(w, d, n, m='wine', c='navy'):  # woven carpet, flat, bordered and fringed
+    g = Geo(); q = lambda k, x, z, W, D, o: g.box(k, (x, .006 + o * .002, z), (W, .004, D)); q(m, 0, 0, w, d, 0); q('sand', 0, 0, w - .24, d - .24, 1); q(c, 0, 0, w - .3, d - .3, 2); q('sand', 0, 0, w - .7, d - .7, 3); q(m, 0, 0, w - .76, d - .76, 4); L = max(1, round((d - 1.2) / 1.3))
+    for i in range(L):
+        z = (i - (L - 1) / 2) * (d - 1.2) / L
+        for k, (s, o) in enumerate(((.95, 5), (.8, 6), (.45, 7), (.2, 8))): g.box(('sand', c, 'sand', m)[k], (0, .006 + o * .002, z), (s * .75, .004, s * .75), ry=math.pi / 4)
+    for s in (-1, 1): [g.box('sand', (-w / 2 + .05 + i * .1, .005, s * (d / 2 + .05)), (.03, .004, .1)) for i in range(int(w / .1))]
+    for s in (-1, 1): [g.box('sand', (s * (w / 2 - .25), .0125, -d / 2 + .4 + i * .3), (.09, .004, .09), ry=math.pi / 4) for i in range(int((d - .6) / .3))]
+    return done(g, n, ground=False, grime=0, ao_dist=.05)
+
+
+def medal():  # inlaid floor compass, 5 m across
+    g = Geo(); n = 48; y = .006
+    def disc(m, a, b, o):
+        i0 = g.verts([(q * S(k, n)[0], y + o * .0015, q * S(k, n)[1]) for q in (a, b) for k in range(n)], Matrix.Identity(4)); [g.face((i0 + k, i0 + n + k, i0 + n + (k + 1) % n, i0 + (k + 1) % n), m) for k in range(n)]
+    disc('brass', 2.42, 2.5, 1); disc('coal', 2.1, 2.42, 0); disc('brass', 2.04, 2.1, 1); disc('marble', .02, 2.04, 0); disc('brass', 1.0, 1.04, 1)
+    for k in range(16):
+        L = (2.0, .95, 1.4, .95)[k % 4]; a = 2 * math.pi * k / 16; w = .22 if k % 4 == 0 else .15; p = lambda r, t: (r * math.sin(t), y + (.006 if k % 4 == 0 else .004 if k % 2 == 0 else .002), r * math.cos(t)); i0 = g.verts([p(0, 0), p(w * 1.6, a - .39), p(L, a), p(w * 1.6, a + .39)], Matrix.Identity(4)); g.face((i0, i0 + 1, i0 + 2), 'coal'); g.face((i0, i0 + 2, i0 + 3), 'brass' if k % 2 == 0 else 'umber')
+    return done(g, 'medal', ground=False, grime=0, ao_dist=.05)
+
+
+def pendant():  # hanging brass lamp with milk-glass globes, hook at y 0, 2 m drop
+    g = Geo(); g.lathe('brass', (0, 0), [(.2, 0), (.18, -.05), (.04, -.12)], 14); g.rod('brass', (0, -.1, 0), (0, -1.5, 0), .018); g.lathe('brass', (0, 0), [(0, -1.85), (.06, -1.78), (.13, -1.62), (.06, -1.5), (.02, -1.4)], 14)
+    for k in range(5): x, z = S(k, 5); path(g, 'brass', [(x * .08, -1.62, z * .08), (x * .35, -1.75, z * .35), (x * .58, -1.6, z * .58), (x * .58, -1.5, z * .58)], .016, 6); g.lathe('brass', (x * .58, z * .58), [(.04, -1.5), (.09, -1.47), (.07, -1.44)], 10); ball(g, 'paper', (x * .58, -1.33, z * .58), .13, 12)
+    return done(g, 'pendant', ground=False, grime=0, sharp=50, ao_dist=.1)
+
+
+def flag():  # tall exhibition banner on a ceiling rail, hook at y 0, both faces
+    g = Geo(); g.rod('brass', (-.75, -.3, 0), (.75, -.3, 0), .025); [g.rod('iron', (s * .6, 0, 0), (s * .6, -.3, 0), .006, seg=4) for s in (-1, 1)]; g.slab('wine', [(-.65, -.3), (-.65, -2.5), (0, -2.95), (.65, -2.5), (.65, -.3)], -.008, .008)
+    for s in (-1, 1): g.box('sand', (0, -.55, s * .011), (1.2, .04, .004)); g.box('sand', (0, -2.35, s * .011), (1.2, .04, .004)); ring(g, 'sand', (0, -1.4, s * .008), .36, .012, n=26, seg=4, axis='z'); g.box('sand', (0, -1.4, s * .011), (.34, .34, .004), rz=math.pi / 4); g.box('wine', (0, -1.4, s * .014), (.2, .2, .004), rz=math.pi / 4)
+    return done(g, 'flag', ground=False, grime=0, ao_dist=.1)
+
+
 JOBS = {'door5': lambda: door(5, 'door5'), 'door4': lambda: door(4, 'door4'), 'case5': lambda: case(5, 'case5'), 'case4': lambda: case(4, 'case4'), 'pilaster': pilaster, 'window': window, 'bust': bust, 'urn': urn, 'skull': skull, 'armour': armour, 'globe': globe, 'rope': rope,
         'cabinet': cabinet, 'bench': bench, 'desk': desk, 'ladder': ladder, 'sarc': sarc, 'dynamo': dynamo, 'diver': diver, 'crates': crates, 'stand': stand, 'flywheel': flywheel, 'orrery': orrery}
 for k in range(4): JOBS['bay%d' % k] = lambda k=k: bay(k)
 for k in range(3): JOBS['bits%d' % k] = lambda k=k: bits(k)
+JOBS.update({f.__name__: f for f in (raptor, ptero, tusks, jaw, slabf, nest, engine, motor, scope, bench2, cards, trolley, books, clock, palm, statue, medal, pendant, flag)}); JOBS.update({'rug': lambda: rug(3, 5.6, 'rug'), 'runner': lambda: rug(2.2, 9, 'runner', 'navy', 'wine')})
 os.makedirs(OUT, exist_ok=True)
 for n in (NAMES or list(JOBS)):
     reset(); export('mk_' + n, JOBS[n]())

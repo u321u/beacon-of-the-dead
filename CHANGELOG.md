@@ -1,5 +1,12 @@
 # Changelog
 
+## Blackwood Museum third pass: more detail (branch `museum-remake`, 2026-12-06, not merged)
+- 21 more models in `build_museum_kit.py` (ours): hunter skeleton, hanging flying reptiles, mammoth skull, shark jaw, ammonite
+  slab, dig-site nest, steam engine, motor carriage, telescope, workbench, card catalogue, book trolley, book piles, clock, palm,
+  statue, floor compass, rugs, hanging lamps and banners. Placed by `SHOW` (solid) and `SOFT` (no collider) in `src/maps/museum.js`.
+- Engine Hall floor and all ceilings lifted out of black with material colour and the existing lights; no lights added.
+- Hound reach 0 failures of 254; all 48 interactables reachable.
+
 ## Blackwood Museum second pass in Blender (branch `museum-remake`, from `depot-remake`, 2026-12-06, not merged)
 - 30 models from `tools/blender/build_museum_kit.py` (ours, existing CC0 textures): pocket doors that slide into the walls,
   doorcases, panelled walls with paintings and banners, pilasters, window casings, the Meteorite's stand, busts, urns, armour,
