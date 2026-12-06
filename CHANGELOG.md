@@ -1,5 +1,10 @@
 # Changelog
 
+## New first-person hands (branch hands-remake, 2026-12-07, Manny: "remake the hand holding the gun into Blender")
+- A real hand (CC0 MakeHuman body) in a worn fingerless leather glove with stitching, knuckle pad, strap and buckle; bare fingertips
+  and forearm; rolled canvas sleeve (`tools/blender/make_hands.py`). One baked texture set, bent onto each gun by make_arms.py's solver.
+- 5.2k triangles a hand (was 3k). Every gun, the knife, throw, slap and injector use them; their motion is unchanged.
+
 ## Zombies no longer glue onto you (branch zombie-glue, 2026-12-07, Manny: "zombies kind of glue onto you")
 - A zombie lunges into its swing, then plants its feet until the swing ends. Before, it glided along at full speed while swinging.
 - Walking into a zombie shoulders it aside. Before, the keep-off-the-camera push carried it along on your front.
