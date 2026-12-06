@@ -1,5 +1,18 @@
 # Changelog
 
+## Upgrade 1 of 3: pmndrs postprocessing (branch `upgrade` from `deps-test`, 2026-12-06, not merged)
+Manny: "Use those repos to upgrade the game" (one at a time, round test and fps after each, drop what costs too much).
+- High quality's post chain is now pmndrs `postprocessing`: world, then the gun over a cleared depth, one effect pass
+  for bloom (mipmap blur) and ACES tone mapping, one for SMAA anti-aliasing and the film grade (`GradeEffect`, the old
+  GRADE shader, graded in sRGB values as before). The three.js chain ran bloom, output and grade as separate passes
+  and had no anti-aliasing at all (the composer skips the canvas MSAA).
+- Look kept: bloom tuned (intensity 1.9, radius 0.88, threshold 0.85) until the same views matched the old build's
+  brightness (Terminal 68.9 -> 68.2, Museum 56.6 -> 54.9, Saltmarrow 65.7 -> 65.2 mean luma).
+- fps (shipping-style build, vsync and frame cap off, resolution pinned, 3 alternating runs each, median):
+  old chain 52.0 / 61.7 / 66.7 / 54.0, new without SMAA 54.7 / 71.0 / 71.0 / 57.0, new with SMAA 53.7 / 67.0 /
+  69.3 / 60.0 (Terminal, Depot, Museum, Saltmarrow). SMAA kept: faster than the old chain on every map.
+- Round 1 -> 2 on all 4 maps: no errors.
+
 ## Installs for the upgrade: postprocessing, recast-navigation, Effekseer (branch `deps-test`, 2026-12-06, not merged)
 Manny: "Yes, install all three" (official sources only, check licences, confirm build and load, nothing live).
 - npm on this branch: `postprocessing` 6.39.6 (pmndrs, Zlib; supports three 0.168-0.187, we use 0.170),

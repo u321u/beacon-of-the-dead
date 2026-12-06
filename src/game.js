@@ -1,28 +1,28 @@
 import * as THREE from 'three';
 import { AudioEngine } from './audio.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { EffectComposer, RenderPass, ClearPass, EffectPass, Effect, BloomEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, SMAAPreset } from 'postprocessing';
 // Cinematic grade after tone mapping (high quality only): a touch of contrast, cooler shadows / warmer highlights,
 // a soft vignette and fine animated film grain. Cheap: one full-screen pass.
-const GRADE = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
-    float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      float l = dot(c, vec3(0.299, 0.587, 0.114));
-      c = mix(vec3(l), c, 1.08);                                     // a little more saturation
-      c = (c - 0.5) * 1.06 + 0.5;                                    // and contrast
-      c += mix(vec3(-0.012, 0.0, 0.018), vec3(0.018, 0.008, -0.012), smoothstep(0.15, 0.75, l)); // split tone
-      vec2 d = vUv - 0.5; c *= 1.0 - smoothstep(0.42, 0.95, length(d * vec2(1.1, 1.0))) * 0.45; // vignette
-      c += (h(vUv * 913.0 + fract(time) * 37.0) - 0.5) * 0.035;      // film grain
-      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-    }`,
-};
+// The film look (saturation, contrast, split tone, vignette, grain), graded in display (sRGB) values as before the
+// pmndrs composer; the effect pass hands it linear colour after tone mapping, so it converts there and back.
+class GradeEffect extends Effect {
+  constructor() {
+    super('Grade', `uniform float time;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      vec3 toS(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+      vec3 toL(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+        vec3 c = toS(clamp(inputColor.rgb, 0.0, 1.0));
+        float l = dot(c, vec3(0.299, 0.587, 0.114));
+        c = mix(vec3(l), c, 1.08);                                     // a little more saturation
+        c = (c - 0.5) * 1.06 + 0.5;                                    // and contrast
+        c += mix(vec3(-0.012, 0.0, 0.018), vec3(0.018, 0.008, -0.012), smoothstep(0.15, 0.75, l)); // split tone
+        vec2 d = uv - 0.5; c *= 1.0 - smoothstep(0.42, 0.95, length(d * vec2(1.1, 1.0))) * 0.45; // vignette
+        c += (h(uv * 913.0 + fract(time) * 37.0) - 0.5) * 0.035;       // film grain
+        outputColor = vec4(toL(clamp(c, 0.0, 1.0)), inputColor.a);
+      }`, { uniforms: new Map([['time', new THREE.Uniform(0)]]) });
+  }
+}
 import { World, FOG_COLOR } from './world.js';
 import { FX } from './fx.js';
 import { Viewmodel, WEAPONS, CHARGES, grenadeMesh, rocketMesh, sirenMesh, potatoGeo, potatoMat, preloadWeapons } from './weapons.js';
@@ -130,7 +130,7 @@ export class Game {
   }
   resize() {
     const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false);
-    if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); } this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.vm.resize(w / h);
+    if (this.composer) this.composer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.vm.resize(w / h);
     if (this.fx) { const s = h * this.renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))); this.fx.add.mat.uniforms.scale.value = s; this.fx.smoke.mat.uniforms.scale.value = s; }
     const portrait = this.input.isTouch && h > w; $('rotate').classList.toggle('hidden', !portrait);
   }
@@ -917,19 +917,27 @@ export class Game {
     const ns = ms > 21 ? Math.max(0.55, s - 0.1) : ms < 13.5 ? Math.min(1, s + 0.05) : s;
     if (ns !== s) { this.prScale = ns; this.renderer.setPixelRatio(this.prMax * ns); this.resize(); }
   }
+  // High quality post (pmndrs postprocessing): world, then the gun over a cleared depth, then one pass for bloom and
+  // ACES tone mapping and one for SMAA anti-aliasing and the grade. The three.js chain it replaced ran bloom, output
+  // and grade as separate full-screen passes and had no anti-aliasing at all (the composer skips the canvas MSAA).
   _ensureComposer() {
     if (this.composer) return this.composer;
-    const c = this.composer = new EffectComposer(this.renderer); c.addPass(new RenderPass(this.scene, this.camera));
-    this.vmPass = new RenderPass(this.vm.scene, this.vm.camera); this.vmPass.clear = false; this.vmPass.clearDepth = true; c.addPass(this.vmPass);
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.45, 1.0)); c.addPass(new OutputPass());
-    c.addPass(this.gradePass = new ShaderPass(GRADE)); this.resize(); return c;
+    const c = this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType });
+    c.addPass(new RenderPass(this.scene, this.camera));
+    this.vmClear = new ClearPass(false, true, false); c.addPass(this.vmClear);
+    this.vmPass = new RenderPass(this.vm.scene, this.vm.camera); this.vmPass.clear = false; c.addPass(this.vmPass);
+    this.bloom = new BloomEffect({ mipmapBlur: true, intensity: 1.9, radius: 0.88, luminanceThreshold: 0.85, luminanceSmoothing: 0.05 });
+    c.addPass(new EffectPass(this.camera, this.bloom, new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC })));
+    this.grade = new GradeEffect();
+    c.addPass(new EffectPass(this.camera, new SMAAEffect({ preset: SMAAPreset.MEDIUM }), this.grade));
+    this.resize(); return c;
   }
   // Compile a scene's shaders in parallel (KHR_parallel_shader_compile) for the path frames really take: with the
   // composer (high quality) materials render into a linear target with tone mapping left to the OutputPass, which is a
   // different shader variant from drawing straight to the screen. Compiling for the wrong one wasted the warm-up.
   warmShaders(scene, camera) {
     const r = this.renderer, prev = r.getRenderTarget();
-    if (this.settings.quality === 'high') r.setRenderTarget(this._ensureComposer().readBuffer);
+    if (this.settings.quality === 'high') r.setRenderTarget(this._ensureComposer().inputBuffer);
     const par = r.extensions.has('KHR_parallel_shader_compile');   // without it compileAsync only warns and compiles inline anyway
     const p = par ? r.compileAsync(scene, camera) : (r.compile(scene, camera), Promise.resolve()); r.setRenderTarget(prev); return p;
   }
@@ -937,11 +945,11 @@ export class Game {
     if (this.debugRender) return this.debugRender();
     const r = this.renderer;
     const vm = (this.state === 'playing' || this.state === 'paused' || this.state === 'resuming' || this.state === 'augment') && this.player && this.player.alive;
-    // High quality: world + gun go through bloom so neon, plasma and muzzle flashes glow; tone mapping moves to the OutputPass
+    // High quality: world + gun go through bloom so neon, plasma and muzzle flashes glow; tone mapping moves into the composer
     if (this.settings.quality === 'high') {
       this._ensureComposer();
-      this.gradePass.uniforms.time.value = performance.now() * 0.001;
-      this.vmPass.enabled = vm; this.composer.render(); return;
+      this.grade.uniforms.get('time').value = performance.now() * 0.001;
+      this.vmPass.enabled = this.vmClear.enabled = vm; this.composer.render(); return;
     }
     r.clear(); r.render(this.scene, this.camera);
     if (vm) { r.clearDepth(); r.render(this.vm.scene, this.vm.camera); }
