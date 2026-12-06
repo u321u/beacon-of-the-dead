@@ -14,7 +14,7 @@ def S(k, n): return math.sin(2 * math.pi * k / n), math.cos(2 * math.pi * k / n)
 def ball(g, m, c, r, seg=10): g.lathe(m, (c[0], c[2]), [(r * math.sin(math.pi * k / 6), c[1] - r * math.cos(math.pi * k / 6)) for k in range(7)], seg)
 def coil(g, c, R0, n=4, r=.025): [ring(g, 'sand', (c[0], c[1] + r + i * r * 1.8, c[2]), R0 - (i % 2) * r, r, n=14, seg=5) for i in range(n)]
 def stone(g, c, s, k, q=2, f=.22): g.rock('stone', c, s, k, sub=q, rough=f, flat=False)
-def net(g, f, nu, nv, m='sand', w=.012):  # f(u, v) -> point, drawn as crossing cords
+def net(g, f, nu, nv, m='paper', w=.03):  # f(u, v) -> point, drawn as crossing cords
     P = [[f(i / nu, j / nv) for j in range(nv + 1)] for i in range(nu + 1)]
     for i in range(nu + 1):
         for j in range(nv + 1):
@@ -157,7 +157,7 @@ def netrack():  # drying rack, 4 m along x, nets and floats
     g = Geo()
     for x in (-1.9, 0, 1.9): g.rod('plankDark', (x, 0, 0), (x, 2.15, 0), .06, seg=7); g.beam('plankDark', (x, 0, -.55), (x, 1.2, 0), .06); g.beam('plankDark', (x, 0, .55), (x, 1.2, 0), .06)
     g.rod('plankDark', (-2.05, 2.15, 0), (2.05, 2.1, 0), .05, seg=7)
-    for s, m in ((-1, 'sand'), (1, 'olive')): net(g, lambda u, v: (s - .85 + 1.7 * u, 2.14 - v * (1.55 + .25 * math.sin(u * 9 + s)), .08 * s + .16 * v * math.sin(u * 13)), 9, 7, m)
+    for s, m in ((-1, 'paper'), (1, 'sand')): net(g, lambda u, v: (s - .85 + 1.7 * u, 2.14 - v * (1.55 + .25 * math.sin(u * 9 + s)), .08 * s + .16 * v * math.sin(u * 13)), 9, 7, m)
     for i in range(10): ball(g, ('orange', 'paper', 'sea')[i % 3], (-1.8 + i * .4, .5 + .12 * (i % 2), .12), .08, 8)
     return done(g, 'netrack', ao_dist=.25)
 
