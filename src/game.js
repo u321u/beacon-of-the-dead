@@ -90,7 +90,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'playing') this.pause(); this._bgTick(); });
     const unlockAudio = () => { this.audio.init(); if (this.state === 'title') this.audio.playMusic('ztitle'); };
     addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio); addEventListener('touchstart', unlockAudio);
-    $('clicktoplay').addEventListener('click', () => { this.audio.ui('ui_click'); this.input.lock(); });
+    $('clicktoplay').addEventListener('click', () => { this.audio.ui('ui_click'); if (this.input.byTouch) this._resumeNow(); else this.input.lock(); });
     // if pointer lock was refused (e.g. browser cooldown), a click on the canvas re-acquires it
     this.canvas.addEventListener('mousedown', () => { if ((this.state === 'playing' || this.state === 'resuming') && !this.input.locked) this.input.lock(); });
     this.clock = new THREE.Clock(); this._loop = this._loop.bind(this);
@@ -358,7 +358,7 @@ export class Game {
     this.audio.restoreWorld(); for (const [id, v] of LAYOUT.loops) this.audio.loop(id, v);
     this.mode.start();
     // a joiner's match starts from a network message, not a click: the browser may refuse the pointer lock, so ask for a click
-    if (this.net && !this.net.isHost && this.input.lastDevice === 'kbm') { this.state = 'resuming'; this.input.lock(); setTimeout(() => { if (this.state === 'resuming' && !this.input.locked) this._show('clicktoplay'); }, 600); }
+    if (this.net && !this.net.isHost && this.input.needsLock) { this.state = 'resuming'; this.input.lock(); setTimeout(() => { if (this.state === 'resuming' && !this.input.locked) this._show('clicktoplay'); }, 600); }
     else { this.state = 'playing'; this.input.lock(); }
   }
   addBot(b) { this.bots.push(b); this.entities.push(b); if (this.net && this.net.isHost) this.net.botAdded(b); }
@@ -386,7 +386,7 @@ export class Game {
     this.hud.scoreboard(false);
   }
   resume() {
-    if (this.input.lastDevice === 'pad' || this.input.isTouch && !matchMedia('(pointer: fine)').matches) return this._resumeNow();
+    if (!this.input.needsLock) return this._resumeNow();
     this.state = 'resuming'; this.input.lock();
     setTimeout(() => { if (this.state === 'resuming' && !this.input.locked) this._show('clicktoplay'); }, 600);
   }
@@ -411,7 +411,7 @@ export class Game {
     if (id === 'mag') for (const k of P.inv) P.ammo[k].mag = P.magSize(k);
     P.hp = Math.min(P.maxHp, P.hp + 30); this.hud.weapon(P);
     this._hideMenus(); this.state = 'playing';
-    if (this.input.lastDevice === 'kbm') { this.state = 'resuming'; this.input.lock(); setTimeout(() => { if (this.state === 'resuming' && !this.input.locked) this._show('clicktoplay'); }, 600); }
+    if (this.input.needsLock) { this.state = 'resuming'; this.input.lock(); setTimeout(() => { if (this.state === 'resuming' && !this.input.locked) this._show('clicktoplay'); }, 600); }
     this.mode.nextWave();
   }
 

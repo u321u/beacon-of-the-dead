@@ -44,6 +44,7 @@ export class Input {
     this.locked = false; this.wheel = 0; this.touch = { active: false, mx: 0, my: 0, lookDX: 0, lookDY: 0, btn: {} , stickId: null, lookId: null, lx: 0, ly: 0 };
     this.pad = { idx: -1, prev: [], connected: false }; this.lastDevice = 'kbm';
     this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    addEventListener('pointerdown', (e) => { this.lastPointer = e.pointerType; }, true);
     addEventListener('keydown', (e) => {
       if (e.code === 'Tab') e.preventDefault();
       if (!e.repeat) this.pressed.add(e.code); this.keys.add(e.code); this.lastDevice = 'kbm';
@@ -63,7 +64,10 @@ export class Input {
     this.padSprint = false;
     this._setupTouch();
   }
-  lock() { if (this.isTouch && !matchMedia('(pointer: fine)').matches) return; try { const p = this.canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => this.canvas.requestPointerLock()); } catch { this.canvas.requestPointerLock(); } }
+  // playing by touch: there is no mouse to capture, so nothing may wait for a pointer lock (some phones claim a fine pointer: the last real tap decides)
+  get byTouch() { return !this.canvas.requestPointerLock || (this.isTouch && (this.lastPointer ? this.lastPointer === 'touch' : !matchMedia('(pointer: fine)').matches)); }
+  get needsLock() { return this.lastDevice === 'kbm' && !this.byTouch; }
+  lock() { if (this.byTouch) return; try { const p = this.canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => this.canvas.requestPointerLock()); } catch { this.canvas.requestPointerLock(); } }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
   _setupTouch() {

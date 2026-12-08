@@ -1,5 +1,8 @@
 # Changelog
 
+## Co-op on phones (2026-12-08)
+- Fixed: joining co-op on a phone stuck on CLICK TO RESUME. It waited for a mouse capture phones do not have; touch play never waits for one now.
+
 ## Ammo crate and perk machines rebuilt (2026-12-06)
 - New ammo crate and all eight perk machines from Blender (`tools/blender/make_machines_v4.py`, art from `make_perk_art.py`): labelled bottles, lit marquee signs, hinges, locks, hatches, price cards, layered paint, 2K textures.
 - The cabinets light their own paint once the power is on (not bare metal or crevices).
