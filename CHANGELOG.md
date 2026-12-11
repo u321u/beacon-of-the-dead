@@ -1,5 +1,8 @@
 # Changelog
 
+## Private GitHub repo, README and screenshots (2026-12-11)
+README rewritten: overview, four in-game screenshots (`docs/screenshots/`, frames from recorded play sessions), quick start, desktop build, co-op, controls, project layout, Saltmarrow Lighthouse in the map list. `master` pushed to the private repo `u321u/beacon-of-the-dead`. Build check: `npx vite build` passes.
+
 ## Co-op on phones (2026-12-08)
 - Fixed: joining co-op on a phone stuck on CLICK TO RESUME. It waited for a mouse capture phones do not have; touch play never waits for one now.
 
