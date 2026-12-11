@@ -6,12 +6,12 @@ wonder weapons, perks, a power-and-beacons quest and a boss on every map.
 
 | | |
 |---|---|
-| ![The Terminal: rainy sunset container port](docs/screenshots/terminal.webp) | ![Ashfall Depot, round 25](docs/screenshots/ashfall-depot.webp) |
-| **The Terminal**: rainy sunset container port | **Ashfall Depot**: moonlit mining town, round 25 |
+| ![The Terminal, round 22](docs/screenshots/terminal.webp) | ![Ashfall Depot, round 25](docs/screenshots/ashfall-depot.webp) |
+| **The Terminal**: rainy sunset container port, round 22 | **Ashfall Depot**: moonlit mining town, round 25 |
 | ![Blackwood Museum, round 24](docs/screenshots/blackwood-museum.webp) | ![Saltmarrow Lighthouse, round 30](docs/screenshots/saltmarrow.webp) |
 | **Blackwood Museum**: the museum at night, round 24 | **Saltmarrow Lighthouse**: storm island, round 30 |
 
-*Screenshots are frames from recorded play sessions of the game (December 2026 builds).*
+*Screenshots are frames captured from the current public build on December 11, 2026.*
 
 ## Quick start
 Developed with Node.js 24 (any current LTS should work).

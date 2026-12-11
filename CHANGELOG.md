@@ -1,5 +1,8 @@
 # Changelog
 
+## README screenshots from the current build (2026-12-11)
+The four README screenshots were replaced with frames captured from the current public build (rounds 22, 25, 24 and 30 on The Terminal, Ashfall Depot, Blackwood Museum and Saltmarrow Lighthouse). No game code changed.
+
 ## Private GitHub repo, README and screenshots (2026-12-11)
 README rewritten: overview, four in-game screenshots (`docs/screenshots/`, frames from recorded play sessions), quick start, desktop build, co-op, controls, project layout, Saltmarrow Lighthouse in the map list. `master` pushed to the private repo `u321u/beacon-of-the-dead`. Build check: `npx vite build` passes.
 
